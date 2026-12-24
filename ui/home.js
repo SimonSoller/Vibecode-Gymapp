@@ -1,7 +1,8 @@
 // Training tab without an active workout.
 import {
-  backupDue, createSession, estimateMinutes, formatNumber, lastBodyweight, parseBodyweight, readyToIncrease,
+  backupDue, createSession, estimateMinutes, formatNumber, parseBodyweight, readyToIncrease,
 } from '../logic.js';
+import { lastBodyweight } from '../sessions.js';
 import { h, showError } from './dom.js';
 import { backUp, createOwnPlan, importPlan, loadDemoPlan } from './actions.js';
 
@@ -44,7 +45,8 @@ export function renderHome(app) {
   const routineId = [ui.routineId, sessions[0]?.routineId].find(known) || plan.routines[0].id;
   const previous = lastBodyweight(sessions);
   const bodyweight = ui.bodyweight ?? (previous === null ? '' : formatNumber(previous));
-  const ready = readyToIncrease(plan, routineId, sessions);
+  const ready = readyToIncrease(plan, routineId, sessions,
+    { bodyweight: parseBodyweight(bodyweight), now: new Date().toISOString() });
 
   function start() {
     const weight = parseBodyweight(bodyweight);

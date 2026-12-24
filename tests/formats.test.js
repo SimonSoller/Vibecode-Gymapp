@@ -220,3 +220,13 @@ test('backups carry the muscle choice and reject unknown names and reserved ids'
   }
   assert.equal(F.validateHistory({ ...file(), muscles: 'kaputt' }).ok, true);
 });
+
+test('backups keep every reason for a suggestion, older and newer ones', () => {
+  for (const action of ['repeat', 'reps-first', 'after-break', 'after-long-break', 'adapted']) {
+    const data = backup();
+    data.active.session.blocks[0].slots[0].entry.sets[0].action = action;
+    const result = F.validateBackup(data);
+    assert.ok(result.ok, action);
+    assert.equal(result.data.active.session.blocks[0].slots[0].entry.sets[0].action, action);
+  }
+});

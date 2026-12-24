@@ -39,8 +39,12 @@ const READING = [
   'Vom Körpergewicht zählt nur der bewegte Anteil: Knieliegestütz 50 %, Liegestütz 65 %, Hyperextension, '
     + 'Rückenstrecker, Sit-up, Crunch und Glute Ham Raise 60 %, Nordic Curl 90 %, alle anderen 100 %.',
   'Maximalkraft ist das geschätzte 1RM nach Epley: Last × (1 + Wiederholungen / 30).',
-  'Progression „classic“: Das Gewicht steigt für alle Sätze, sobald alle die Obergrenze des Bereichs erreichen.',
-  'Progression „dynamic“: Jeder Satz wird einzeln bewertet und gesteigert.',
+  'Progression „classic“: Die Sätze wechseln gemeinsam auf das höhere Gewicht, wenn der erste die Obergrenze '
+    + 'des Bereichs erreicht und die anderen dort mithalten können; ein Satz über dem Bereich steigt auch allein.',
+  'Progression „dynamic“: Jeder Satz steigt für sich, wenn er die Obergrenze erreicht und das höhere Gewicht '
+    + 'nicht zu schwer ist; sonst kommen erst mehr Wiederholungen.',
+  'Vorgeschlagene Wiederholungen sind ein Minimum: Ein Satz geht weiter bis zum Ziel-RIR, im letzten '
+    + 'Arbeitssatz 0, davor 0–1.',
 ];
 
 const FORMAT = [

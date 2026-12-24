@@ -29,6 +29,7 @@ const PRECACHE = [
   'ui/timer.js',
   'ui/share.js',
   'logic.js',
+  'progression.js',
   'plan.js',
   'formats.js',
   'aireport.js',

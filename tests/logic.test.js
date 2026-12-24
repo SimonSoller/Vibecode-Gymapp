@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as L from '../logic.js';
+import { targetRir } from '../progression.js';
+import { lastBodyweight } from '../sessions.js';
 import { createBackup, validateBackup, validatePlan } from '../formats.js';
 import { withExercise } from '../plan.js';
 
@@ -12,117 +14,6 @@ const ex = (o = {}) => ({
   restSeconds: 90, startWeight: 20, weightStep: 2.5, weights: null, warmup: [],
   sets: [{}, {}, {}], note: '', ...o,
 });
-/** history item from [weight, value, rir] triples */
-const h = (triples, plannedSets = 3) => ({
-  sessionId: 's', startedAt: '2030-01-01T00:00:00Z', plannedSets,
-  sets: triples.map(([weight, value, rir = 1]) => ({ weight, value, rir })),
-});
-const brief = (list) => list.map((s) => [s.weight, s.value, s.action]);
-const suggest = (o, history, n = null) => brief(L.suggestSets(ex(o), history, n));
-
-test('nextWeight: step, direction, assisted, floor at 0, float noise', () => {
-  assert.equal(L.nextWeight(ex(), 20, 1), 22.5);
-  assert.equal(L.nextWeight(ex(), 20, -1), 17.5);
-  assert.equal(L.nextWeight(ex({ loadType: 'assisted', weightStep: 5 }), 20, 1), 15);
-  assert.equal(L.nextWeight(ex({ loadType: 'assisted', weightStep: 5 }), 20, -1), 25);
-  assert.equal(L.nextWeight(ex({ loadType: 'assisted', weightStep: 5 }), 3, 1), 0);
-  assert.equal(L.nextWeight(ex(), 0, -1), 0);
-  assert.equal(L.nextWeight(ex({ weightStep: 1.25 }), 6.25, 1), 7.5);
-  assert.equal(L.nextWeight(ex({ weightStep: 0.1 }), 0.2, 1), 0.3);
-  assert.equal(L.nextWeight(ex({ weightStep: null }), 20, 1), 20);
-});
-
-test('nextWeight: list wins, strictly beyond, stops at the ends', () => {
-  const list = ex({ weights: [10, 12.5, 20] });
-  assert.equal(L.nextWeight(list, 12.5, 1), 20);
-  assert.equal(L.nextWeight(list, 11, 1), 12.5);
-  assert.equal(L.nextWeight(list, 11, -1), 10);
-  assert.equal(L.nextWeight(list, 20, 1), 20);
-  assert.equal(L.nextWeight(list, 10, -1), 10);
-  assert.equal(L.nextWeight(ex({ loadType: 'assisted', weights: [10, 12.5, 20] }), 20, 1), 12.5);
-});
-
-test('no history: start weight, lower bound, shortened set count', () => {
-  assert.deepEqual(L.suggestSets(ex(), [], 2), Array(2).fill({ weight: 20, value: 8, action: 'start', previous: null }));
-  assert.equal(L.suggestSets(ex(), [], null).length, 3);
-  assert.equal(L.suggestSets(ex(), [], 9).length, 3);
-});
-
-test('in-range verdicts: rir 2 adds two, otherwise one, capped at the top', () => {
-  const history = [h([[20, 9, 2], [20, 9, 0], [20, 11, 2]])];
-  for (const progression of ['classic', 'dynamic']) {
-    assert.deepEqual(suggest({ progression }, history),
-      [[20, 11, 'more-reps'], [20, 10, 'plus-one'], [20, 12, 'more-reps']]);
-  }
-  assert.deepEqual(suggest({}, [h([[20, 9, null]], 1)], 1), [[20, 10, 'plus-one']]);
-});
-
-test('seconds use +10 / +5', () => {
-  assert.deepEqual(suggest({ metric: 'seconds', range: [30, 60] }, [h([[0, 40, 2], [0, 40, 1], [0, 58, 0]])]),
-    [[0, 50, 'more-reps'], [0, 45, 'plus-one'], [0, 60, 'plus-one']]);
-});
-
-test('classic: increase only when all planned sets reach the top', () => {
-  assert.deepEqual(suggest({}, [h([[20, 12], [20, 12], [20, 13]])]), Array(3).fill([22.5, 8, 'increase']));
-  // one set short of plannedSets: hold instead; missing set judged like the last one
-  assert.deepEqual(suggest({}, [h([[20, 12], [20, 12]])]), Array(3).fill([20, 12, 'hold']));
-  // one set not at top
-  assert.deepEqual(suggest({}, [h([[20, 12], [20, 10], [20, 7]])]),
-    [[20, 12, 'hold'], [20, 11, 'plus-one'], [20, 8, 'repeat']]);
-  // a finished short routine (2 planned) does count
-  assert.deepEqual(suggest({}, [h([[20, 12], [20, 12]], 2)]), Array(3).fill([22.5, 8, 'increase']));
-});
-
-test('classic: base weight is the easiest used', () => {
-  assert.deepEqual(suggest({}, [h([[25, 12], [20, 12], [22.5, 12]])]), Array(3).fill([22.5, 8, 'increase']));
-  assert.deepEqual(suggest({ loadType: 'assisted', weightStep: 5 }, [h([[20, 12], [30, 12], [25, 12]])]),
-    Array(3).fill([25, 8, 'increase']));
-});
-
-test('classic: decrease only after two failures at the same base', () => {
-  const fail = h([[20, 8], [20, 7], [20, 9]]);
-  assert.deepEqual(suggest({}, [fail]), [[20, 9, 'plus-one'], [20, 8, 'repeat'], [20, 10, 'plus-one']]);
-  assert.deepEqual(suggest({}, [fail, fail]), Array(3).fill([17.5, 8, 'decrease']));
-  assert.equal(suggest({}, [fail, h([[22.5, 5]])])[1][2], 'repeat');
-  assert.equal(suggest({}, [fail, h([[20, 9]]), fail])[1][2], 'repeat');
-  assert.deepEqual(suggest({ loadType: 'assisted', weightStep: 5 }, [fail, fail]), Array(3).fill([25, 8, 'decrease']));
-  assert.deepEqual(suggest({ weightStep: null }, [fail, fail]), Array(3).fill([20, 8, 'repeat']));
-});
-
-test('top weight reached: hold at the upper bound', () => {
-  const top = [h([[30, 12], [30, 12], [30, 12]])];
-  for (const progression of ['classic', 'dynamic']) {
-    assert.deepEqual(suggest({ progression, weights: [20, 30] }, top), Array(3).fill([30, 12, 'hold']));
-  }
-  assert.deepEqual(suggest({ loadType: 'assisted' }, [h([[0, 12]], 1)], 1), [[0, 12, 'hold']]);
-});
-
-test('dynamic: each set progresses on its own', () => {
-  const o = { progression: 'dynamic' };
-  assert.deepEqual(suggest(o, [h([[25, 12], [22.5, 10, 2], [20, 7]])]),
-    [[27.5, 8, 'increase'], [22.5, 12, 'more-reps'], [20, 8, 'repeat']]);
-  assert.deepEqual(suggest({ ...o, loadType: 'assisted', weightStep: 5 }, [h([[20, 12]])], 1), [[15, 8, 'increase']]);
-});
-
-test('dynamic: decrease needs the next older entry with that set, same weight', () => {
-  const o = { progression: 'dynamic' };
-  const fail = h([[20, 10], [20, 7]]);
-  const without = h([[20, 10]]); // has no second set, so it is skipped for set 2
-  assert.deepEqual(suggest(o, [fail, without, fail], 2)[1], [17.5, 8, 'decrease']);
-  assert.deepEqual(suggest(o, [fail, h([[20, 10], [22.5, 7]])], 2)[1], [20, 8, 'repeat']);
-  assert.deepEqual(suggest(o, [fail, h([[20, 10], [20, 8]]), fail], 2)[1], [20, 8, 'repeat']);
-});
-
-test('dynamic: missing set falls back to older entry, then to the last set of the newest', () => {
-  const o = { progression: 'dynamic' };
-  assert.deepEqual(suggest(o, [h([[25, 9]]), h([[20, 9], [15, 9]])]),
-    [[25, 10, 'plus-one'], [15, 10, 'plus-one'], [25, 10, 'plus-one']]);
-});
-
-test('previous is set i of the newest entry', () => {
-  const out = L.suggestSets(ex({ progression: 'dynamic' }), [h([[20, 9, 0]]), h([[20, 9], [20, 8]])], null);
-  assert.deepEqual(out.map((s) => s.previous), [{ weight: 20, value: 9, rir: 0 }, null, null]);
-});
 
 const entry = (exerciseId, sets, o = {}) => ({ exerciseId, plannedSets: 3, note: '', sets, ...o });
 const work = (value, done = true) => ({ type: 'work', weight: 20, value, rir: 1, done });
@@ -131,21 +22,12 @@ const session = (id, day, entries, o = {}) => ({
   blocks: entries.map((e) => ({ slots: [{ options: [e.exerciseId], setCount: null, entry: e }] })), ...o,
 });
 
-test('getHistory: newest first regardless of input order, only done work sets', () => {
-  const a = session('a', 1, [entry('x', [work(8)])]);
-  const b = session('b', 2, [entry('x', [{ ...work(5), type: 'warmup' }, work(9), work(10, false)])]);
-  const c = session('c', 3, [entry('x', [work(11, false)]), entry('y', [work(1)])]);
-  const expected = L.getHistory([a, b, c], 'x');
-  assert.deepEqual(expected.map((e) => [e.sessionId, e.sets.map((s) => s.value)]), [['b', [9]], ['a', [8]]]);
-  for (const order of [[c, a, b], [b, c, a], [c, b, a]]) assert.deepEqual(L.getHistory(order, 'x'), expected);
-});
-
 test('createEntry: warmups first, fixed target RIR, note carried over', () => {
   const e = ex({ warmup: [{}], note: 'Plan' });
   const fresh = L.createEntry(e, 2, []);
   assert.equal(fresh.plannedSets, 2);
   assert.equal(fresh.note, 'Plan');
-  assert.deepEqual(fresh.sets.map((s, i) => [s.type, s.weight, s.value, L.targetRir(fresh, i), s.action, s.rir, s.done]), [
+  assert.deepEqual(fresh.sets.map((s, i) => [s.type, s.weight, s.value, targetRir(fresh, i), s.action, s.rir, s.done]), [
     ['warmup', 12.5, 5, null, null, null, false],
     ['work', 20, 8, '0–1', 'start', null, false],
     ['work', 20, 8, '0', 'start', null, false],
@@ -223,7 +105,7 @@ test('createEntry: warm-up from today\'s first work set, used weights and bodywe
 
   const assisted = ex({ loadType: 'assisted', startWeight: 30, weightStep: 5, warmup: [{}] });
   const earlier = [session('b', 1, [], { bodyweight: 100 })];
-  const first = (sessions, bodyweight) => L.createEntry(assisted, null, sessions, bodyweight).sets[0].weight;
+  const first = (sessions, bodyweight) => L.createEntry(assisted, null, sessions, { bodyweight }).sets[0].weight;
   assert.equal(first([], null), 50);
   assert.equal(first(earlier, null), 60);
   assert.equal(first(earlier, 80), 50);
@@ -320,8 +202,8 @@ test('finishSession strips undone sets and empty parts without mutating', () => 
 
 test('lastBodyweight, countDoneSets, remainingSeconds', () => {
   const list = [session('a', 1, [], { bodyweight: 70 }), session('c', 3, []), session('b', 2, [], { bodyweight: 71 })];
-  assert.equal(L.lastBodyweight(list), 71);
-  assert.equal(L.lastBodyweight([]), null);
+  assert.equal(lastBodyweight(list), 71);
+  assert.equal(lastBodyweight([]), null);
   const s = session('a', 1, [entry('x', [{ ...work(5), type: 'warmup' }, work(8), work(9, false)])]);
   assert.deepEqual(L.countDoneSets(s), { done: 1, total: 2 });
   assert.equal(L.remainingSeconds(10001, 0), 11);
@@ -369,7 +251,8 @@ test('createEntry: sets show last time\'s values and only offer the suggestion',
   assert.deepEqual(shown([]), [[20, 8], [20, 8], [20, 8]]);
   const full = past('a', 1, [[30, 12], [30, 12], [30, 12]]);
   assert.deepEqual(shown([full]), [[30, 12], [30, 12], [30, 12]]);
-  assert.deepEqual(offered([full]), [[35, 8], [35, 8], [35, 8]]);
+  // Twelve reps are not yet enough for 35 kg: one more rep first.
+  assert.deepEqual(offered([full]), [[30, 13], [30, 13], [30, 13]]);
   // A set missing last time falls back to the newest workout that had it, else to the last set done.
   const short = past('b', 2, [[35, 9]]);
   assert.deepEqual(shown([full, short]), [[35, 9], [30, 12], [30, 12]]);

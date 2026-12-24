@@ -1,5 +1,6 @@
 // Building blocks and wording that several views share.
-import { formatNumber, formatWeight, nextWeight, parseNumber } from '../logic.js';
+import { formatNumber, formatWeight, parseNumber } from '../logic.js';
+import { nextWeight } from '../progression.js';
 import { h } from './dom.js';
 
 /** @typedef {import('../types.js').Entry} Entry */

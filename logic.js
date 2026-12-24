@@ -1,12 +1,13 @@
-// Pure training logic: no DOM, storage, clock or randomness.
+// Workouts, warm-ups and formatting: no DOM, storage, clock or randomness. Suggestions: progression.js.
 import { LIMITS, two } from './formats.js';
-import { DAY, entriesOf, perSessions } from './sessions.js';
+import {
+  ASSUMED_BODYWEIGHT, getHistory, nextWeight, plannedCount, suggestSets,
+} from './progression.js';
+import { DAY, entriesOf, lastBodyweight, sortedByStart } from './sessions.js';
 import { bodyweightShare, effectiveLoad } from './stats.js';
 
-/** @typedef {import('./types.js').Action} Action */
 /** @typedef {import('./types.js').Entry} Entry */
 /** @typedef {import('./types.js').Exercise} Exercise */
-/** @typedef {import('./types.js').HistoryEntry} HistoryEntry */
 /** @typedef {import('./types.js').Plan} Plan */
 /** @typedef {import('./types.js').Session} Session */
 /** @typedef {import('./types.js').SessionSlot} SessionSlot */
@@ -19,134 +20,6 @@ import { bodyweightShare, effectiveLoad } from './stats.js';
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const time = (iso) => Date.parse(iso) || 0;
 
-/**
- * Next weight step; direction +1 = harder, -1 = easier. Returns `weight` if there is no further step.
- * @param {Exercise} exercise @param {number} weight @param {number} direction @returns {number}
- */
-export function nextWeight(exercise, weight, direction) {
-  // For assisted exercises the weight is assistance, so harder means less.
-  const up = (exercise.loadType === 'assisted' ? -direction : direction) > 0;
-  const list = exercise.weights;
-  if (list?.length) {
-    const found = up ? list.find((w) => w > weight) : list.findLast((w) => w < weight);
-    return found ?? weight;
-  }
-  const step = exercise.weightStep;
-  if (!step) return weight;
-  return Math.max(0, round3(weight + (up ? step : -step)));
-}
-
-// Newest first. Cached, as most functions here need it once per exercise.
-const sortedByStart = perSessions((sessions) =>
-  [...sessions].sort((a, b) => time(b.startedAt) - time(a.startedAt) || String(b.id).localeCompare(String(a.id))));
-
-/**
- * Done work sets of one exercise, newest session first.
- * @param {Session[]} sessions @param {string} exerciseId @returns {HistoryEntry[]}
- */
-export function getHistory(sessions, exerciseId) {
-  const history = [];
-  for (const session of sortedByStart(sessions)) {
-    // If an exercise occurs twice in a session, the later occurrence counts as newer.
-    for (const entry of entriesOf(session).reverse()) {
-      if (entry.exerciseId !== exerciseId) continue;
-      const sets = entry.sets
-        .filter((s) => s.type === 'work' && s.done)
-        .map(({ weight, value, rir }) => ({ weight, value, rir }));
-      if (sets.length) {
-        history.push({ sessionId: session.id, startedAt: session.startedAt, plannedSets: entry.plannedSets, sets });
-      }
-    }
-  }
-  return history;
-}
-
-const plannedCount = (exercise, setCount) => Math.min(setCount ?? exercise.sets.length, exercise.sets.length);
-
-/** Verdict for one previous set, judged against the rep (or second) range. */
-function judge(exercise, p) {
-  const [lo, hi] = exercise.range;
-  const [big, small] = exercise.metric === 'seconds' ? [10, 5] : [2, 1];
-  if (p.value >= hi) return { kind: 'top' };
-  if (p.value < lo) return { kind: 'below' };
-  return p.rir === 2
-    ? { kind: 'in', value: Math.min(p.value + big, hi), action: 'more-reps' }
-    : { kind: 'in', value: Math.min(p.value + small, hi), action: 'plus-one' };
-}
-
-/** Moves one step; if no step exists, returns the fallback value and action instead. */
-function step(exercise, weight, direction, moved, stuck) {
-  const next = nextWeight(exercise, weight, direction);
-  return next === weight ? { weight, ...stuck } : { weight: next, ...moved };
-}
-
-const increase = (exercise, weight) => step(exercise, weight, 1,
-  { value: exercise.range[0], action: 'increase' }, { value: exercise.range[1], action: 'hold' });
-
-const decrease = (exercise, weight) => step(exercise, weight, -1,
-  { value: exercise.range[0], action: 'decrease' }, { value: exercise.range[0], action: 'repeat' });
-
-function dynamicSet(exercise, history, i) {
-  const having = history.filter((h) => h.sets[i]);
-  const p = having.length ? having[0].sets[i] : history[0].sets.at(-1);
-  const verdict = judge(exercise, p);
-  if (verdict.kind === 'top') return increase(exercise, p.weight);
-  if (verdict.kind === 'below') {
-    const older = having[1]?.sets[i];
-    if (older && older.value < exercise.range[0] && older.weight === p.weight) return decrease(exercise, p.weight);
-    return { weight: p.weight, value: exercise.range[0], action: 'repeat' };
-  }
-  return { weight: p.weight, value: verdict.value, action: verdict.action };
-}
-
-function classicSets(exercise, history, count) {
-  const [lo, hi] = exercise.range;
-  const [newest, older] = history;
-  const easiest = exercise.loadType === 'assisted' ? Math.max : Math.min;
-  const base = (entry) => easiest(...entry.sets.map((s) => s.weight));
-  const weight = base(newest);
-  const all = (suggestion) => Array.from({ length: count }, () => ({ ...suggestion }));
-
-  if (newest.sets.length >= newest.plannedSets && newest.sets.every((s) => s.value >= hi)) {
-    return all(increase(exercise, weight));
-  }
-  const failed = (entry) => entry.sets.some((s) => s.value < lo);
-  if (older && failed(newest) && failed(older) && base(older) === weight) {
-    return all(decrease(exercise, weight));
-  }
-  return Array.from({ length: count }, (_, i) => {
-    const verdict = judge(exercise, newest.sets[i] ?? newest.sets.at(-1));
-    if (verdict.kind === 'top') return { weight, value: hi, action: 'hold' };
-    if (verdict.kind === 'below') return { weight, value: lo, action: 'repeat' };
-    return { weight, value: verdict.value, action: verdict.action };
-  });
-}
-
-/**
- * One suggestion {weight, value, action, previous} per planned work set. `history` comes from getHistory.
- * @param {Exercise} exercise @param {HistoryEntry[]} history @param {number | null} [setCount]
- */
-export function suggestSets(exercise, history, setCount) {
-  const count = plannedCount(exercise, setCount);
-  if (!history.length) {
-    return Array.from({ length: count }, () =>
-      ({ weight: exercise.startWeight, value: exercise.range[0], action: 'start', previous: null }));
-  }
-  const suggestions = exercise.progression === 'dynamic'
-    ? Array.from({ length: count }, (_, i) => dynamicSet(exercise, history, i))
-    : classicSets(exercise, history, count);
-  return suggestions.map((s, i) => ({ ...s, previous: history[0].sets[i] ? { ...history[0].sets[i] } : null }));
-}
-
-/**
- * Fixed target RIR of set i: 0 in the last work set, 0–1 before it, none for warmups.
- * @param {Entry} entry @param {number} i @returns {string | null}
- */
-export function targetRir(entry, i) {
-  if (entry.sets[i].type !== 'work') return null;
-  return entry.sets.findLastIndex((s) => s.type === 'work') === i ? '0' : '0–1';
-}
-
 // Warm-up sets as [share of the working load, repetitions].
 /** @type {Record<number, number[][]>} */
 const WARMUPS = {
@@ -154,7 +27,6 @@ const WARMUPS = {
   2: [[0.5, 5], [0.75, 3]],
   3: [[0.4, 8], [0.6, 5], [0.8, 3]],
 };
-const ASSUMED_BODYWEIGHT = 75; // only the suggestion depends on it
 const DEFAULT_STEP = 2.5;
 
 // From 40 to 85 % with repetitions falling from 8 to 2.
@@ -235,14 +107,15 @@ export function followWarmup(entry, exercise, sessions, bodyweight) {
  * @param {Exercise} exercise
  * @param {number | null | undefined} setCount
  * @param {Session[]} sessions
- * @param {number | null} [bodyweight]
+ * @param {{ bodyweight?: number | null, now?: string }} [options] `now`: start of the workout
  * @returns {Entry}
  */
-export function createEntry(exercise, setCount, sessions, bodyweight = null) {
+export function createEntry(exercise, setCount, sessions, { bodyweight = null, now } = {}) {
   const count = plannedCount(exercise, setCount);
   const history = getHistory(sessions, exercise.id);
+  const options = { setCount, now, bodyweight: bodyweight ?? lastBodyweight(sessions) };
   /** @type {WorkoutSet[]} */
-  const work = suggestSets(exercise, history, setCount).map((s, i) => {
+  const work = suggestSets(exercise, history, options).map((s, i) => {
     const suggestion = { weight: s.weight, value: s.value };
     // Sets start with what was done last time; the suggestion is only offered.
     const { weight, value } = history.find((e) => e.sets[i])?.sets[i] ?? history[0]?.sets.at(-1) ?? suggestion;
@@ -295,7 +168,7 @@ export function createSession(plan, routineId, sessions, { id, now, bodyweight }
       slots: block.slots.map((slot) => ({
         options: [slot.exerciseId, ...slot.alternatives],
         setCount: slot.setCount,
-        entry: createEntry(findExercise(plan, slot.exerciseId), slot.setCount, sessions, bodyweight),
+        entry: createEntry(findExercise(plan, slot.exerciseId), slot.setCount, sessions, { bodyweight, now }),
       })),
     })),
   };
@@ -303,14 +176,17 @@ export function createSession(plan, routineId, sessions, { id, now, bodyweight }
 
 /**
  * Names of the routine's primary exercises for which a weight increase is due.
- * @param {Plan} plan @param {string} routineId @param {Session[]} sessions @returns {string[]}
+ * @param {Plan} plan @param {string} routineId @param {Session[]} sessions
+ * @param {{ bodyweight?: number | null, now?: string }} [options] as for a workout started now
+ * @returns {string[]}
  */
-export function readyToIncrease(plan, routineId, sessions) {
+export function readyToIncrease(plan, routineId, sessions, { bodyweight = null, now } = {}) {
   const routine = plan.routines.find((r) => r.id === routineId);
+  const options = { now, bodyweight: bodyweight ?? lastBodyweight(sessions) };
   const names = new Set();
   for (const slot of routine?.blocks.flatMap((b) => b.slots) ?? []) {
     const exercise = findExercise(plan, slot.exerciseId);
-    const suggestions = suggestSets(exercise, getHistory(sessions, exercise.id), slot.setCount);
+    const suggestions = suggestSets(exercise, getHistory(sessions, exercise.id), { ...options, setCount: slot.setCount });
     if (suggestions.some((s) => s.action === 'increase')) names.add(exercise.name);
   }
   return [...names];
@@ -349,11 +225,6 @@ export function finishSession(session, nowISO) {
     }))
     .filter((block) => block.slots.length > 0);
   return copy;
-}
-
-/** @param {Session[]} sessions @returns {number | null} */
-export function lastBodyweight(sessions) {
-  return sortedByStart(sessions).find((s) => s.bodyweight != null)?.bodyweight ?? null;
 }
 
 /**
@@ -459,7 +330,7 @@ export function searchExercises(items, query, exclude = []) {
  * @param {Session} session @param {Exercise} exercise @param {Session[]} sessions
  */
 export function appendExercise(session, exercise, sessions) {
-  const entry = createEntry(exercise, null, sessions, session.bodyweight);
+  const entry = createEntry(exercise, null, sessions, { bodyweight: session.bodyweight, now: session.startedAt });
   session.blocks.push({ slots: [{ options: [exercise.id], setCount: null, entry }] });
 }
 

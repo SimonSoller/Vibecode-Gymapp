@@ -15,7 +15,8 @@ export const LIMITS = Object.freeze({
   sets: 20, warmup: 5, rest: 3600, range: 3600, weight: 2000, weightStep: 500,
 });
 const PROGRESSIONS = ['classic', 'dynamic'];
-const ACTIONS = ['start', 'increase', 'more-reps', 'plus-one', 'repeat', 'decrease', 'hold'];
+const ACTIONS = ['start', 'increase', 'more-reps', 'plus-one', 'repeat', 'decrease', 'hold',
+  'reps-first', 'after-break', 'after-long-break', 'adapted'];
 export const RESERVED_IDS = ['__proto__', 'constructor', 'prototype'];
 const MAX_ERRORS = 20;
 const BACKUP_TYPE = 'workout-tracker-backup';
