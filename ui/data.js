@@ -33,7 +33,7 @@ function pickFile(accept, onText) {
 
 function parseJson(text) {
   try {
-    return { value: JSON.parse(text.replace(/^﻿/, '')) };
+    return { value: JSON.parse(text.replace(/^\uFEFF/, '')) };
   } catch {
     return null;
   }
@@ -153,8 +153,7 @@ function restoreBackup(app) {
       danger: true,
     });
     if (!yes) return;
-    await app.replaceAll(result.data);
-    toast('Sicherung wiederhergestellt');
+    if (await app.replaceAll(result.data)) toast('Sicherung wiederhergestellt');
   });
 }
 

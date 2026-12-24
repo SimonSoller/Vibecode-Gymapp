@@ -176,7 +176,7 @@ const app = {
     if (!await write(db.finishActive(session))) return;
     state.active = null;
     state.sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)]
-      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+      .sort(db.newestFirst);
     afterWorkout();
     nav.finish(session.id);
   },
@@ -201,7 +201,7 @@ const app = {
     const known = new Set(state.sessions.map((s) => s.id));
     const added = sessions.filter((s) => !known.has(s.id));
     if (!await write(db.addSessions(added))) return null;
-    state.sessions = [...state.sessions, ...added].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+    state.sessions = [...state.sessions, ...added].sort(db.newestFirst);
     app.render();
     return added.length;
   },
@@ -267,16 +267,19 @@ const app = {
     app.render();
   },
 
+  /** Returns false if saving failed. */
   async replaceAll(data) {
     await lastWrite;
-    if (!await write(db.replaceAll(data))) return;
+    if (!await write(db.replaceAll(data))) return false;
     // What was restored exists as a file.
     await write(db.saveLastBackup(new Date().toISOString()));
     await load();
     state.ui = freshUi();
+    stopRest(); // the workout it belonged to is gone
     nav.sync();
     app.render({ top: true });
     syncWakeLock(!!state.active);
+    return true;
   },
 
   installUpdate() {

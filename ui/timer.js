@@ -59,9 +59,11 @@ export function updateRest() {
 
 let lock = null;
 let requesting = false;
+let keepOn = false; // the latest wish, which may change while a request is under way
 
 // Keeps the screen on while a workout is active. Failure is not worth bothering the user.
 export async function syncWakeLock(wanted) {
+  keepOn = wanted;
   try {
     if (!wanted) {
       const held = lock;
@@ -75,6 +77,7 @@ export async function syncWakeLock(wanted) {
       const sentinel = await navigator.wakeLock.request('screen');
       sentinel.addEventListener('release', () => { if (lock === sentinel) lock = null; });
       lock = sentinel;
+      if (!keepOn) await syncWakeLock(false);
     } finally {
       requesting = false;
     }

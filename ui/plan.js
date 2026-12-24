@@ -354,7 +354,7 @@ function exerciseView(app, exercise, routine) {
       stepper(app, { key: field('sets'), label: 'Arbeitssätze', value: sets, min: 1, max: P.LIMITS.sets, apply: (n) => update({ sets: n }) }),
       stepper(app, {
         key: field('warmup'), label: 'Aufwärmsätze', value: warmup, min: 0, max: P.LIMITS.warmup,
-        down: warmup - 1, // older plans may hold more than can be added now
+        down: warmup > 0 ? warmup - 1 : null, // older plans may hold more than can be added now
         apply: (n) => update({ warmup: Array.from({ length: n }, () => ({})) }),
       }),
       bound('from', seconds ? 'Sekunden von' : 'Wiederholungen von', lo, 1, hi, (n) => [n, hi]),

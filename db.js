@@ -82,8 +82,8 @@ async function writeKey(key, value) {
   await run('kv', 'readwrite', (tx) => { tx.objectStore('kv').put(copy, key); });
 }
 
-const newestFirst = (sessions) =>
-  sessions.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+/** Compares sessions by their start; imported files may write it with different time zone offsets. */
+export const newestFirst = (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt);
 
 export const getPlan = () => readKey('plan');
 export const savePlan = (plan) => writeKey('plan', plan);
@@ -105,7 +105,7 @@ export async function clearActive() {
 
 export const getSessions = () => run('sessions', 'readonly', (tx) => {
   const request = tx.objectStore('sessions').getAll();
-  return () => newestFirst(request.result);
+  return () => request.result.sort(newestFirst);
 });
 
 export async function saveSession(session) {
