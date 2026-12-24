@@ -36,6 +36,7 @@ Kein Build-Schritt, keine Abhängigkeiten (Node.js nur für Tests).
 ```sh
 npm start        # http://localhost:8080
 npm test
+npm run test:browser    # ganze App in Chromium, braucht Playwright
 git fetch origin main && npm run stamp    # nach jeder Änderung an App-Dateien, sonst kommt das Update nicht auf den Geräten an
 ```
 

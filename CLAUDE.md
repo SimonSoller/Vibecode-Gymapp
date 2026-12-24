@@ -62,7 +62,12 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
 ```sh
 npm start    # http://localhost:8080
 npm test     # node:test, no packages needed
+npm run test:browser   # the whole app in Chromium, about 90 s; needs Playwright, else it is skipped
 ```
+
+Run both before a release. In `tests/browser/`, look things up by role and name through `helpers.js`; its `click()`
+waits until the app takes taps again (see `SETTLE_MS` in `nav.js`). Rules of the iPhone itself (WebKit, Shortcuts,
+share sheet) can only be checked on a device.
 
 After changing app files: `git fetch origin main && npm run stamp`. It raises `BUILD` in `version.js` one
 above the released one and writes the content hash into `sw.js`; without it devices do not get the update,
