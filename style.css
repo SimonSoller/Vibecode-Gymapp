@@ -254,6 +254,20 @@ dd { display: flex; flex-direction: column; margin: 0; text-align: right; }
 
 /* Bottom bar */
 #bottom { position: relative; flex: none; z-index: 3; }
+#rest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px calc(12px + var(--safe-right)) 6px calc(16px + var(--safe-left));
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#rest[hidden] { display: none; }
+#rest.over { background: var(--accent); color: var(--on-accent); }
+#rest.over .btn { color: var(--text); }
 #tabs {
   display: flex;
   padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);

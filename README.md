@@ -1,6 +1,6 @@
 # Vibecode-Gymapp
 
-Offline-fähiger Workout-Tracker für das iPhone: Sätze protokollieren, Pausentimer, „Vorher“-Werte und Steigerungsempfehlungen. Trainingsplan und Trainingsdaten bleiben auf dem Gerät. Konzept und Datenformate stehen in [plan.md](plan.md).
+Offline-fähiger Workout-Tracker für iPhone und Android: Sätze protokollieren, Pausentimer, „Vorher“-Werte und Steigerungsempfehlungen. Trainingsplan und Trainingsdaten bleiben auf dem Gerät. Konzept und Datenformate stehen in [plan.md](plan.md).
 
 ## Auf dem iPhone installieren
 
@@ -8,6 +8,16 @@ Offline-fähiger Workout-Tracker für das iPhone: Sätze protokollieren, Pausent
 2. **Teilen → Zum Home-Bildschirm** wählen.
 3. Die App ab jetzt nur über das Symbol öffnen, denn Safari und die installierte App haben getrennte Speicher.
 4. Unter **Daten** eine `plan.json` importieren oder den Demo-Plan laden.
+
+## Auf Android installieren
+
+1. In Chrome <https://simonsoller.github.io/Vibecode-Gymapp/> öffnen.
+2. **⋮ → Zum Startbildschirm hinzufügen → Installieren** wählen. „Verknüpfung erstellen“ reicht nicht, denn viele Launcher zeigen nur installierte Apps.
+3. Unter **Daten** eine `plan.json` importieren oder den Demo-Plan laden.
+
+## Zwei Geräte
+
+Jedes Gerät hat eigene Daten, einen automatischen Abgleich gibt es nicht. Zum Übernehmen neuer Trainings auf dem einen Gerät **Daten → Sicherung erstellen**, die Datei auf das andere bringen und dort **Daten → Trainings importieren**. Korrekturen, Löschungen und der Plan werden dabei nicht übertragen.
 
 Wird das Symbol gelöscht, sind auch die Daten weg. Unter **Daten → Sicherung erstellen** lässt sich jederzeit eine Sicherungsdatei ablegen.
 
@@ -18,7 +28,7 @@ Kein Build-Schritt, keine Abhängigkeiten (Node.js nur für Tests).
 ```sh
 npm start        # http://localhost:8080
 npm test
-git fetch origin main && npm run stamp    # nach jeder Änderung an App-Dateien, sonst kommt das Update nicht auf dem iPhone an
+git fetch origin main && npm run stamp    # nach jeder Änderung an App-Dateien, sonst kommt das Update nicht auf den Geräten an
 ```
 
 Persönliche Pläne, CSV-Exporte und Sicherungen gehören nicht in dieses Repo.
