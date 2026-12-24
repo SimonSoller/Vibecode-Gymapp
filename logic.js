@@ -359,3 +359,71 @@ export function formatClock(seconds) {
   const m = Math.floor(total / 60) % 60;
   return h ? `${h}:${two(m)}:${two(total % 60)}` : `${m}:${two(total % 60)}`;
 }
+
+// ---------- Choosing an exercise ----------
+
+const UMLAUTS = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
+const foldText = (text) => text.normalize('NFC').toLowerCase().replace(/[äöüß]/g, (c) => UMLAUTS[c])
+  .normalize('NFKD').replace(/\p{M}/gu, '');
+
+/**
+ * The library items whose name holds every word of `query`, in any order. Of several with the same name
+ * only the first counts, and it is left out if its id is in `exclude`.
+ */
+export function searchExercises(items, query, exclude = []) {
+  const words = foldText(query).split(/\s+/).filter(Boolean);
+  const seen = new Set();
+  return items.filter(({ exercise }) => {
+    const key = exercise.name.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const name = foldText(exercise.name);
+    return !exclude.includes(exercise.id) && words.every((word) => name.includes(word));
+  });
+}
+
+// ---------- Changing a running workout ----------
+
+/** Appends a block with this exercise to the session. */
+export function appendExercise(session, exercise, sessions) {
+  const entry = createEntry(exercise, null, sessions, session.bodyweight);
+  session.blocks.push({ slots: [{ options: [exercise.id], setCount: null, entry }] });
+}
+
+/** Removes the slot, and its block if that is empty then. */
+export function removeWorkoutSlot(session, slot) {
+  for (const block of session.blocks) block.slots = block.slots.filter((s) => s !== slot);
+  session.blocks = session.blocks.filter((b) => b.slots.length);
+}
+
+/** Whether something was entered that differs from a `fresh` entry of the same exercise. */
+export const isTouched = (entry, fresh) => entry.note !== fresh.note || entry.sets.length !== fresh.sets.length
+  || entry.sets.some((s, i) => s.rir !== null || s.weight !== fresh.sets[i].weight || s.value !== fresh.sets[i].value);
+
+export const MAX_WARMUPS = 5;
+
+/**
+ * Adds a warm-up set (direction 1) or drops the last open one (-1), as long as no work set is done, and
+ * returns whether it did. Done sets and sets changed by hand keep their values; the others follow the
+ * suggestion for the new number.
+ */
+export function changeWarmup(entry, direction, exercise, sessions, bodyweight) {
+  const work = entry.sets.filter((s) => s.type === 'work');
+  const warmups = entry.sets.filter((s) => s.type === 'warmup');
+  const dropped = direction < 0 ? warmups.findLast((s) => !s.done) : null;
+  if (!work.length || work.some((s) => s.done) || (direction < 0 ? !dropped : warmups.length >= MAX_WARMUPS)) return false;
+  const next = warmupFor(exercise, warmups.length + direction, work[0].weight, sessions, bodyweight);
+  const kept = warmups.filter((s) => s !== dropped);
+  if (direction > 0) {
+    const last = next.at(-1);
+    kept.push({ type: 'warmup', ...last, rir: null, done: false, action: null, suggestion: last, previous: null });
+  }
+  kept.forEach((set, i) => {
+    if (set.done) return;
+    const untouched = set.suggestion && set.weight === set.suggestion.weight && set.value === set.suggestion.value;
+    if (untouched) Object.assign(set, next[i]);
+    set.suggestion = next[i];
+  });
+  entry.sets = [...kept, ...work];
+  return true;
+}

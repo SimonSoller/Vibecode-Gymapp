@@ -1,10 +1,12 @@
 // The active workout.
 import {
-  countDoneSets, createEntry, finishSession, followWarmup, formatClock, formatNumber, formatSet,
-  getHistory, nextWeight, parseNumber, targetRir,
+  MAX_WARMUPS, appendExercise, changeWarmup, countDoneSets, createEntry, finishSession, followWarmup, formatClock,
+  formatNumber, formatSet, getHistory, isTouched, nextWeight, parseNumber, removeWorkoutSlot, targetRir,
 } from '../logic.js';
+import { withExercise } from '../plan.js';
 import { recordFinder } from '../stats.js';
-import { h, dialog } from './dom.js';
+import { h, dialog, menu, toast } from './dom.js';
+import { pickExercise } from './picker.js';
 import { formatValue, METRIC_NAMES } from './stats.js';
 import { startRest, stopRest } from './timer.js';
 
@@ -290,9 +292,11 @@ function renderSet(app, entry, pos, isNext, best) {
 function switchAlternative(app, pos, exerciseId) {
   const slot = slotAt(app, pos);
   if (slot.entry.exerciseId === exerciseId) return;
-  const cache = app.state.ui.entries;
-  cache.set(`${pos.b}.${pos.s}.${slot.entry.exerciseId}`, slot.entry);
-  slot.entry = cache.get(`${pos.b}.${pos.s}.${exerciseId}`)
+  // Per slot object, not per position: removing an exercise moves the others.
+  const cache = app.state.ui.entries.get(slot) ?? new Map();
+  app.state.ui.entries.set(slot, cache);
+  cache.set(slot.entry.exerciseId, slot.entry);
+  slot.entry = cache.get(exerciseId)
     || createEntry(app.exercise(exerciseId), slot.setCount, app.state.sessions, app.state.active.session.bodyweight);
   const { open } = app.state.ui;
   if (open?.b === pos.b && open.s === pos.s) app.state.ui.open = null;
@@ -333,6 +337,129 @@ function removeSet(app, pos) {
   changed(app);
 }
 
+const slotsOf = (session) => session.blocks.flatMap((b) => b.slots);
+
+function positionOf(session, slot) {
+  const b = session.blocks.findIndex((block) => block.slots.includes(slot));
+  return { b, s: session.blocks[b]?.slots.indexOf(slot) };
+}
+
+// Sets have moved: nothing may keep pointing at their old positions.
+function forgetPositions(app) {
+  app.state.ui.open = null;
+  app.state.ui.next = null;
+}
+
+/**
+ * Lets the user pick an exercise that is not part of the workout yet and adds it to the plan if that does
+ * not have it. Null if there is nothing to do.
+ */
+async function chooseExercise(app, title) {
+  const { session } = app.state.active;
+  const used = slotsOf(session).map((slot) => slot.entry.exerciseId);
+  const exercise = await pickExercise(app, { title, exclude: used });
+  if (!exercise || app.state.active?.session !== session) return null;
+  if (used.includes(exercise.id)) {
+    toast(`„${exercise.name}“ ist schon im Training`);
+    return null;
+  }
+  const { plan } = app.state;
+  const extended = plan && withExercise(plan, exercise);
+  if (extended !== plan) app.savePlan(extended);
+  return app.exercise(exercise.id) ?? exercise;
+}
+
+async function addExercise(app) {
+  const exercise = await chooseExercise(app, 'Übung hinzufügen');
+  if (!exercise) return;
+  const { session } = app.state.active;
+  appendExercise(session, exercise, app.state.sessions);
+  changed(app);
+  app.reveal(`[data-key="workout:block-${session.blocks.length - 1}"]`);
+}
+
+// The former exercise stays selectable above the sets.
+async function takeOther(app, slot) {
+  const exercise = await chooseExercise(app, 'Andere Übung nehmen');
+  if (!exercise) return;
+  if (!slot.options.includes(exercise.id)) slot.options.push(exercise.id);
+  forgetPositions(app);
+  switchAlternative(app, positionOf(app.state.active.session, slot), exercise.id);
+}
+
+function addOrRemoveWarmup(app, slot, direction) {
+  const { entry } = slot;
+  const { sessions, active } = app.state;
+  if (!changeWarmup(entry, direction, app.exercise(entry.exerciseId), sessions, active.session.bodyweight)) return;
+  forgetPositions(app);
+  changed(app);
+}
+
+async function removeExercise(app, slot) {
+  const { sessions, active, ui } = app.state;
+  const { session } = active;
+  // Entries switched away from would be lost too.
+  const entries = new Map(ui.entries.get(slot)).set(slot.entry.exerciseId, slot.entry);
+  const touched = [...entries].some(([id, entry]) => {
+    const exercise = app.exercise(id);
+    return exercise && isTouched(entry, createEntry(exercise, slot.setCount, sessions, session.bodyweight));
+  });
+  if (touched) {
+    const yes = await dialog({
+      title: 'Übung entfernen?',
+      text: `Deine Eingaben bei „${slot.entry.exerciseName}“ gehen verloren.`,
+      ok: 'Entfernen',
+      danger: true,
+    });
+    if (!yes || app.state.active?.session !== session) return;
+  }
+  removeWorkoutSlot(session, slot);
+  ui.entries.delete(slot);
+  forgetPositions(app);
+  changed(app);
+}
+
+function exerciseMenu(app, slot) {
+  const { entry } = slot;
+  const done = entry.sets.some((set) => set.done);
+  const workDone = entry.sets.some((set) => set.done && set.type === 'work');
+  const warmups = entry.sets.filter((set) => set.type === 'warmup');
+  const full = warmups.length >= MAX_WARMUPS;
+  const only = slotsOf(app.state.active.session).length === 1;
+  const reopen = 'Nur solange kein Satz abgehakt ist';
+  const late = 'Nur solange kein Arbeitssatz abgehakt ist';
+  menu({
+    title: entry.exerciseName,
+    actions: [
+      {
+        label: 'Andere Übung nehmen',
+        hint: done ? reopen : 'Zum Beispiel, wenn das Gerät besetzt ist',
+        disabled: done,
+        run: () => takeOther(app, slot),
+      },
+      {
+        label: 'Aufwärmsatz hinzufügen',
+        hint: workDone ? late : full && `Höchstens ${MAX_WARMUPS}`,
+        disabled: workDone || full,
+        run: () => addOrRemoveWarmup(app, slot, 1),
+      },
+      warmups.some((set) => !set.done) && {
+        label: 'Aufwärmsatz entfernen',
+        hint: workDone && late,
+        disabled: workDone,
+        run: () => addOrRemoveWarmup(app, slot, -1),
+      },
+      {
+        label: 'Übung entfernen',
+        hint: done ? reopen : only && 'Das ist die einzige Übung im Training',
+        disabled: done || only,
+        danger: true,
+        run: () => removeExercise(app, slot),
+      },
+    ],
+  });
+}
+
 function renderSlot(app, b, s, next) {
   const slot = app.state.active.session.blocks[b].slots[s];
   const { entry } = slot;
@@ -342,7 +469,12 @@ function renderSlot(app, b, s, next) {
   const id = `note-${b}-${s}`;
   const best = bestOf(app, entry.exerciseId);
   return h('section', { class: 'exercise', 'data-key': `slot-${s}` },
-    h('h2', null, entry.exerciseName),
+    h('div', { class: 'exercise-head', 'data-key': 'title' },
+      h('h2', null, entry.exerciseName),
+      h('button', {
+        type: 'button', class: 'btn quiet more', 'aria-label': `Mehr zu ${entry.exerciseName}`, 'aria-haspopup': 'dialog',
+        onclick: () => exerciseMenu(app, slot),
+      }, '⋯')),
     h('p', { class: 'muted' }, `Pause ${formatClock(entry.restSeconds)}`),
     options.length > 1 && !locked && h('div', {
       class: 'alternatives', role: 'group', 'aria-label': 'Alternative wählen', 'data-key': 'alternatives',
@@ -429,6 +561,8 @@ export function renderWorkout(app) {
         superset && h('p', { class: 'superset-label', 'data-key': 'label' }, 'Supersatz · im Wechsel'),
         block.slots.map((_, s) => renderSlot(app, b, s, next)));
     }),
+    h('button', { type: 'button', class: 'btn quiet wide add-exercise', 'data-key': 'add', onclick: () => addExercise(app) },
+      'Übung hinzufügen'),
     h('button', { type: 'button', class: 'btn danger-quiet wide', 'data-key': 'discard', onclick: () => discard(app) },
       'Training verwerfen'),
   ];

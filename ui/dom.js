@@ -104,6 +104,41 @@ export function dialog({ title, text, items, content, actions = [], ok = 'OK', c
   });
 }
 
+/**
+ * A dialog with one large button per action {label, run, danger, disabled, hint}; false entries are
+ * ignored. run() is called within the tap, so that it may switch apps or open a file picker.
+ */
+export function menu({ title, actions }) {
+  const el = h('dialog', { class: 'menu', 'aria-labelledby': 'menu-title' },
+    h('h2', { id: 'menu-title', tabindex: '-1', autofocus: true }, title),
+    actions.filter(Boolean).map(({ label, run, danger, disabled, hint }) => {
+      const button = h('button', {
+        type: 'button',
+        class: `btn wide${danger ? ' danger-quiet' : ''}`,
+        disabled: disabled || danger,
+        onclick: () => { el.close(); el.remove(); run(); },
+      }, h('span', null, label), hint && h('small', null, hint));
+      // The second tap of a double tap on the button that opened the menu must not delete anything.
+      if (danger && !disabled) setTimeout(() => { button.disabled = false; }, 700);
+      return button;
+    }),
+    h('button', { type: 'button', class: 'btn quiet wide', onclick: () => el.close() }, 'Abbrechen'));
+  el.addEventListener('close', () => el.remove());
+  document.body.append(el);
+  el.showModal();
+}
+
+/**
+ * For the back gesture: asks the topmost dialog to close, as Android and the Escape key do by themselves.
+ * A dialog with steps of its own cancels the event and goes back one step. False without a dialog.
+ */
+export function dismissDialog() {
+  const open = [...document.querySelectorAll('dialog[open]')].at(-1);
+  if (!open) return false;
+  if (open.dispatchEvent(new Event('cancel', { cancelable: true }))) open.close();
+  return true;
+}
+
 export function showError(message, error) {
   if (error) console.error(message, error);
   const box = document.getElementById('error');
