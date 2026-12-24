@@ -106,10 +106,24 @@ Doppelte Progression: erst Wiederholungen, dann Gewicht. Ein Satz endet an der O
 | Art | Eingabe | Effektive Last | Steigerung |
 |---|---|---|---|
 | `external` | Gewicht | Gewicht | mehr Gewicht |
-| `bodyweight` | Zusatzgewicht (auch 0) | Körpergewicht + Zusatzgewicht | mehr Zusatzgewicht |
-| `assisted` | Unterstützung als positive Zahl | Körpergewicht − Unterstützung | weniger Unterstützung |
+| `bodyweight` | Zusatzgewicht (auch 0) | Körpergewicht-Anteil + Zusatzgewicht | mehr Zusatzgewicht |
+| `assisted` | Unterstützung als positive Zahl | Körpergewicht-Anteil − Unterstützung (mindestens 0) | weniger Unterstützung |
 
-Volumen und geschätztes 1RM (Epley) rechnen immer mit der effektiven Last. Das Körpergewicht wird pro Training gespeichert und aus dem letzten Training vorausgefüllt. Jedes Training rechnet mit seinem eigenen Wert, spätere Änderungen des Körpergewichts verfälschen ältere Trainings also nicht. Fehlt der Eintrag, gilt der letzte davor, sonst der erste danach.
+Volumen und geschätztes 1RM (Epley) rechnen immer mit der effektiven Last.
+
+Vom Körpergewicht zählt nur der Anteil, den die Übung bewegt, gerundet nach den Massen der Körperteile. Er richtet sich nach dem Namen der Übung, die erste passende Zeile gilt:
+
+| Übung | Anteil |
+|---|---|
+| Knieliegestütz (Knee Push-up) | 50 % |
+| Liegestütz (Push-up) | 65 % |
+| Hyperextension, Rückenstrecker (Back Extension), Sit-up, Crunch, Glute Ham Raise (auf der Hyperextension-Bank, Bewegung aus der Hüfte) | 60 % |
+| Nordic Curl | 90 % |
+| alle anderen (Klimmzug, Dips, Wadenheben, Kniebeuge) | 100 % |
+
+Bei einer umbenannten Übung gilt für alle Trainings der neueste Name, damit die Umbenennung nicht wie ein Fortschritt aussieht. Der Anteil wirkt nur in der Auswertung; gespeicherte Daten, Dateiformate und CSV bleiben unverändert.
+
+Das Körpergewicht wird pro Training gespeichert und aus dem letzten Training vorausgefüllt. Jedes Training rechnet mit seinem eigenen Wert, spätere Änderungen des Körpergewichts verfälschen ältere Trainings also nicht. Fehlt der Eintrag, gilt der letzte davor, sonst der erste danach.
 
 ## 5. Datenformate
 

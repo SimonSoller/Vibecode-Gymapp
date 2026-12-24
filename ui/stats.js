@@ -23,8 +23,11 @@ export function formatValue(metric, value, loadType) {
   return `${formatNumber(value)} s`;
 }
 
-function explain(metric, loadType) {
-  const withBody = loadType === 'external' ? '' : ' Dein Körpergewicht vom jeweiligen Tag ist eingerechnet.';
+function explain(metric, loadType, share) {
+  const body = share < 1
+    ? ` Eingerechnet sind ${Math.round(share * 100)} % deines Körpergewichts vom jeweiligen Tag, denn so viel bewegst du bei dieser Übung ungefähr.`
+    : ' Dein Körpergewicht vom jeweiligen Tag ist eingerechnet.';
+  const withBody = loadType === 'external' ? '' : body;
   return {
     e1rm: `Geschätztes Gewicht, das du einmal schaffen würdest, berechnet aus Gewicht und Wiederholungen.${withBody}`,
     weight: { external: 'Höchstes Gewicht im Training.', bodyweight: 'Höchstes Zusatzgewicht im Training.', assisted: 'Geringste Unterstützung im Training.' }[loadType],
@@ -256,7 +259,7 @@ function renderExercise(app, exercise) {
         format: (n) => (Math.abs(n) >= 1000 ? grouped(n) : formatNumber(n).replace('-', '−')),
         onPick: (id) => { ui.statsPoint = id; app.render(); },
       }),
-      h('small', { 'data-key': 'explain' }, points.length === 1 ? 'Ab dem zweiten Training entsteht hier eine Kurve.' : explain(metric, loadType))),
+      h('small', { 'data-key': 'explain' }, points.length === 1 ? 'Ab dem zweiten Training entsteht hier eine Kurve.' : explain(metric, loadType, exercise.bodyweightShare))),
     h('section', { class: 'card', 'data-key': 'records' },
       h('h2', null, 'Bestleistungen'),
       h('dl', null, metrics.map((m) => h('div', null,

@@ -22,11 +22,28 @@ export function bodyweights(sessions) {
   }));
 }
 
+// Share of the bodyweight an exercise moves, from rounded body segment masses: the legs are about
+// 40 %, shanks and feet about 10 %. In a push-up the hands carry about 65 %, on the knees about 50 %.
+// The glute ham raise is done on the hyperextension bench, bending at the hip: only the upper body moves.
+// The first match wins, so knee push-ups come before push-ups.
+const SHARES = [
+  [/knie-?liegestütz|liegestütz.*knie|knee[ -]?push[ -]?up|push[ -]?up.*knee/, 0.5],
+  [/liegestütz|push[ -]?up/, 0.65],
+  [/hyper[ -]?extension|back extension|rückenstrecker|\bsit[ -]?up|crunch|glute[ -]ham[ -]raise/, 0.6],
+  [/nordic.*curl/, 0.9],
+];
+
+export function bodyweightShare(name) {
+  const lower = name.normalize().toLowerCase();
+  return SHARES.find(([pattern]) => pattern.test(lower))?.[1] ?? 1;
+}
+
 /** Weight actually moved, or null if it depends on an unknown bodyweight. */
-export function effectiveLoad(loadType, weight, bodyweight) {
+export function effectiveLoad(loadType, weight, bodyweight, share = 1) {
   if (loadType === 'external') return weight;
   if (bodyweight === null) return null;
-  return loadType === 'assisted' ? Math.max(0, bodyweight - weight) : bodyweight + weight;
+  const body = bodyweight * share;
+  return loadType === 'assisted' ? Math.max(0, body - weight) : body + weight;
 }
 
 /** Epley formula; a single repetition is the maximum itself. */
@@ -35,10 +52,10 @@ export const estimate1RM = (load, reps) => (reps <= 1 ? load : load * (1 + reps 
 // In all values larger is better, so assistance counts as negative weight.
 const signedWeight = (loadType, weight) => (loadType === 'assisted' ? 0 - weight : weight);
 
-function toPoint(session, entries, bodyweight) {
+function toPoint(session, entries, bodyweight, share) {
   const { loadType, metric, exerciseName } = entries[0];
   const sets = entries.flatMap((e) => e.sets).filter((s) => s.type === 'work' && s.done && s.value > 0).map((s) => {
-    const load = effectiveLoad(loadType, s.weight, bodyweight.value);
+    const load = effectiveLoad(loadType, s.weight, bodyweight.value, share);
     return { ...s, load, e1rm: load === null ? null : estimate1RM(load, s.value), signed: signedWeight(loadType, s.weight) };
   });
   if (!sets.length) return null;
@@ -95,14 +112,18 @@ function stagnates(points, metric) {
 /** Statistics of every exercise ever done, the most recent first. Points run from old to new. */
 export function exerciseStats(sessions) {
   const weights = bodyweights(sessions);
+  const sorted = oldestFirst(sessions);
+  // The latest name counts for all trainings, else a rename would look like progress.
+  const shares = new Map(sorted.flatMap((s) => s.blocks).flatMap((b) => b.slots)
+    .map(({ entry }) => [entry.exerciseId, bodyweightShare(entry.exerciseName)]));
   const byId = new Map();
-  for (const session of oldestFirst(sessions)) {
+  for (const session of sorted) {
     const entries = new Map();
     for (const { entry } of session.blocks.flatMap((b) => b.slots)) {
       entries.set(entry.exerciseId, [...(entries.get(entry.exerciseId) ?? []), entry]);
     }
     for (const [id, list] of entries) {
-      const point = toPoint(session, list, weights.get(session.id));
+      const point = toPoint(session, list, weights.get(session.id), shares.get(id));
       if (!point) continue;
       if (!byId.has(id)) byId.set(id, []);
       byId.get(id).push(point);
@@ -127,6 +148,7 @@ export function exerciseStats(sessions) {
       name: last.exerciseName,
       loadType: last.loadType,
       metric: last.metric,
+      bodyweightShare: shares.get(id),
       metrics,
       points,
       records: best,
