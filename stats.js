@@ -1,26 +1,10 @@
 // Evaluation of finished sessions: loads, records and trends. Pure, like logic.js.
+import { DAY, oldestFirst, perSessions } from './sessions.js';
 
-const DAY = 86400000;
 const EPS = 1e-6;
 const TREND_SPAN = 4; // trainings to look back
 const STALE_DAYS = 28; // without a new best until an exercise stagnates
 
-/**
- * Caches `compute(sessions, key)` per sessions array. This relies on a rule of app.js: every change to a
- * training replaces the array (see saveSession), and the arrays are never mutated in place. The result is
- * shared between callers, which must not change it.
- */
-export function perSessions(compute) {
-  const cache = new WeakMap();
-  return (sessions, key) => {
-    if (!cache.has(sessions)) cache.set(sessions, new Map());
-    const known = cache.get(sessions);
-    if (!known.has(key)) known.set(key, compute(sessions, key));
-    return known.get(key);
-  };
-}
-
-const oldestFirst = perSessions((sessions) => [...sessions].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt)));
 const max = (list) => list.reduce((m, v) => (v !== null && (m === null || v > m) ? v : m), null);
 const sum = (list) => list.reduce((total, v) => total + v, 0);
 

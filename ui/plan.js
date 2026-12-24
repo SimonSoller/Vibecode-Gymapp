@@ -1,11 +1,11 @@
 // The plan editor on the data tab: plan, routine and exercise. Every valid change is saved at once.
 import { formatNumber, parseNumber } from '../logic.js';
 import * as P from '../plan.js';
-import { h, dialog, menu, toast } from './dom.js';
+import { sharePlan } from './actions.js';
+import { h, dialog, menu, showError, toast } from './dom.js';
+import { LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
 import { pickExercise } from './picker.js';
 
-const LOADS = [['external', 'Gewicht'], ['bodyweight', 'Körpergewicht'], ['assisted', 'Mit Unterstützung']];
-const METRICS = [['reps', 'Wiederholungen'], ['seconds', 'Sekunden']];
 const PROGRESSIONS = [['classic', 'Alle Sätze zusammen steigern'], ['dynamic', 'Jeden Satz einzeln steigern']];
 const START_LABEL = {
   external: 'Startgewicht (kg)',
@@ -34,14 +34,6 @@ async function pickFor(app, title, exclude, apply) {
   }
   save(app, next);
   return true;
-}
-
-/** Starts a plan with one chosen exercise and opens the editor. Must be called from a tap. */
-export async function createOwnPlan(app) {
-  const exercise = await pickExercise(app, { title: 'Erste Übung' });
-  if (!exercise || app.state.plan || app.state.active) return;
-  const plan = P.createPlan(exercise);
-  if (plan && await app.savePlan(plan)) app.nav.open({ tab: 'data', editor: true });
 }
 
 // ---------- Fields ----------
@@ -151,7 +143,8 @@ function openExercise(app, id, slot = null) {
 
 const usedIn = (plan, id) => plan.routines.filter((r) => r.blocks.some((b) => b.slots.some((s) => options(s).includes(id))));
 
-function planView(app, share) {
+function planView(app) {
+  const share = () => sharePlan(app).catch((e) => showError('Teilen fehlgeschlagen.', e));
   const { plan, ui } = app.state;
   const exercises = [...plan.exercises].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   return [
@@ -388,12 +381,12 @@ function exerciseView(app, exercise, routine) {
         pick: (progression) => update({ progression }),
       }),
       choice({
-        key: field('load'), label: 'Belastung', choices: LOADS, selected: loadType, disabled: fixed,
+        key: field('load'), label: 'Belastung', choices: LOAD_CHOICES, selected: loadType, disabled: fixed,
         // A list holding 0 cannot become a list of external weights.
         pick: (next) => update({ loadType: next, ...(next === 'external' && weights?.[0] === 0 && { weights: null }) }),
       }),
       choice({
-        key: field('metric'), label: 'Zählen', choices: METRICS, selected: metric, disabled: fixed,
+        key: field('metric'), label: 'Zählen', choices: METRIC_CHOICES, selected: metric, disabled: fixed,
         pick: (next) => next !== metric && update({ metric: next, range: next === 'seconds' ? [30, 60] : [8, 12] }),
       }),
       fixed && h('p', { class: 'muted explain' },
@@ -407,10 +400,10 @@ function exerciseView(app, exercise, routine) {
   ];
 }
 
-/** `share` hands the plan out as a file. app.render keeps the editor fields pointing at things that exist. */
-export function renderEditor(app, share) {
+/** app.render keeps the editor fields pointing at things that exist. */
+export function renderEditor(app) {
   const { plan, ui } = app.state;
   const routine = plan.routines.find((r) => r.id === ui.editRoutine);
   if (ui.editExercise) return exerciseView(app, app.exercise(ui.editExercise), routine);
-  return routine ? routineView(app, routine) : planView(app, share);
+  return routine ? routineView(app, routine) : planView(app);
 }

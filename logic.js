@@ -1,5 +1,7 @@
 // Pure training logic: no DOM, storage, clock or randomness.
-import { bodyweightShare, effectiveLoad, perSessions } from './stats.js';
+import { LIMITS, two } from './formats.js';
+import { DAY, entriesOf, perSessions } from './sessions.js';
+import { bodyweightShare, effectiveLoad } from './stats.js';
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const time = (iso) => Date.parse(iso) || 0;
@@ -21,8 +23,6 @@ export function nextWeight(exercise, weight, direction) {
 // Newest first. Cached, as most functions here need it once per exercise.
 const sortedByStart = perSessions((sessions) =>
   [...sessions].sort((a, b) => time(b.startedAt) - time(a.startedAt) || String(b.id).localeCompare(String(a.id))));
-
-const entriesOf = (session) => session.blocks.flatMap((b) => b.slots.map((s) => s.entry));
 
 /** Done work sets of one exercise, newest session first. */
 export function getHistory(sessions, exerciseId) {
@@ -302,8 +302,6 @@ export function lastBodyweight(sessions) {
   return sortedByStart(sessions).find((s) => s.bodyweight != null)?.bodyweight ?? null;
 }
 
-const DAY = 86400000;
-
 /** Number of workouts finished since the last backup if it is time to remind of one, else 0. */
 export function backupDue(sessions, lastBackup, snoozedUntil, nowMs) {
   if (snoozedUntil && nowMs < time(snoozedUntil)) return 0;
@@ -355,7 +353,6 @@ export function formatSet({ loadType, metric }, set) {
 
 export function formatClock(seconds) {
   const total = Math.max(0, Math.floor(seconds));
-  const two = (n) => String(n).padStart(2, '0');
   const h = Math.floor(total / 3600);
   const m = Math.floor(total / 60) % 60;
   return h ? `${h}:${two(m)}:${two(total % 60)}` : `${m}:${two(total % 60)}`;
@@ -364,8 +361,12 @@ export function formatClock(seconds) {
 // ---------- Choosing an exercise ----------
 
 const UMLAUTS = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
-const foldText = (text) => text.normalize('NFC').toLowerCase().replace(/[äöüß]/g, (c) => UMLAUTS[c])
+/** Lower case with umlauts written out and accents dropped. */
+export const foldText = (text) => text.normalize('NFC').toLowerCase().replace(/[äöüß]/g, (c) => UMLAUTS[c])
   .normalize('NFKD').replace(/\p{M}/gu, '');
+
+/** Equal for names that differ only in case, spacing or Unicode form. */
+export const nameKey = (name) => name.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
  * The library items whose name holds every word of `query`, in any order. Of several with the same name
@@ -375,7 +376,7 @@ export function searchExercises(items, query, exclude = []) {
   const words = foldText(query).split(/\s+/).filter(Boolean);
   const seen = new Set();
   return items.filter(({ exercise }) => {
-    const key = exercise.name.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+    const key = nameKey(exercise.name);
     if (seen.has(key)) return false;
     seen.add(key);
     const name = foldText(exercise.name);
@@ -401,7 +402,7 @@ export function removeWorkoutSlot(session, slot) {
 export const isTouched = (entry, fresh) => entry.note !== fresh.note || entry.sets.length !== fresh.sets.length
   || entry.sets.some((s, i) => s.rir !== null || s.weight !== fresh.sets[i].weight || s.value !== fresh.sets[i].value);
 
-export const MAX_WARMUPS = 5;
+export const MAX_WARMUPS = LIMITS.warmup;
 
 /**
  * Adds a warm-up set (direction 1) or drops the last open one (-1), as long as no work set is done, and

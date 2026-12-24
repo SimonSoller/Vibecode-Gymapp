@@ -1,27 +1,12 @@
 // Evaluation: all exercises at a glance, and one exercise in detail.
 import { muscleWikiUrl, videoUrl } from '../links.js';
-import { formatNumber, formatSet, formatWeight } from '../logic.js';
+import { formatNumber, formatSet } from '../logic.js';
 import { AREAS, MUSCLES, level, muscleInfo, musclesOf, roleLevels, weeklySets } from '../muscles.js';
 import { exerciseStats, overview, progressSinceStart } from '../stats.js';
 import { lineChart, radarChart, sparkline } from './chart.js';
 import { h, longList, svg } from './dom.js';
 import { bodyFigure, roleFigure } from './figure.js';
-
-export const METRIC_NAMES = {
-  e1rm: 'Maximalkraft', weight: 'Gewicht', volume: 'Volumen', reps: 'Wiederholungen', seconds: 'Längster Satz', total: 'Gesamtzeit',
-};
-const dateFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const date = (iso) => dateFormat.format(new Date(iso));
-const grouped = (n) => Math.round(n).toLocaleString('de-DE');
-export const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${formatNumber(Math.abs(n))}`;
-
-export function formatValue(metric, value, loadType) {
-  if (metric === 'e1rm') return `${formatNumber(Math.round(value * 10) / 10)} kg`;
-  if (metric === 'weight') return formatWeight(loadType, Math.abs(value));
-  if (metric === 'volume') return `${grouped(value)} kg`;
-  if (metric === 'reps') return `${value} Wdh`;
-  return `${formatNumber(value)} s`;
-}
+import { METRIC_NAMES, formatDate, formatValue, grouped, signed } from './parts.js';
 
 function explain(metric, loadType, share) {
   const body = share < 1
@@ -44,7 +29,7 @@ function daysAgo(iso) {
   if (days <= 0) return 'heute';
   if (days === 1) return 'gestern';
   if (days < 14) return `vor ${days} Tagen`;
-  return days < 60 ? `vor ${Math.floor(days / 7)} Wochen` : `am ${date(iso)}`;
+  return days < 60 ? `vor ${Math.floor(days / 7)} Wochen` : `am ${formatDate(iso)}`;
 }
 
 function period(days) {
@@ -184,7 +169,7 @@ function exerciseMuscles(app, { id, name }) {
 }
 
 function renderOverview(app, stats) {
-  const { sessions, ui } = app.state;
+  const { sessions } = app.state;
   const totals = overview(sessions, stats, Date.now());
   const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, value), h('span', null, label));
   return [
@@ -230,7 +215,7 @@ function trainingList(app, exercise) {
       type: 'button', class: 'card session',
       onclick: () => app.nav.open({ tab: 'history', historyId: p.sessionId }),
     },
-    h('span', { class: 'stat-head' }, h('strong', null, date(p.startedAt)), p.records.length > 0 && h('span', { class: 'record' }, '★ Bestleistung')),
+    h('span', { class: 'stat-head' }, h('strong', null, formatDate(p.startedAt)), p.records.length > 0 && h('span', { class: 'record' }, '★ Bestleistung')),
     p.sets.map((set) => h('span', null, formatSet(p, set))),
     h('small', null, metrics.map((m) => `${METRIC_NAMES[m]} ${value(p, m)}`).join(' · ')),
     p.bodyweight?.value && h('small', null, `Körpergewicht ${formatNumber(p.bodyweight.value)} kg${p.bodyweight.own ? '' : ' (übernommen, nicht eingetragen)'}`)));
@@ -266,11 +251,11 @@ function renderExercise(app, exercise) {
         onclick: () => { ui.statsMetric = m; app.render(); },
       }, METRIC_NAMES[m]))),
       h('p', { class: 'readout', 'data-key': 'readout', 'aria-live': 'polite' },
-        h('strong', null, value(shown)), h('span', { class: 'muted' }, date(shown.startedAt))),
+        h('strong', null, value(shown)), h('span', { class: 'muted' }, formatDate(shown.startedAt))),
       lineChart({
         points: points.map((p) => ({ id: p.sessionId, time: Date.parse(p.startedAt), value: p.values[metric] })),
         selected: shown.sessionId,
-        label: `${METRIC_NAMES[metric]} von ${date(points[0].startedAt)} bis ${date(points.at(-1).startedAt)}. Alle Werte stehen unten in der Liste.`,
+        label: `${METRIC_NAMES[metric]} von ${formatDate(points[0].startedAt)} bis ${formatDate(points.at(-1).startedAt)}. Alle Werte stehen unten in der Liste.`,
         format: (n) => (Math.abs(n) >= 1000 ? grouped(n) : formatNumber(n).replace('-', '−')),
         onPick: (id) => { ui.statsPoint = id; app.render(); },
       }),
@@ -279,7 +264,7 @@ function renderExercise(app, exercise) {
       h('h2', null, 'Bestleistungen'),
       h('dl', null, metrics.map((m) => h('div', null,
         h('dt', null, METRIC_NAMES[m]),
-        h('dd', null, h('strong', null, formatValue(m, records[m].value, loadType)), h('small', null, date(records[m].startedAt)))))),
+        h('dd', null, h('strong', null, formatValue(m, records[m].value, loadType)), h('small', null, formatDate(records[m].startedAt)))))),
       changes?.length > 0 && h('p', { class: 'since' }, `Seit Beginn: ${changes.join(' · ')}${progress.days > 0 ? ` in ${period(progress.days)}` : ''}`)),
     exerciseMuscles(app, exercise),
     h('h2', { 'data-key': 'all' }, 'Alle Trainings'),

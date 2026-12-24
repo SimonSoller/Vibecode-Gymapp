@@ -3,8 +3,7 @@ import {
   backupDue, createSession, estimateMinutes, formatNumber, lastBodyweight, parseBodyweight, readyToIncrease,
 } from '../logic.js';
 import { h, showError } from './dom.js';
-import { backUp, importPlan, loadDemoPlan } from './data.js';
-import { createOwnPlan } from './plan.js';
+import { backUp, createOwnPlan, importPlan, loadDemoPlan } from './actions.js';
 
 function backupReminder(app) {
   const { sessions, lastBackup, backupSnoozedUntil } = app.state;

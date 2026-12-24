@@ -1,103 +1,12 @@
 // Plan import, backup, restore, exports and rest timer setup.
 import { aiReport, aiReportFilename } from '../aireport.js';
-import {
-  backupFilename, createBackup, csvFilename, planToJson, sessionsToCsv, validateBackup, validateHistory, validatePlan,
-} from '../formats.js';
+import { csvFilename, sessionsToCsv, validateBackup, validateHistory } from '../formats.js';
+import { backUp, createOwnPlan, importPlan, loadDemoPlan, parseJson, pickFile, reportErrors } from './actions.js';
 import { h, dialog, showError, toast } from './dom.js';
-import { createOwnPlan, renderEditor } from './plan.js';
+import { formatDate } from './parts.js';
 import { shareFile } from './share.js';
 import { BUILD } from '../version.js';
 import { createShortcut, isIos, SHORTCUT_NAME, startRest } from './timer.js';
-
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const dateFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-
-// Must be called directly from a tap, otherwise iOS does not open the file picker.
-function pickFile(accept, onText) {
-  document.getElementById('file-input')?.remove();
-  const input = h('input', { type: 'file', id: 'file-input', class: 'sr-only', accept, tabindex: '-1', 'aria-hidden': 'true' });
-  input.onchange = async () => {
-    const file = input.files[0];
-    input.remove();
-    if (!file) return;
-    try {
-      if (file.size > MAX_FILE_BYTES) throw new Error('Datei ist zu groß');
-      await onText(await file.text());
-    } catch (error) {
-      showError('Die Datei konnte nicht verarbeitet werden.', error);
-    }
-  };
-  document.body.append(input);
-  input.click();
-}
-
-function parseJson(text) {
-  try {
-    return { value: JSON.parse(text.replace(/^\uFEFF/, '')) };
-  } catch {
-    return null;
-  }
-}
-
-const reportErrors = (title, errors) => dialog({
-  title,
-  items: errors.length > 20 ? [...errors.slice(0, 20), `und ${errors.length - 20} weitere`] : errors,
-  cancel: null,
-});
-
-async function applyPlan(app, raw) {
-  const result = validatePlan(raw);
-  if (!result.ok) {
-    await reportErrors('Plan nicht importiert', result.errors);
-    return;
-  }
-  if (app.state.active) {
-    showError('Während eines Trainings kann kein Plan importiert werden.');
-    return;
-  }
-  if (app.state.plan) {
-    const yes = await dialog({
-      title: 'Plan ersetzen?',
-      text: `„${app.state.plan.name}“ wird durch „${result.plan.name}“ ersetzt, eigene Änderungen daran gehen verloren. `
-        + 'Dein Verlauf bleibt erhalten.',
-      ok: 'Ersetzen',
-    });
-    if (!yes) return;
-  }
-  app.state.ui.routineId = null; // the routine trained last is preselected again
-  if (await app.savePlan(result.plan)) toast(`Plan „${result.plan.name}“ geladen`);
-}
-
-export function importPlan(app) {
-  pickFile('.json,application/json', async (text) => {
-    const json = parseJson(text);
-    if (!json) await reportErrors('Plan nicht importiert', ['Die Datei ist kein gültiges JSON.']);
-    else await applyPlan(app, json.value);
-  });
-}
-
-export async function loadDemoPlan(app) {
-  try {
-    const response = await fetch('demo-plan.json');
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    await applyPlan(app, await response.json());
-  } catch (error) {
-    showError('Der Demo-Plan konnte nicht geladen werden.', error);
-  }
-}
-
-// Built from memory without awaiting anything, so the share sheet still counts as user initiated.
-async function createBackupFile(app) {
-  const { plan, sessions, active, muscles } = app.state;
-  const backup = createBackup({ plan, sessions, active, muscles }, new Date().toISOString());
-  const result = await shareFile(backupFilename(new Date()), JSON.stringify(backup, null, 2), 'application/json');
-  if (result === 'cancelled') return;
-  app.backedUp();
-  if (result === 'downloaded') toast('Sicherung heruntergeladen');
-}
-
-/** Must be called directly from a tap. */
-export const backUp = (app) => createBackupFile(app).catch((e) => showError('Sicherung fehlgeschlagen.', e));
 
 const guide = () => dialog({
   title: 'Pausentimer einrichten',
@@ -190,15 +99,8 @@ async function deleteAllSessions(app) {
   if (second && await app.deleteAllSessions()) toast('Alle Trainings gelöscht');
 }
 
-/** Must be called directly from a tap. */
-export async function sharePlan(app) {
-  const result = await shareFile('plan.json', planToJson(app.state.plan), 'application/json');
-  if (result === 'downloaded') toast('Plan heruntergeladen');
-}
-
 export function renderData(app) {
-  const { plan, sessions, active, ui } = app.state;
-  if (ui.editor) return renderEditor(app, () => sharePlan(app).catch((e) => showError('Teilen fehlgeschlagen.', e)));
+  const { plan, sessions, active } = app.state;
   const button = (label, onclick, props) => h('button', { type: 'button', class: 'btn wide', onclick, ...props }, label);
   return [
     h('h1', { 'data-key': 'title' }, 'Daten'),
@@ -214,7 +116,7 @@ export function renderData(app) {
     h('section', { class: 'card', 'data-key': 'backup' },
       h('h2', null, 'Sicherung'),
       h('p', { class: 'muted' }, app.state.lastBackup
-        ? `Letzte Sicherung: ${dateFormat.format(new Date(app.state.lastBackup))}`
+        ? `Letzte Sicherung: ${formatDate(app.state.lastBackup)}`
         : 'Noch keine Sicherung'),
       button('Sicherung erstellen', () => backUp(app)),
       button('Sicherung wiederherstellen', () => restoreBackup(app)),

@@ -451,7 +451,6 @@ dialog.picker[open] { display: flex; flex-direction: column; }
 /* Plan editor */
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .title-row h1 { min-width: 0; }
-.btn.more { flex: none; font-size: 1.5rem; }
 .plan-row { display: flex; align-items: stretch; gap: 8px; }
 .plan-open { display: flex; flex: 1; flex-direction: column; justify-content: center; min-width: 0; min-height: 52px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 10px; background: none; text-align: left; }
 .plan-alternatives { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }

@@ -2,6 +2,7 @@
 import * as db from './db.js';
 import { library } from './plan.js';
 import { compact, createNav, knownEditor, sameView } from './nav.js';
+import { DAY, newestFirst } from './sessions.js';
 import { exerciseStats } from './stats.js';
 import { patch, fillLists, showError, hideError, dismissDialog } from './ui/dom.js';
 import { renderHome } from './ui/home.js';
@@ -9,6 +10,7 @@ import { elapsedText, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
 import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
+import { renderEditor } from './ui/plan.js';
 import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
 import { BUILD } from './version.js';
 
@@ -136,7 +138,7 @@ const app = {
     else if (state.tab === 'training') screen = renderHome(app);
     else if (state.tab === 'stats') screen = renderStats(app);
     else if (state.tab === 'history') screen = renderHistory(app);
-    else screen = renderData(app);
+    else screen = state.ui.editor ? renderEditor(app) : renderData(app);
     const name = workout ? 'workout' : state.tab;
     patch(main, screen.filter(Boolean).map((node) => {
       // Memoized nodes come back with the prefix they got the first time.
@@ -176,7 +178,7 @@ const app = {
     if (!await write(db.finishActive(session))) return;
     state.active = null;
     state.sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)]
-      .sort(db.newestFirst);
+      .sort(newestFirst);
     afterWorkout();
     nav.finish(session.id);
   },
@@ -201,7 +203,7 @@ const app = {
     const known = new Set(state.sessions.map((s) => s.id));
     const added = sessions.filter((s) => !known.has(s.id));
     if (!await write(db.addSessions(added))) return null;
-    state.sessions = [...state.sessions, ...added].sort(db.newestFirst);
+    state.sessions = [...state.sessions, ...added].sort(newestFirst);
     app.render();
     return added.length;
   },
@@ -262,7 +264,7 @@ const app = {
   },
 
   snoozeBackup() {
-    state.backupSnoozedUntil = new Date(Date.now() + 7 * 86400000).toISOString();
+    state.backupSnoozedUntil = new Date(Date.now() + 7 * DAY).toISOString();
     write(db.saveBackupSnooze(state.backupSnoozedUntil));
     app.render();
   },

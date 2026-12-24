@@ -1,0 +1,25 @@
+// What several modules need to read a list of sessions. Pure.
+
+export const DAY = 86400000;
+
+/** The entries of a session in the order trained. */
+export const entriesOf = (session) => session.blocks.flatMap((b) => b.slots).map((slot) => slot.entry);
+
+/**
+ * Caches `compute(sessions, key)` per sessions array. This relies on a rule of app.js: every change to a
+ * training replaces the array (see saveSession), and the arrays are never mutated in place. The result is
+ * shared between callers, which must not change it.
+ */
+export function perSessions(compute) {
+  const cache = new WeakMap();
+  return (sessions, key) => {
+    if (!cache.has(sessions)) cache.set(sessions, new Map());
+    const known = cache.get(sessions);
+    if (!known.has(key)) known.set(key, compute(sessions, key));
+    return known.get(key);
+  };
+}
+
+// By start time, as imported files may write it with different time zone offsets.
+export const newestFirst = (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt);
+export const oldestFirst = perSessions((sessions) => [...sessions].sort((a, b) => newestFirst(b, a)));

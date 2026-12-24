@@ -1,16 +1,11 @@
 // Editing the plan and the exercise library. Pure, like logic.js: every function leaves the given plan
 // untouched, returns a new one that validatePlan accepts unchanged, or the same object if it cannot be done.
-import { validatePlan } from './formats.js';
-import { estimateMinutes, formatClock } from './logic.js';
+import { LIMITS, LOAD_TYPES, METRICS, RESERVED_IDS, validatePlan } from './formats.js';
+import { estimateMinutes, foldText, formatClock, nameKey } from './logic.js';
+import { newestFirst } from './sessions.js';
 
-export const LIMITS = Object.freeze({
-  name: 100, id: 64, exercises: 200, routines: 50, blocks: 50, slots: 10, alternatives: 10,
-  sets: 20, warmup: 5, rest: 3600, range: 3600, weight: 2000, weightStep: 500,
-});
+export { LIMITS };
 
-const LOAD_TYPES = ['external', 'bodyweight', 'assisted'];
-const METRICS = ['reps', 'seconds'];
-const RESERVED = ['__proto__', 'constructor', 'prototype'];
 const COPY = ' (Kopie)';
 
 const time = (iso) => Date.parse(iso) || 0;
@@ -22,7 +17,8 @@ const clamp = (n, min, max, fallback) => (Number.isFinite(n) ? Math.min(max, Mat
 // ---------- Names and ids ----------
 
 const tidy = (name) => (typeof name === 'string' ? name.normalize('NFC').replace(/\s+/g, ' ').trim() : '');
-const nameKey = (name) => tidy(name).normalize('NFKC').toLowerCase();
+/** nameKey of anything; non-names give ''. */
+const keyOf = (name) => nameKey(tidy(name));
 /** The tidied name, or null if it is empty or too long. */
 const validName = (name) => {
   const text = tidy(name);
@@ -38,16 +34,13 @@ function cut(text, max) {
   return out.trim();
 }
 
-const UMLAUTS = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
-
 /** Readable id from a name that is neither reserved nor in `taken`. */
 function newId(name, taken, fallback) {
-  const slug = name.normalize('NFC').toLowerCase().replace(/[äöüß]/g, (c) => UMLAUTS[c])
-    .normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || fallback;
+  const slug = foldText(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || fallback;
   for (let n = 1; ; n += 1) {
     const suffix = n === 1 ? '' : `-${n}`;
     const id = slug.slice(0, LIMITS.id - suffix.length).replace(/-$/, '') + suffix;
-    if (!taken.has(id) && !RESERVED.includes(id)) return id;
+    if (!taken.has(id) && !RESERVED_IDS.includes(id)) return id;
   }
 }
 
@@ -113,7 +106,7 @@ function fromHistory(id, entries) {
 export function library(plan, sessions) {
   const entries = new Map();
   const lastDone = new Map();
-  for (const session of [...sessions].sort((a, b) => time(b.startedAt) - time(a.startedAt))) {
+  for (const session of [...sessions].sort(newestFirst)) {
     for (const { entry } of session.blocks.flatMap((b) => b.slots).reverse()) {
       const id = entry.exerciseId;
       if (!entries.has(id)) entries.set(id, []);
@@ -131,8 +124,8 @@ export function library(plan, sessions) {
 
 /** The library item with this name, ignoring case, spacing and Unicode form, or null. */
 export function findByName(known, name) {
-  const key = nameKey(name);
-  return (key && known.find((item) => nameKey(item.exercise.name) === key)) || null;
+  const key = keyOf(name);
+  return (key && known.find((item) => keyOf(item.exercise.name) === key)) || null;
 }
 
 /** A new exercise with defaults and an id unused in `known` (from library), or null if the input is invalid. */
@@ -177,8 +170,8 @@ export function updateExercise(plan, id, changes, sessions) {
   const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined));
   if ('name' in defined && defined.name !== old.name) {
     const name = validName(defined.name);
-    const key = nameKey(name);
-    if (!name || (key !== nameKey(old.name) && plan.exercises.some((e) => e.id !== id && nameKey(e.name) === key))) return plan;
+    const key = keyOf(name);
+    if (!name || (key !== keyOf(old.name) && plan.exercises.some((e) => e.id !== id && keyOf(e.name) === key))) return plan;
     defined.name = name;
   }
   const next = normalized({ ...old, ...defined, id });

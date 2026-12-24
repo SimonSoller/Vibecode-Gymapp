@@ -1,6 +1,6 @@
 // Which muscles an exercise trains, the weekly work sets per muscle and what the body figure shows. Pure, like stats.js.
+import { DAY, entriesOf, newestFirst } from './sessions.js';
 
-const DAY = 86400000;
 const WEEK = 7 * DAY;
 const FRONT = 'Vordere Schulter';
 const SIDE = 'Seitliche Schulter';
@@ -67,7 +67,6 @@ export function musclesOf(exerciseId, name, overrides = {}) {
 }
 
 const zeros = (keys) => Object.fromEntries(keys.map((key) => [key, 0]));
-const entriesOf = (session) => session.blocks.flatMap((b) => b.slots).map((slot) => slot.entry);
 const workSets = (entry) => entry.sets.filter((s) => s.type === 'work' && s.done && s.value > 0).length;
 
 // Sessions of one time span as sets per week. A secondary muscle counts half a set,
@@ -135,7 +134,7 @@ export function muscleInfo(sessions, overrides, nowMs, days, muscle) {
   const start = days === null ? -Infinity : nowMs - days * DAY;
   const exercises = new Map();
   let last = null;
-  for (const session of [...sessions].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))) {
+  for (const session of [...sessions].sort(newestFirst)) {
     for (const entry of entriesOf(session)) {
       const sets = workSets(entry);
       const found = sets && musclesOf(entry.exerciseId, entry.exerciseName, overrides);

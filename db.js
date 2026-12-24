@@ -1,6 +1,8 @@
 // IndexedDB persistence. All operations run one at a time in call order, so a
 // late saveActive can never overtake finishActive or replaceAll.
 
+import { newestFirst } from './sessions.js';
+
 const DB_NAME = 'workout-tracker';
 const DB_VERSION = 1;
 
@@ -82,8 +84,6 @@ async function writeKey(key, value) {
   await run('kv', 'readwrite', (tx) => { tx.objectStore('kv').put(copy, key); });
 }
 
-/** Compares sessions by their start; imported files may write it with different time zone offsets. */
-export const newestFirst = (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt);
 
 export const getPlan = () => readKey('plan');
 export const savePlan = (plan) => writeKey('plan', plan);

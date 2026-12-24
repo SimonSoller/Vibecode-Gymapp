@@ -1,21 +1,14 @@
 // The active workout.
 import {
   MAX_WARMUPS, appendExercise, changeWarmup, countDoneSets, createEntry, finishSession, followWarmup, formatClock,
-  formatNumber, formatSet, getHistory, isTouched, nextWeight, parseNumber, removeWorkoutSlot, targetRir,
+  formatSet, getHistory, isTouched, removeWorkoutSlot, targetRir,
 } from '../logic.js';
 import { withExercise } from '../plan.js';
 import { recordFinder } from '../stats.js';
 import { h, dialog, menu, toast } from './dom.js';
 import { pickExercise } from './picker.js';
-import { formatValue, METRIC_NAMES } from './stats.js';
+import { METRIC_NAMES, formatValue, rirChips, setFields, setName } from './parts.js';
 import { startRest, stopRest } from './timer.js';
-
-const RIR = [[0, '0'], [1, '1'], [2, '2+']];
-export const WEIGHT_LABEL = {
-  external: 'Gewicht (kg)',
-  bodyweight: 'Zusatzgewicht (kg)',
-  assisted: 'Unterstützung (kg)',
-};
 
 function hint(entry, action) {
   const seconds = entry.metric === 'seconds';
@@ -40,11 +33,6 @@ function targetText(entry, i) {
 const warmupText = (set) => (set.suggestion
   ? 'Vorschlag aus deinem Arbeitsgewicht, zählt nicht für die Steigerung'
   : 'Zählt nicht für die Steigerung');
-
-export const setName = (entry, i) => {
-  if (entry.sets[i].type === 'warmup') return 'Aufwärmsatz';
-  return `Satz ${entry.sets.slice(0, i + 1).filter((s) => s.type === 'work').length}`;
-};
 
 const slotAt = (app, pos) => app.state.active.session.blocks[pos.b].slots[pos.s];
 const firstOpen = (slot) => slot.entry.sets.findIndex((s) => !s.done);
@@ -84,11 +72,6 @@ function linkedSets(entry, i) {
   return entry.sets.slice(i + 1).filter((s) => s.type === 'work' && !s.done && s.weight === set.weight);
 }
 
-function setWeight(set, linked, weight) {
-  set.weight = weight;
-  for (const other of linked) other.weight = weight;
-}
-
 function changed(app) {
   app.persist();
   app.render();
@@ -114,97 +97,6 @@ function toggleDone(app, pos) {
     stopRest();
   }
   if (set.done) app.reveal('.set.next');
-}
-
-function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
-  return h('div', { class: 'stepper', 'data-key': key },
-    h('span', { class: 'stepper-label' }, label),
-    h('button', {
-      type: 'button', class: 'btn step', 'aria-label': `${label} verringern`, disabled: !minus, onclick: minus,
-    }, '−'),
-    h('input', {
-      type: 'text',
-      inputmode,
-      autocomplete: 'off',
-      enterkeyhint: 'done',
-      'aria-label': label,
-      value: text,
-      placeholder,
-      onfocus: (e) => { onfocus?.(); e.target.select(); },
-      oninput,
-      onblur: (e) => { e.target.value = e.target._value; },
-    }),
-    h('button', {
-      type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: plus,
-    }, '+'));
-}
-
-// The sets that follow while a weight is typed, per set. Decided when the field gets the focus, and kept
-// across the re-render each keystroke causes, so that a half-typed number cannot pick up others.
-const followers = new WeakMap();
-
-// Weight, value and RIR controls; also used to edit finished sessions.
-export function setFields({ entry, set, exercise, linked, onChange }) {
-  const assisted = entry.loadType === 'assisted';
-  const seconds = entry.metric === 'seconds';
-  const step = seconds ? 5 : 1;
-  // "+" always means a larger number, which for assistance is the easier direction.
-  const stepped = (dir) => {
-    if (!exercise) return Math.max(0, set.weight + dir * 2.5);
-    return nextWeight(exercise, set.weight, assisted ? -dir : dir);
-  };
-  const weightButton = (dir) => {
-    const next = stepped(dir);
-    if (next === set.weight) return null;
-    return () => { followers.delete(set); setWeight(set, linked(), next); onChange(); };
-  };
-  return [
-    stepper({
-      key: 'weight',
-      label: WEIGHT_LABEL[entry.loadType],
-      text: set.weight ? formatNumber(set.weight) : '',
-      placeholder: '-',
-      inputmode: 'decimal',
-      minus: weightButton(-1),
-      plus: weightButton(1),
-      onfocus: () => { followers.set(set, linked()); },
-      oninput: (e) => {
-        const value = parseNumber(e.target.value);
-        e.target.setAttribute('aria-invalid', String(value === null));
-        if (value === null) return;
-        if (!followers.has(set)) followers.set(set, linked());
-        setWeight(set, followers.get(set), Math.round(value * 100) / 100);
-        onChange();
-      },
-    }),
-    stepper({
-      key: 'value',
-      label: seconds ? 'Sekunden' : 'Wiederholungen',
-      text: String(set.value),
-      inputmode: 'numeric',
-      minus: set.value > 0 ? () => { set.value = Math.max(0, set.value - step); onChange(); } : null,
-      plus: () => { set.value += step; onChange(); },
-      oninput: (e) => {
-        const value = parseNumber(e.target.value);
-        e.target.setAttribute('aria-invalid', String(value === null));
-        if (value === null) return;
-        set.value = Math.round(value);
-        onChange();
-      },
-    }),
-  ];
-}
-
-export function rirChips(set, onChange) {
-  return h('div', { class: 'rir', role: 'group', 'aria-label': 'RIR, Wiederholungen in Reserve', 'data-key': 'rir' },
-    h('span', { class: 'rir-label', 'aria-hidden': 'true' }, 'RIR'),
-    RIR.map(([value, text]) => h('button', {
-      type: 'button',
-      class: 'btn chip',
-      'aria-label': `RIR ${text}`,
-      'aria-pressed': String(set.rir === value),
-      onclick: () => { set.rir = set.rir === value ? null : value; onChange(); },
-    }, text)));
 }
 
 // Saves a change made to the set at `pos`; the warm-up follows the working weight.

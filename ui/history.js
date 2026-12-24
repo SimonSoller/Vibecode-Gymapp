@@ -4,8 +4,7 @@ import { roleLevels } from '../muscles.js';
 import { sessionSummary } from '../stats.js';
 import { h, dialog, longList } from './dom.js';
 import { roleFigure } from './figure.js';
-import { formatValue, METRIC_NAMES, signed } from './stats.js';
-import { rirChips, setFields, setName } from './workout.js';
+import { METRIC_NAMES, formatValue, rirChips, setFields, setName, signed } from './parts.js';
 
 const dateFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
