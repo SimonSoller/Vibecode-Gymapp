@@ -131,13 +131,14 @@ export function weeklySets(sessions, overrides, nowMs, days) {
 }
 
 /**
- * Level 0 to 4 of the body figure for a number of sets per week, rounded as it is shown.
- * @param {number} perWeek @returns {number}
+ * Level 0 to 4 of the body figure for a muscle's sets per week, relative to the most trained muscle (`max`):
+ * 0 for nothing, else 1 to 4 by quarters of `max`, a border belonging to the lower level.
+ * @param {number} perWeek @param {number} max @returns {number}
  */
-export function level(perWeek) {
-  if (perWeek <= 0) return 0;
-  const shown = Math.round(perWeek * 10) / 10;
-  return shown < 2 ? 1 : shown < 5 ? 2 : shown < 10 ? 3 : 4;
+export function level(perWeek, max) {
+  if (perWeek <= 0 || max <= 0) return 0;
+  // The margin keeps a floating point error from lifting a value on a border.
+  return Math.min(4, Math.max(1, Math.ceil((perWeek / max) * 4 - 1e-9)));
 }
 
 /**

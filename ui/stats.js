@@ -71,7 +71,15 @@ function muscleSentence(name, perWeekSets, { last, exercises }) {
   return `${name}: ${amount} ${amount === '1' ? 'Satz' : 'Sätze'} pro Woche${when}. Durch ${exercises.map((e) => e.name).join(', ')}.`;
 }
 
-const SCALE = ['0', '<2', '2–5', '5–10', '10+'];
+// The colours of the figure, and the sets per week of the most trained muscle, to which they are relative.
+function scale(max) {
+  const amount = perWeek(max);
+  return h('div', { class: 'scale', 'data-key': 'scale' },
+    h('span', null, h('i', { class: 'l0' }), '0'),
+    h('span', null,
+      h('span', { class: 'ramp', 'aria-hidden': 'true' }, [1, 2, 3, 4].map((i) => h('i', { class: `l${i}` }))),
+      `bis ${amount} ${amount === '1' ? 'Satz' : 'Sätze'} pro Woche`));
+}
 
 function muscleCard(app, stats) {
   const { sessions, muscles, ui } = app.state;
@@ -83,6 +91,7 @@ function muscleCard(app, stats) {
   const listed = (list) => AREAS.map((area, i) => `${area} ${perWeek(list[i])}`).join(', ');
   const bars = MUSCLES.map((name) => [name, current.muscles[name]]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const untrained = MUSCLES.filter((name) => !current.muscles[name]);
+  const max = bars[0]?.[1] ?? 0;
   const pick = (name) => { ui.muscle = ui.muscle === name ? null : name; app.render(); };
   const chip = (key, text, onclick, props) => h('button', { type: 'button', class: 'btn', 'data-key': key, onclick, ...props }, text);
   return h('section', { class: 'card', 'data-key': 'muscles' },
@@ -93,16 +102,14 @@ function muscleCard(app, stats) {
     }, p.label))),
     bodyFigure({
       id: 'stats',
-      levels: Object.fromEntries(MUSCLES.map((name) => [name, level(current.muscles[name])])),
+      levels: Object.fromEntries(MUSCLES.map((name) => [name, level(current.muscles[name], max)])),
       selected: ui.muscle,
       label: `Körperfigur, Sätze pro Woche je Muskel, ${label}: ${bars.map(([name, v]) => `${name} ${perWeek(v)}`).join(', ') || 'nichts trainiert'}.`,
       onPick: pick,
     }),
     h('p', { class: 'selection', 'data-key': 'selection', 'aria-live': 'polite' },
       ui.muscle && muscleSentence(ui.muscle, current.muscles[ui.muscle], muscleInfo(sessions, muscles, now, ui.musclePeriod, ui.muscle))),
-    h('div', { class: 'scale', 'data-key': 'scale' },
-      SCALE.map((text, i) => h('span', null, h('i', { class: `l${i}` }), text)),
-      h('span', null, 'Sätze pro Woche')),
+    bars.length > 0 && scale(max),
     bars.length > 0 && untrained.length > 0 && h('div', { class: 'chips', 'data-key': 'untrained' },
       h('span', { class: 'muted' }, 'Nicht trainiert:'),
       untrained.map((name) => chip(name, name, () => pick(name), { 'aria-pressed': String(name === ui.muscle) }))),
@@ -118,7 +125,7 @@ function muscleCard(app, stats) {
         h('summary', null, 'Im Detail'),
         h('ul', null, bars.map(([name, v]) => h('li', { 'data-key': name },
           h('button', { type: 'button', class: 'muscle-bar', 'aria-pressed': String(name === ui.muscle), onclick: () => pick(name) },
-            h('span', null, name), bar(v / bars[0][1]), h('strong', null, perWeek(v))))))),
+            h('span', null, name), bar(v / max), h('strong', null, perWeek(v))))))),
     ] : h('p', { class: 'muted explain', 'data-key': 'none' },
       unknown.length ? 'Für diese Trainings ist keine Muskelgruppe bekannt.' : 'In diesem Zeitraum hast du nicht trainiert.'),
     unknown.length > 0 && h('div', { class: 'chips', 'data-key': 'unknown' },

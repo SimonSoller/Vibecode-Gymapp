@@ -123,8 +123,16 @@ test('only done work sets count; unknown names are listed, overrides apply', () 
   assert.deepEqual(weeklySets([], {}, NOW, 28).unknown, []);
 });
 
-test('levels of the figure are fixed steps of sets per week', () => {
-  assert.deepEqual([0, 0.02, 1.9, 1.96, 2, 4.9, 5, 9.9, 10, 30].map(level), [0, 1, 1, 2, 2, 2, 3, 3, 4, 4]);
+test('levels of the figure are quarters of the most trained muscle', () => {
+  const of = (max, values) => values.map((v) => level(v, max));
+  assert.deepEqual(of(8, [0, 0.001, 2, 2.01, 4, 4.01, 6, 6.01, 8]), [0, 1, 1, 2, 2, 3, 3, 4, 4]);
+  // 0.1 + 0.2 is a hair above 0.3, a quarter step of 0.4 or 1.2: still on the border.
+  assert.equal(level(0.1 + 0.2, 0.4), 3);
+  assert.equal(level(0.1 + 0.2, 1.2), 1);
+  for (const max of [0.02, 0.3, 1, 30]) assert.equal(level(max, max), 4, `${max}`);
+  assert.equal(level(1e-12, 30), 1);
+  assert.equal(level(0, 0), 0);
+  assert.equal(level(1, 0), 0);
 });
 
 test('muscleInfo gives the last training ever and the exercises of the period, most sets first', () => {
