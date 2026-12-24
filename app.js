@@ -75,9 +75,11 @@ let ending = false;
 /** A write that ends the running workout. */
 async function writeEnd(promise) {
   ending = true;
-  const saved = await write(promise);
-  ending = false; // the caller drops the workout before any event can save it again
-  return saved;
+  try {
+    return await write(promise);
+  } finally {
+    ending = false; // the caller drops the workout before any event can save it again
+  }
 }
 
 async function load() {
@@ -299,10 +301,13 @@ const app = {
     await lastWrite;
     if (!await writeEnd(db.replaceAll(data))) return false;
     ending = true; // until the restored workout has taken the place of the old one
-    // What was restored exists as a file.
-    await write(db.saveLastBackup(new Date().toISOString()));
-    await load();
-    ending = false;
+    try {
+      // What was restored exists as a file.
+      await write(db.saveLastBackup(new Date().toISOString()));
+      await load();
+    } finally {
+      ending = false;
+    }
     state.ui = freshUi();
     stopRest(); // the workout it belonged to is gone
     nav.sync();
