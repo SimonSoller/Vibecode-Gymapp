@@ -135,6 +135,13 @@ textarea { resize: vertical; font-size: 1rem; }
   background: var(--bg);
   scroll-margin: calc(var(--safe-top) + 90px) 0 calc(var(--safe-bottom) + 170px);
 }
+.set-row { display: flex; align-items: stretch; gap: 8px; }
+.set.next .set-summary { border-color: var(--accent); }
+.set.next { scroll-margin: calc(var(--safe-top) + 90px) 0 calc(var(--safe-bottom) + 170px); }
+.set-fields { margin: 6px 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.set-fields p { margin-bottom: 4px; }
+.set-fields .rir .btn { flex: 1; }
+.suggestion { display: flex; flex-direction: column; align-items: center; width: 100%; margin: 4px 0 8px; border-color: var(--accent); color: var(--accent); }
 .set-summary {
   flex: 1;
   display: flex;
@@ -168,9 +175,6 @@ textarea { resize: vertical; font-size: 1rem; }
 .btn.check { flex: none; width: 56px; color: var(--muted); font-size: 1.25rem; }
 .btn.check[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
-.set-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 6px; }
-.previous { margin-bottom: 2px; color: var(--muted); }
-.hint { margin-bottom: 6px; color: var(--accent); font-weight: 600; }
 
 .stepper {
   display: grid;

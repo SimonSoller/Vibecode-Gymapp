@@ -40,8 +40,9 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 ### Aktives Training
 - Gesamtzeit oben fixiert, Anzeige nach Blöcken, Supersätze zusammengefasst.
 - Eingabe von Gewicht, Wiederholungen (oder Sekunden) und RIR (`0`, `1`, `2+`) über große Tasten.
-- Zielwerte sind vorausgefüllt; ein planmäßiger Satz braucht ein bis zwei Tipps.
-- „Vorher“-Wert neben jedem Satz, z. B. `10 kg × 11 @ 1 RIR`.
+- Jeder Satz zeigt die Werte vom letzten Mal; sind sie unverändert, genügt ein Tipp auf den Haken.
+- Antippen eines Satzes öffnet die Felder zum Ändern, samt „Vorher“-Wert (z. B. `10 kg × 11 @ 1 RIR`). Von selbst öffnet sich nichts.
+- Die Steigerungsempfehlung steht als Vorschlag am Satz und lässt sich mit einem Tipp übernehmen.
 - Aufwärmsätze sind markiert und zählen nicht für Progression oder Auswertung.
 - Übungen können in beliebiger Reihenfolge erledigt werden, falls ein Gerät besetzt ist.
 - Umschalten auf im Plan hinterlegte Alternativen. Jede Alternative hat eine eigene Historie.

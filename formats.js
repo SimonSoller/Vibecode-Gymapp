@@ -183,6 +183,10 @@ function readSet(raw, at) {
     done: oneOf(s.done, [true, false], `${at}.done`),
     targetRir: nullable(s.targetRir, `${at}.targetRir`, readPair),
     action: nullable(s.action, `${at}.action`, (v, w) => oneOf(v, ACTIONS, w)),
+    suggestion: nullable(s.suggestion, `${at}.suggestion`, (v, w) => {
+      const p = readObject(v, w);
+      return { weight: number(p.weight, `${w}.weight`), value: number(p.value, `${w}.value`) };
+    }),
     previous: nullable(s.previous, `${at}.previous`, (v, w) => {
       const p = readObject(v, w);
       return { weight: number(p.weight, `${w}.weight`), value: number(p.value, `${w}.value`), rir: readRir(p.rir, `${w}.rir`) };
