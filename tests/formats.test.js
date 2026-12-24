@@ -9,7 +9,6 @@ const plan = () => F.validatePlan(raw()).plan;
 
 const active = () => ({
   session: createSession(plan(), 'demo-lang', [], { id: 's1', now: '2030-01-01T18:00:00.000Z', bodyweight: 75 }),
-  rest: { endAt: 1000, total: 90, label: 'Pause' },
 });
 const finished = () => {
   const s = active().session;
@@ -17,7 +16,7 @@ const finished = () => {
   return finishSession(s, '2030-01-01T18:58:00.000Z');
 };
 const backup = () => structuredClone(F.createBackup(
-  { plan: plan(), sessions: [finished()], settings: { sound: false }, active: active() }, '2030-01-02T00:00:00.000Z'));
+  { plan: plan(), sessions: [finished()], settings: { restTimer: true }, active: active() }, '2030-01-02T00:00:00.000Z'));
 
 test('validatePlan fills defaults, copies and ignores unknown fields', () => {
   const input = {
@@ -84,7 +83,7 @@ test('backup round trip through JSON', () => {
   const { type, schemaVersion, createdAt, ...data } = original;
   assert.deepEqual(result.data, data);
   const empty = F.validateBackup(F.createBackup({ plan: null, sessions: [], settings: { sound: true }, active: null }, 'x'));
-  assert.deepEqual(empty.data, { plan: null, sessions: [], settings: { sound: true }, active: null });
+  assert.deepEqual(empty.data, { plan: null, sessions: [], settings: { restTimer: false }, active: null });
 });
 
 test('validateBackup rejects broken data and never throws', () => {
@@ -109,7 +108,7 @@ test('validateBackup rejects broken data and never throws', () => {
     (b) => { b.plan.routines[0].blocks[0].slots[0].exerciseId = 'weg'; },
     (b) => { b.settings = []; },
     (b) => { b.active = {}; },
-    (b) => { b.active.rest = { endAt: 'x' }; },
+    (b) => { b.settings.restTimer = 'x'; },
   ];
   for (const mutate of mutations) {
     const input = backup();

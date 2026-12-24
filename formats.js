@@ -240,11 +240,7 @@ function readActive(raw, at, plan) {
   for (const slot of session.blocks.flatMap((b) => b.slots)) {
     slot.options = slot.options.filter((id) => id === slot.entry.exerciseId || known.has(id));
   }
-  const rest = nullable(a.rest, `${at}.rest`, (v, w) => {
-    const r = readObject(v, w);
-    return { endAt: number(r.endAt, `${w}.endAt`), total: number(r.total, `${w}.total`), label: text(r.label, `${w}.label`) };
-  });
-  return { session, rest };
+  return { session };
 }
 
 export function validateBackup(raw) {
@@ -262,10 +258,10 @@ export function validateBackup(raw) {
     const sessions = readList(raw.sessions, 'sessions', readSession);
     need(new Set(sessions.map((s) => s.id)).size === sessions.length, 'sessions (doppelte ID)');
     const settings = nullable(raw.settings, 'settings', readObject);
-    const sound = settings?.sound ?? true;
-    need(typeof sound === 'boolean', 'settings.sound');
+    const restTimer = settings?.restTimer ?? false;
+    need(typeof restTimer === 'boolean', 'settings.restTimer');
     const active = nullable(raw.active, 'active', (v, w) => readActive(v, w, plan));
-    return { ok: true, data: { plan, sessions, settings: { sound }, active } };
+    return { ok: true, data: { plan, sessions, settings: { restTimer }, active } };
   } catch (error) {
     return fail(error instanceof BackupError ? error.message : 'Sicherung: Datei konnte nicht gelesen werden.');
   }

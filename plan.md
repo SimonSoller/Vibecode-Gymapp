@@ -50,10 +50,11 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 - Jede Eingabe wird sofort gespeichert.
 
 ### Pausentimer
-- Startet beim Abhaken eines Arbeitssatzes mit der Pause der Übung, dazu `+30 s` und Überspringen.
-- Rechnet mit einer gespeicherten Endzeit und stimmt daher auch nach Sperre oder App-Wechsel.
-- Hält den Bildschirm per Wake Lock wach, soweit iOS es unterstützt.
-- Deutliches optisches Signal, Ton optional. Safari bietet keine Vibration; ein Alarm bei gesperrtem Bildschirm ist nicht vorgesehen.
+- Läuft über den Timer des iPhones, denn eine Web-App kann dort weder vibrieren noch sich bei gesperrtem Bildschirm melden.
+- Beim Abhaken eines Arbeitssatzes startet die App den Kurzbefehl „Pausentimer“ und übergibt die Pause der Übung in Sekunden. Nach dem letzten Satz startet kein Timer.
+- Den Kurzbefehl legt man einmal selbst an, die Anleitung steht unter „Daten“. Bis dahin ist die Funktion ausgeschaltet.
+- iOS wechselt dabei zur Kurzbefehle-App. Einen laufenden Timer kann die App nicht anhalten.
+- Im Training bleibt der Bildschirm per Wake Lock an, soweit iOS es unterstützt.
 
 ### Verlauf
 - Liste vergangener Trainings mit Details.
@@ -166,7 +167,7 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 
 ### Phase 0 – Test auf dem iPhone
 - [ ] Repo öffentlich stellen und GitHub Pages aktivieren
-- [ ] Offline-Start, Wake Lock, Ton bei laufender Musik und Teilen einer Datei prüfen
+- [ ] Offline-Start, Wake Lock, Pausentimer und Teilen einer Datei prüfen
 
 ### Phase 1 – Erste Version
 - [x] Datenmodell, Speicher, Plan-Import und Demo-Plan
@@ -190,5 +191,5 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 ## 8. Nicht vorgesehen
 
 - OneDrive- oder andere Cloud-Anbindung
-- iOS-Kurzbefehl
+- Eigener Pausentimer mit Ton oder Push-Nachrichten
 - Benutzerkonten, mehrere Nutzer, Synchronisation zwischen Geräten

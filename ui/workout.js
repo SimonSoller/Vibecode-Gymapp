@@ -4,6 +4,7 @@ import {
   getHistory, nextWeight, parseNumber, targetRir,
 } from '../logic.js';
 import { h, dialog } from './dom.js';
+import { startIosTimer } from './timer.js';
 
 const RIR = [[0, '0'], [1, '1'], [2, '2+']];
 export const WEIGHT_LABEL = {
@@ -87,32 +88,21 @@ function changed(app) {
 const samePos = (a, b) => !!a && !!b && a.b === b.b && a.s === b.s && a.i === b.i;
 const sameLoad = (a, b) => a.weight === b.weight && a.value === b.value;
 
-const restLabel = (entry, i) => `${entry.exerciseName}, ${setName(entry, i)}`;
-
-function toggleDone(app, pos) {
+async function toggleDone(app, pos) {
   const { entry } = slotAt(app, pos);
   const set = entry.sets[pos.i];
-  const { active, ui } = app.state;
+  const { active, settings, ui } = app.state;
   set.done = !set.done;
   if (samePos(ui.open, pos)) ui.open = null;
-  if (set.done) {
-    ui.next = nextAfter(app, pos);
-    if (set.type === 'work' && entry.restSeconds > 0) {
-      active.rest = {
-        endAt: Date.now() + entry.restSeconds * 1000,
-        total: entry.restSeconds,
-        label: restLabel(entry, pos.i),
-      };
-    } else if (active.rest && active.rest.endAt <= Date.now()) {
-      active.rest = null;
-    }
-  } else {
-    ui.next = pos;
-    if (active.rest?.label === restLabel(entry, pos.i)) active.rest = null;
-  }
-  changed(app);
-  app.updateTimer();
+  ui.next = set.done ? nextAfter(app, pos) : pos;
+  app.render();
   if (set.done) app.reveal('.set.next');
+  const saved = await app.persist();
+  const { done, total } = countDoneSets(active.session);
+  // No rest after warmups or after the last set of the workout.
+  if (saved && settings.restTimer && set.done && set.type === 'work' && entry.restSeconds > 0 && done < total) {
+    startIosTimer(entry.restSeconds);
+  }
 }
 
 function stepper({ label, text, inputmode, minus, plus, onfocus, oninput, key }) {
