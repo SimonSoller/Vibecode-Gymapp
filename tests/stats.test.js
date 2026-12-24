@@ -56,14 +56,22 @@ test('records mark real improvements, not the first training or a tie', () => {
   assert.equal(s.records.volume.value, 550);
 });
 
-test('trend looks back 4 trainings; stagnation needs 4 without a new best', () => {
+test('trend looks back 4 trainings', () => {
   const run = (...reps) => one(reps.map((r, i) => session(1 + i * 7, [[30, r]])));
   assert.equal(run(10).trend, null);
   assert.deepEqual(run(15, 15, 18).trend, { percent: 7, direction: 1 }); // 45 -> 48
   assert.equal(run(1, 10, 10, 10, 10, 10).trend.direction, 0);
-  assert.equal(run(10, 9, 10, 8, 10).stagnating, true);
-  assert.equal(run(10, 9, 10, 8).stagnating, false);
-  assert.equal(run(10, 9, 11, 8, 10).stagnating, false);
+});
+
+test('stagnation needs 4 trainings and 28 days without a new best', () => {
+  /** Trainings as [day, reps]. */
+  const stagnating = (...list) => one(list.map(([day, r]) => session(day, [[30, r]]))).stagnating;
+  assert.equal(stagnating([1, 10], [3, 9], [5, 9], [8, 9], [10, 9], [28, 9]), false); // 27 days
+  assert.equal(stagnating([1, 10], [8, 9], [15, 9], [22, 9], [29, 9]), true); // exactly 28 days, 4 trainings
+  assert.equal(stagnating([1, 10], [15, 9], [29, 9], [43, 9]), false); // only 3 trainings since the best
+  assert.equal(stagnating([1, 8], [8, 10], [15, 9], [22, 9], [29, 9]), false); // older trainings do not count
+  assert.equal(stagnating([1, 10], [8, 9], [15, 10], [22, 9], [29, 10]), true); // a tie is no new best
+  assert.equal(stagnating([1, 10], [8, 9], [15, 11], [22, 9], [29, 9]), false);
 });
 
 test('progress, overview, order and seconds', () => {

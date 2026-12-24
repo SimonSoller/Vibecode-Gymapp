@@ -3,6 +3,7 @@
 const DAY = 86400000;
 const EPS = 1e-6;
 const TREND_SPAN = 4; // trainings to look back
+const STALE_DAYS = 28; // without a new best until an exercise stagnates
 
 const oldestFirst = (sessions) => [...sessions].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 const max = (list) => list.reduce((m, v) => (v !== null && (m === null || v > m) ? v : m), null);
@@ -84,9 +85,11 @@ function trendOf(points, metric) {
 }
 
 function stagnates(points, metric) {
-  if (points.length <= TREND_SPAN || metric === 'reps') return false;
-  const values = points.map((p) => p.values[metric]);
-  return max(values.slice(-TREND_SPAN)) <= max(values.slice(0, -TREND_SPAN)) + EPS;
+  if (metric === 'reps') return false;
+  const top = max(points.map((p) => p.values[metric]));
+  const since = points.findIndex((p) => p.values[metric] >= top - EPS);
+  return points.length - 1 - since >= TREND_SPAN
+    && Date.parse(points.at(-1).startedAt) - Date.parse(points[since].startedAt) >= STALE_DAYS * DAY;
 }
 
 /** Statistics of every exercise ever done, the most recent first. Points run from old to new. */
