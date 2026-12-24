@@ -41,6 +41,46 @@ test('loads: external, added and assisted, never negative', () => {
   near(S.estimate1RM(90, 10), 120);
 });
 
+test('bodyweight share by name: German and English, the first match wins', () => {
+  const shares = {
+    Knieliegestütz: 0.5, 'Liegestütz auf den Knien': 0.5, 'Knee Push-up': 0.5,
+    Liegestütz: 0.65, 'Push-up': 0.65, 'push up': 0.65, Pushups: 0.65,
+    Hyperextension: 0.6, '45° Back Extension': 0.6, Rückenstrecker: 0.6, 'Sit-up': 0.6, Crunch: 0.6,
+    'Glute Ham Raise': 0.6, 'Nordic Hamstring Curl': 0.9,
+    Klimmzug: 1, Dips: 1, Kniebeuge: 1, Bankdrücken: 1, 'Triceps Pushdown': 1,
+  };
+  for (const [name, share] of Object.entries(shares)) assert.equal(S.bodyweightShare(name), share, name);
+});
+
+const named = (name, made) => {
+  made.blocks[0].slots[0].entry.exerciseName = name;
+  return made;
+};
+
+test('only the moved share of the bodyweight counts', () => {
+  near(S.effectiveLoad('bodyweight', 5, 80, 0.6), 53);
+  near(S.effectiveLoad('assisted', 8, 80, 0.6), 40);
+  assert.equal(S.effectiveLoad('assisted', 60, 80, 0.6), 0);
+  assert.equal(S.effectiveLoad('external', 50, 80, 0.6), 50);
+  const of = (loadType, weight) => one([named('Hyperextension', session(1, [[weight, 10]], { bodyweight: 80, loadType }))]);
+  const added = of('bodyweight', 12);
+  assert.equal(added.bodyweightShare, 0.6);
+  near(added.points[0].values.e1rm, 80); // 48 + 12 kg
+  near(added.points[0].values.volume, 600);
+  near(of('assisted', 18).points[0].values.volume, 300);
+  assert.equal(of('external', 20).points[0].values.volume, 200);
+});
+
+test('a renamed exercise uses the share of its latest name in every training', () => {
+  const o = { bodyweight: 80, loadType: 'bodyweight' };
+  const first = named('Rumpfheben', session(1, [[0, 10]], o));
+  const second = named('Hyperextension', session(8, [[0, 10]], o));
+  const s = one([second, first]);
+  assert.deepEqual(s.points.map((p) => Math.round(p.values.volume)), [480, 480]);
+  assert.equal(s.trend.percent, 0);
+  assert.equal(S.sessionSummary([first, second], 's8').exercises[0].percent, 0);
+});
+
 test('only done work sets count, the best set is the strongest', () => {
   assert.deepEqual(S.exerciseStats([session(1, [[50, 5]], { type: 'warmup' }), session(2, [[50, 5]], { done: false }), session(3, [[50, 0]])]), []);
   const point = one([session(1, [[50, 6], [45, 12], [50, 5]])]).points[0];

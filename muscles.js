@@ -20,7 +20,8 @@ export const AREAS = [...new Set(Object.values(AREA))];
 const RULES = [
   [/handgelenk|wrist|unterarm.?curl|forearm.?curl|farmer/, ['Unterarme']],
   [/waden|calf|calves/, ['Waden']],
-  [/glute.?ham|nordic/, ['Beinbeuger'], ['Gesäß', 'Unterer Rücken']],
+  [/glute.?ham/, ['Gesäß'], ['Beinbeuger', 'Unterer Rücken']],
+  [/nordic/, ['Beinbeuger'], ['Gesäß', 'Unterer Rücken']],
   [/beinbeug|bein.?curl|leg.?curl|hamstring.?curl/, ['Beinbeuger']],
   [/(reverse|umgekehrt).*curl/, ['Unterarme'], ['Bizeps']],
   [/(seit|side).*(plank|stütz|bend|beuge|crunch)|russian.?twist|wood.?chop|holzhack|(torso|rumpf).?rotation|pallof|oblique|schräge.*(crunch|bauch)/,
