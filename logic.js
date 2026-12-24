@@ -336,9 +336,9 @@ export function parseBodyweight(text) {
   return n !== null && n >= 30 && n <= 300 ? n : undefined;
 }
 
-export function formatNumber(n) {
-  return n.toLocaleString('de-DE', { maximumFractionDigits: 2, useGrouping: false });
-}
+// Created once: toLocaleString with options builds a new formatter per call, which dominated long lists.
+const numberFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2, useGrouping: false });
+export const formatNumber = (n) => numberFormat.format(n);
 
 export function formatWeight(loadType, weight) {
   if (!weight) return '-';
