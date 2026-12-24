@@ -1,4 +1,4 @@
-// Small DOM helpers: element builder, in-place patching, dialogs and the error banner.
+// Small DOM helpers: element builder, in-place patching, long lists, dialogs and the error banner.
 import { parseNumber } from '../logic.js';
 
 const EVENTS = ['click', 'input', 'change', 'focus', 'blur', 'pointerdown', 'pointermove', 'toggle'];
@@ -31,6 +31,11 @@ export function patch(parent, nodes) {
   }
   const used = new Set();
   const result = nodes.map((next, i) => {
+    // A memoized node goes in as it is: morphing it into another one would take its children away.
+    if (next.memoized) {
+      used.add(next);
+      return next;
+    }
     const key = next.dataset?.key;
     const prev = key ? keyed.get(key) : old[i];
     if (prev && !used.has(prev) && prev.nodeName === next.nodeName && (prev.dataset?.key || '') === (key || '')) {
@@ -75,7 +80,47 @@ function syncValue(prev, next) {
   prev.value = value;
 }
 
-/** `content` are further nodes, `actions` buttons that keep the dialog open. `ok: null` leaves only `cancel`. */
+const FIRST_ROWS = 30; // several screens; the rest follows once these are on screen
+const lists = new WeakMap();
+const unfinished = new Set();
+
+/** Appends the rows that longList has held back. */
+export function fillLists() {
+  for (const { el, items, rows, row } of unfinished) {
+    for (let i = el.childElementCount; i < items.length; i += 1) el.append(rows[i] ??= row(items[i]));
+  }
+  unfinished.clear();
+}
+
+/**
+ * A list that grows with every training, one row per item. It is built once per `data`, an object that is
+ * replaced, never changed, when the rows would differ; so `row` must depend on nothing else. Coming on
+ * screen, it shows the first rows at once and the others after that paint, to keep the tap quick.
+ */
+export function longList(data, attrs, items, row) {
+  let list = lists.get(data);
+  if (!list) {
+    // patch() takes a memoized node as it is.
+    list = { el: Object.assign(h('ul', attrs), { memoized: true }), items, rows: [], row };
+    lists.set(data, list);
+  }
+  if (!list.el.isConnected) {
+    list.el.replaceChildren(...items.slice(0, FIRST_ROWS).map((item, i) => list.rows[i] ??= row(item)));
+    if (items.length > FIRST_ROWS) {
+      unfinished.add(list);
+      requestAnimationFrame(() => setTimeout(fillLists));
+    }
+  }
+  return list.el;
+}
+
+/**
+ * `content` are further nodes, `actions` buttons that keep the dialog open. `ok: null` leaves only `cancel`.
+ * @param {{ title: string, text?: string, items?: string[], content?: Node | Node[],
+ *   actions?: { label: string, primary?: boolean, onclick: () => void }[], ok?: string | null,
+ *   cancel?: string | null, danger?: boolean }} options
+ * @returns {Promise<boolean>} whether `ok` was tapped
+ */
 export function dialog({ title, text, items, content, actions = [], ok = 'OK', cancel = 'Abbrechen', danger = false }) {
   return new Promise((resolve) => {
     let result = false;
@@ -151,10 +196,12 @@ export function hideError() {
   document.getElementById('error').hidden = true;
 }
 
+let toastTimer;
+
 export function toast(message) {
   const box = document.getElementById('toast');
   box.textContent = message;
   box.classList.add('visible');
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { box.classList.remove('visible'); box.textContent = ''; }, 3000);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.classList.remove('visible'); box.textContent = ''; }, 3000);
 }

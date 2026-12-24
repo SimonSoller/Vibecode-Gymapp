@@ -2,17 +2,25 @@
 import * as db from './db.js';
 import { library } from './plan.js';
 import { compact, createNav, knownEditor, sameView } from './nav.js';
+import { DAY, newestFirst } from './sessions.js';
 import { exerciseStats } from './stats.js';
-import { patch, showError, hideError, dismissDialog } from './ui/dom.js';
+import { patch, fillLists, showError, hideError, dismissDialog } from './ui/dom.js';
 import { renderHome } from './ui/home.js';
 import { elapsedText, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
 import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
+import { renderEditor } from './ui/plan.js';
 import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
 import { BUILD } from './version.js';
 
+/** @typedef {import('./types.js').App} App */
+/** @typedef {import('./types.js').State} State */
+/** @typedef {import('./types.js').Ui} Ui */
+/** @typedef {import('./types.js').View} View */
+
 const main = document.getElementById('main');
+/** @returns {Ui} */
 const freshUi = () => ({
   routineId: null,
   bodyweight: null,
@@ -37,6 +45,7 @@ const freshUi = () => ({
   editorMore: false,
 });
 
+/** @type {State} */
 const state = {
   plan: null,
   sessions: [],
@@ -49,7 +58,7 @@ const state = {
   ui: freshUi(),
 };
 
-let lastWrite = Promise.resolve();
+let lastWrite = Promise.resolve(true);
 
 // Every write goes through here so that a failure is always visible.
 function write(promise) {
@@ -58,6 +67,19 @@ function write(promise) {
     (error) => { showError('Speichern fehlgeschlagen. Die letzte Änderung ist nicht gesichert.', error); return false; },
   );
   return lastWrite;
+}
+
+// Set while the running workout is being finished, discarded or replaced: saving it then would bring it back.
+let ending = false;
+
+/** A write that ends the running workout. */
+async function writeEnd(promise) {
+  ending = true;
+  try {
+    return await write(promise);
+  } finally {
+    ending = false; // the caller drops the workout before any event can save it again
+  }
 }
 
 async function load() {
@@ -72,6 +94,7 @@ const pick = ({ historyId, statsId, editor, editRoutine, editExercise, editSlot 
   ({ historyId, statsId, editor, editRoutine, editExercise, editSlot });
 
 // Only the navigation in nav.js and the fallback in render() call this.
+/** @param {View} view @param {{ tabSwitch?: boolean }} [options] */
 function showView(view, { tabSwitch = false } = {}) {
   const { historyId, statsId, editor = false, editRoutine = null, editExercise = null, editSlot = null } = view;
   state.tab = view.tab;
@@ -81,6 +104,7 @@ function showView(view, { tabSwitch = false } = {}) {
 }
 
 // An id that no longer exists shows the list.
+/** @param {View} view @returns {View} */
 function knownView(view) {
   const { historyId, statsId } = view;
   return knownEditor({
@@ -99,6 +123,7 @@ const nav = createNav({
   scroll: () => main.scrollTop,
   render(scroll) {
     app.render();
+    if (scroll) fillLists(); // the position may lie beyond the first rows
     if (scroll !== null) main.scrollTop = scroll;
   },
 });
@@ -116,6 +141,7 @@ function rebuiltExercise(id) {
   return rebuilt.found.get(id);
 }
 
+/** @type {App} */
 const app = {
   state,
   nav,
@@ -135,17 +161,22 @@ const app = {
     else if (state.tab === 'training') screen = renderHome(app);
     else if (state.tab === 'stats') screen = renderStats(app);
     else if (state.tab === 'history') screen = renderHistory(app);
-    else screen = renderData(app);
+    else screen = state.ui.editor ? renderEditor(app) : renderData(app);
     const name = workout ? 'workout' : state.tab;
     patch(main, screen.filter(Boolean).map((node) => {
-      node.dataset.key = `${name}:${node.dataset.key}`;
+      // Memoized nodes come back with the prefix they got the first time.
+      if (!node.dataset.key.startsWith(`${name}:`)) node.dataset.key = `${name}:${node.dataset.key}`;
       return node;
     }));
     for (const tab of document.querySelectorAll('#tabs button')) {
       if (tab.dataset.tab === state.tab) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     }
-    if (top) main.scrollTop = 0;
+    // Views ask for the top where they replace the screen: the second tap of a double tap must not land on it.
+    if (top) {
+      main.scrollTop = 0;
+      nav.moved();
+    }
   },
 
   reveal(selector) {
@@ -154,7 +185,7 @@ const app = {
   },
 
   persist() {
-    if (state.active) write(db.saveActive(state.active));
+    if (state.active && !ending) write(db.saveActive(state.active));
   },
 
   async startWorkout(session) {
@@ -171,24 +202,25 @@ const app = {
 
   async finishWorkout(session) {
     await lastWrite;
-    if (!await write(db.finishActive(session))) return;
+    if (!await writeEnd(db.finishActive(session))) return;
     state.active = null;
     state.sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)]
-      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+      .sort(newestFirst);
     afterWorkout();
     nav.finish(session.id);
   },
 
   async discardWorkout() {
     await lastWrite;
-    if (!await write(db.clearActive())) return;
+    if (!await writeEnd(db.clearActive())) return;
     state.active = null;
     afterWorkout();
     app.render({ top: true });
   },
 
   saveSession(session) {
-    state.sessions = [...state.sessions]; // lets a running workout notice the correction
+    // Every change to a training replaces the array: statistics, records and lists are cached by its identity.
+    state.sessions = [...state.sessions];
     write(db.saveSession(session));
   },
 
@@ -198,7 +230,7 @@ const app = {
     const known = new Set(state.sessions.map((s) => s.id));
     const added = sessions.filter((s) => !known.has(s.id));
     if (!await write(db.addSessions(added))) return null;
-    state.sessions = [...state.sessions, ...added].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+    state.sessions = [...state.sessions, ...added].sort(newestFirst);
     app.render();
     return added.length;
   },
@@ -259,21 +291,29 @@ const app = {
   },
 
   snoozeBackup() {
-    state.backupSnoozedUntil = new Date(Date.now() + 7 * 86400000).toISOString();
+    state.backupSnoozedUntil = new Date(Date.now() + 7 * DAY).toISOString();
     write(db.saveBackupSnooze(state.backupSnoozedUntil));
     app.render();
   },
 
+  /** Returns false if saving failed. */
   async replaceAll(data) {
     await lastWrite;
-    if (!await write(db.replaceAll(data))) return;
-    // What was restored exists as a file.
-    await write(db.saveLastBackup(new Date().toISOString()));
-    await load();
+    if (!await writeEnd(db.replaceAll(data))) return false;
+    ending = true; // until the restored workout has taken the place of the old one
+    try {
+      // What was restored exists as a file.
+      await write(db.saveLastBackup(new Date().toISOString()));
+      await load();
+    } finally {
+      ending = false;
+    }
     state.ui = freshUi();
+    stopRest(); // the workout it belonged to is gone
     nav.sync();
     app.render({ top: true });
     syncWakeLock(!!state.active);
+    return true;
   },
 
   installUpdate() {
@@ -325,7 +365,7 @@ async function registerServiceWorker() {
 }
 
 async function start() {
-  document.documentElement.dataset.accent = BUILD % 4;
+  document.documentElement.dataset.accent = String(BUILD % 4);
   document.querySelector('#error button').onclick = hideError;
   document.querySelector('#rest button').onclick = stopRest;
   window.addEventListener('unhandledrejection', (e) => showError('Unerwarteter Fehler.', e.reason));
@@ -339,6 +379,13 @@ async function start() {
   for (const tab of document.querySelectorAll('#tabs button')) {
     tab.onclick = () => nav.tab(tab.dataset.tab);
   }
+  // Taps only: scrolling stays free, and tabs and dialogs are outside main. Scripts cannot double tap.
+  const settle = (e) => {
+    if (!e.isTrusted || !nav.justMoved(e.timeStamp)) return;
+    e.stopPropagation();
+    e.preventDefault(); // no link, no unfolding, no focus and keyboard
+  };
+  for (const type of ['pointerdown', 'mousedown', 'click']) main.addEventListener(type, settle, true);
   nav.start();
   window.addEventListener('popstate', (e) => nav.pop(e.state));
   app.render();

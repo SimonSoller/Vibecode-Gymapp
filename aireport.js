@@ -1,17 +1,19 @@
 // The text to hand to an AI for feedback: task, explanations, evaluation, recent trainings and plan. Pure.
-import { planToJson } from './formats.js';
+import { localDate, planToJson, two } from './formats.js';
 import { formatNumber, formatSet } from './logic.js';
 import { MUSCLES, musclesOf, weeklySets } from './muscles.js';
+import { DAY, newestFirst } from './sessions.js';
 import { exerciseStats } from './stats.js';
 
-const DAY = 86400000;
+/** @typedef {import('./types.js').Muscles} Muscles */
+/** @typedef {import('./types.js').Plan} Plan */
+/** @typedef {import('./types.js').Session} Session */
+
 const PERIOD_DAYS = 91;
 const FEW = 5; // fewer trainings than this in the period:
 const FALLBACK = 10; // show this many instead
 
-const two = (n) => String(n).padStart(2, '0');
-export const aiReportFilename = (date) =>
-  `training-fuer-ki-${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}.txt`;
+export const aiReportFilename = (date) => `training-fuer-ki-${localDate(date)}.txt`;
 
 const date = (iso) => {
   const d = new Date(iso);
@@ -91,7 +93,7 @@ function volume(sessions, muscles, nowMs) {
 }
 
 function trainings(sessions, nowMs) {
-  const newest = [...sessions].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  const newest = [...sessions].sort(newestFirst);
   const recent = newest.filter((s) => Date.parse(s.startedAt) >= nowMs - PERIOD_DAYS * DAY);
   const shown = recent.length < FEW ? newest.slice(0, FALLBACK) : recent;
   const left = sessions.length - shown.length;
@@ -125,6 +127,11 @@ function trainings(sessions, nowMs) {
   ];
 }
 
+/**
+ * @param {{ plan: Plan | null, sessions: Session[], muscles?: Muscles }} data
+ * @param {Date | number | string} now
+ * @returns {string}
+ */
 export function aiReport({ plan, sessions, muscles = {} }, now) {
   const nowMs = new Date(now).getTime();
   return [

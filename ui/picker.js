@@ -2,16 +2,13 @@
 import { searchExercises } from '../logic.js';
 import { LIMITS, findByName, library, newExercise } from '../plan.js';
 import { h } from './dom.js';
+import { LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
+
+/** @typedef {import('../types.js').App} App */
+/** @typedef {import('../types.js').Exercise} Exercise */
 
 const ROWS = 50;
 const dayMonth = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' });
-
-const LOADS = [
-  ['external', 'Gewicht', 'z. B. Beinpresse oder Kurzhanteln'],
-  ['bodyweight', 'Körpergewicht', 'z. B. Liegestütz oder Klimmzug'],
-  ['assisted', 'Mit Unterstützung', 'z. B. Klimmzüge an der Maschine mit Gegengewicht'],
-];
-const COUNTS = [['reps', 'Wiederholungen'], ['seconds', 'Sekunden']];
 
 // Buttons of which exactly one is pressed.
 function choices(label, options, selected, pick, props) {
@@ -29,7 +26,10 @@ function choices(label, options, selected, pick, props) {
     h('div', props, buttons));
 }
 
-/** Resolves with an exercise, which the plan need not hold yet, or with null. */
+/**
+ * Resolves with an exercise, which the plan need not hold yet, or with null.
+ * @param {App} app @param {{ title: string, exclude?: string[] }} options @returns {Promise<Exercise | null>}
+ */
 export function pickExercise(app, { title, exclude = [] }) {
   const { plan, sessions, active } = app.state;
   const items = library(plan, active ? [...sessions, active.session] : sessions);
@@ -116,8 +116,8 @@ export function pickExercise(app, { title, exclude = [] }) {
       show('Neue Übung', backToList, 'Zurück', h('div', { class: 'picker-body' },
         h('label', { class: 'field' }, h('span', null, 'Name'), name),
         error,
-        choices('Belastung', LOADS, loadType, (value) => { loadType = value; }),
-        choices('Zählen', COUNTS, metric, (value) => { metric = value; }, { class: 'row' }),
+        choices('Belastung', LOAD_CHOICES, loadType, (value) => { loadType = value; }),
+        choices('Zählen', METRIC_CHOICES, metric, (value) => { metric = value; }, { class: 'row' }),
         h('button', { type: 'button', class: 'btn primary wide big', onclick: submit }, 'Anlegen')));
       el.querySelector('h2').focus();
     }

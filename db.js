@@ -1,6 +1,8 @@
 // IndexedDB persistence. All operations run one at a time in call order, so a
 // late saveActive can never overtake finishActive or replaceAll.
 
+import { newestFirst } from './sessions.js';
+
 const DB_NAME = 'workout-tracker';
 const DB_VERSION = 1;
 
@@ -82,9 +84,6 @@ async function writeKey(key, value) {
   await run('kv', 'readwrite', (tx) => { tx.objectStore('kv').put(copy, key); });
 }
 
-const newestFirst = (sessions) =>
-  sessions.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
-
 export const getPlan = () => readKey('plan');
 export const savePlan = (plan) => writeKey('plan', plan);
 export const getActive = () => readKey('active');
@@ -105,7 +104,7 @@ export async function clearActive() {
 
 export const getSessions = () => run('sessions', 'readonly', (tx) => {
   const request = tx.objectStore('sessions').getAll();
-  return () => newestFirst(request.result);
+  return () => request.result.sort(newestFirst);
 });
 
 export async function saveSession(session) {
@@ -135,20 +134,6 @@ export async function finishActive(session) {
     tx.objectStore('kv').delete('active');
   });
 }
-
-export const exportAll = () => run(['kv', 'sessions'], 'readonly', (tx) => {
-  const kv = tx.objectStore('kv');
-  const plan = kv.get('plan');
-  const active = kv.get('active');
-  const muscles = kv.get('muscles');
-  const sessions = tx.objectStore('sessions').getAll();
-  return () => ({
-    plan: plan.result ?? null,
-    sessions: newestFirst(sessions.result),
-    active: active.result ?? null,
-    muscles: muscles.result ?? {},
-  });
-});
 
 export async function replaceAll(data) {
   const { plan, sessions, active, muscles } = structuredClone(data);

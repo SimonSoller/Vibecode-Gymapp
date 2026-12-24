@@ -2,7 +2,7 @@
 
 Leichtgewichtige, offline-fähige Web-App zum Protokollieren von Krafttraining auf iPhone und Android, mit Pausentimer, „Vorher“-Werten und Progressionsempfehlungen.
 
-**Status:** Die erste Version (Phase 1) ist gebaut und in Chromium getestet, der Test auf dem iPhone steht noch aus. Der persönliche Trainingsplan folgt später und liegt nicht in diesem Repo.
+**Status:** Die App ist auf iPhone und Android im Einsatz. Persönliche Trainingspläne liegen nicht in diesem Repo.
 
 ## 1. Grundsätze
 
@@ -87,7 +87,7 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Sätze, Körpergewicht und Trainings nachträglich korrigieren oder löschen.
 
 ### Zurück
-- Die Wischgeste vom linken Rand (iPhone) und die Zurück-Taste (Android) führen aus einer Übung oder einem Training zurück zur vorigen Ansicht, Listen dabei an die alte Scrollposition. Dafür legt jede geöffnete Detailansicht einen Eintrag im Browserverlauf an, ohne die Adresse zu ändern. Ein Tabwechsel ersetzt nur den aktuellen Eintrag; „‹ Auswertung“, „‹ Verlauf“ und ein Tipp auf den offenen Tab hinterlassen keine doppelten Einträge. Ein laufendes Training bleibt unberührt. Der Plan-Editor geht dabei eine Ebene zurück (Übung → Routine → Plan → „Daten“).
+- Die Wischgeste vom linken Rand (iPhone) und die Zurück-Taste (Android) führen aus einer Übung oder einem Training zurück zur vorigen Ansicht, Listen dabei an die alte Scrollposition. Dafür legt jede geöffnete Detailansicht einen Eintrag im Browserverlauf an, ohne die Adresse zu ändern. Ein Tabwechsel ersetzt nur den aktuellen Eintrag; „‹ Auswertung“, „‹ Verlauf“ und ein Tipp auf den offenen Tab hinterlassen keine doppelten Einträge. Damit ein Doppeltipp auf „‹ Zurück“ oder „Training starten“ nichts öffnet oder abhakt, zählen Tipps in der Ansicht erst 350 ms nach einem solchen Wechsel wieder, auch nach der Wischgeste und der Zurück-Taste. Ein Wechsel über die Tab-Leiste löst diese Pause nicht aus; Scrollen, Tabs und Dialoge sind nie betroffen. Ein laufendes Training bleibt unberührt. Der Plan-Editor geht dabei eine Ebene zurück (Übung → Routine → Plan → „Daten“).
 - Ist ein Dialog offen (Übungsauswahl, „⋯“-Menü, Rückfrage), schließt die Geste nur ihn; Ansicht und Verlauf bleiben, wie sie waren. In der Übungsauswahl führt sie vom Anlegen erst zurück zur Liste. Android schließt Dialoge selbst, sonst geht die App im Browserverlauf wieder vor (`nav.js`); beides hinterlässt keine zusätzlichen Einträge.
 
 ### Plan bearbeiten
@@ -241,8 +241,9 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 
 ## 6. Technik
 
-- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `plan.js`, `stats.js`, `muscles.js`, `links.js`, `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
+- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `plan.js`, `stats.js`, `muscles.js`, `links.js`, `sessions.js`, `types.js` (nur Typbeschreibungen), `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
 - `logic.js` (Progression), `plan.js` (Plan bearbeiten, eigene Übungen), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen), `formats.js` (Plan-Prüfung, Sicherung, CSV), `aireport.js` (Text für eine KI) und `nav.js` (Zurück-Navigation) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
+- **Mindestversionen:** iOS 15.4 (Safari) und Chrome 98, wegen `structuredClone`, `findLast`, `at`, `Object.hasOwn` und `<dialog>`. Ohne `color-mix` (vor iOS 16.2 und Chrome 111) stuft die Körperfigur die Akzentfarbe über die Deckkraft ab; `overscroll-behavior` (ab iOS 16) ist reiner Komfort. Keine Polyfills.
 - **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.
 - **Service Worker** für den Offline-Betrieb. Ein Update unterbricht nie ein geöffnetes Training; es wird auf der Startseite angeboten oder beim nächsten vollständigen Neustart der App aktiv.
 - `version.js` enthält die Versionsnummer. Sie steigt mit jeder Veröffentlichung, steht unten auf „Daten“ und wechselt die Akzentfarbe (Blau, Gelb, Violett, Grün), damit ein Update sofort auffällt.

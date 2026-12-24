@@ -1,11 +1,15 @@
 // The plan editor on the data tab: plan, routine and exercise. Every valid change is saved at once.
 import { formatNumber, parseNumber } from '../logic.js';
 import * as P from '../plan.js';
-import { h, dialog, menu, toast } from './dom.js';
+import { sharePlan } from './actions.js';
+import { h, dialog, menu, showError, toast } from './dom.js';
+import { LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
 import { pickExercise } from './picker.js';
 
-const LOADS = [['external', 'Gewicht'], ['bodyweight', 'Körpergewicht'], ['assisted', 'Mit Unterstützung']];
-const METRICS = [['reps', 'Wiederholungen'], ['seconds', 'Sekunden']];
+/** @typedef {import('../types.js').App} App */
+/** @typedef {import('../types.js').Exercise} Exercise */
+/** @typedef {import('../types.js').Routine} Routine */
+
 const PROGRESSIONS = [['classic', 'Alle Sätze zusammen steigern'], ['dynamic', 'Jeden Satz einzeln steigern']];
 const START_LABEL = {
   external: 'Startgewicht (kg)',
@@ -36,18 +40,14 @@ async function pickFor(app, title, exclude, apply) {
   return true;
 }
 
-/** Starts a plan with one chosen exercise and opens the editor. Must be called from a tap. */
-export async function createOwnPlan(app) {
-  const exercise = await pickExercise(app, { title: 'Erste Übung' });
-  if (!exercise || app.state.plan || app.state.active) return;
-  const plan = P.createPlan(exercise);
-  if (plan && await app.savePlan(plan)) app.nav.open({ tab: 'data', editor: true });
-}
-
 // ---------- Fields ----------
 
 // While typing, the field shows the draft, so that neither text nor cursor change under the user's
 // fingers. `apply(text)` saves a valid value or returns why it cannot be one.
+/**
+ * @param {App} app
+ * @param {{ key: string, label: string, value: string, apply: (text: string) => string | null, multiline?: boolean,
+ *   [attribute: string]: any }} field */
 function input(app, { key, value, apply, label, multiline, ...props }) {
   const { ui } = app.state;
   const draft = ui.draft?.key === key ? ui.draft : null;
@@ -74,6 +74,10 @@ function input(app, { key, value, apply, label, multiline, ...props }) {
   return [el, draft?.error && h('p', { class: 'field-error', role: 'alert', 'data-key': 'error' }, draft.error)];
 }
 
+/**
+ * @param {App} app
+ * @param {{ key: string, label: string, value: string, apply: (text: string) => string | null, hint?: string,
+ *   multiline?: boolean, maxlength?: string }} field */
 function textField(app, { label, hint, ...field }) {
   return h('div', { class: 'field', 'data-key': field.key },
     h('span', { 'data-key': 'label' }, label),
@@ -81,6 +85,11 @@ function textField(app, { label, hint, ...field }) {
     hint && h('small', { 'data-key': 'hint' }, hint));
 }
 
+/**
+ * @param {App} app
+ * @param {{ key: string, label: string, value: number | null, min: number, max: number, whole?: boolean,
+ *   step?: number, apply: (n: number) => string | null | undefined | void, placeholder?: string, down?: number | null,
+ *   up?: number | null }} options */
 // Large buttons around a number, as in the workout. `down` and `up` are the next values.
 function stepper(app, { key, label, value, min, max, whole = true, step = 1, apply, placeholder,
   down = value - step < min ? min : value - step, up = value + step > max ? max : value + step }) {
@@ -101,7 +110,7 @@ function stepper(app, { key, label, value, min, max, whole = true, step = 1, app
       if (n === null || n < min || n > max || (whole && !Number.isInteger(n))) {
         return `Bitte eine ${whole ? 'ganze ' : ''}Zahl von ${formatNumber(min)} bis ${formatNumber(max)} eingeben.`;
       }
-      return apply(n) ?? null;
+      return apply(n) || null;
     },
   });
   return h('div', { class: 'stepper', 'data-key': key },
@@ -112,6 +121,8 @@ function stepper(app, { key, label, value, min, max, whole = true, step = 1, app
     error);
 }
 
+/** @param {{ key: string, label: string, choices: string[][], selected: string, pick: (value: string) => void,
+ *   disabled?: boolean }} options */
 function choice({ key, label, choices, selected, pick, disabled }) {
   return h('div', { class: 'choices', role: 'group', 'aria-label': label, 'data-key': key },
     h('p', { class: 'muted', 'data-key': 'label' }, label),
@@ -151,7 +162,8 @@ function openExercise(app, id, slot = null) {
 
 const usedIn = (plan, id) => plan.routines.filter((r) => r.blocks.some((b) => b.slots.some((s) => options(s).includes(id))));
 
-function planView(app, share) {
+function planView(app) {
+  const share = () => sharePlan(app).catch((e) => showError('Teilen fehlgeschlagen.', e));
   const { plan, ui } = app.state;
   const exercises = [...plan.exercises].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   return [
@@ -316,6 +328,7 @@ async function removeExercise(app, exercise) {
   save(app, P.removeExercise(app.state.plan, exercise.id));
 }
 
+/** @param {App} app @param {Exercise} exercise @param {Routine} [routine] */
 function exerciseView(app, exercise, routine) {
   const { plan, sessions, ui } = app.state;
   const { id, loadType, metric, range: [lo, hi], weights } = exercise;
@@ -354,7 +367,7 @@ function exerciseView(app, exercise, routine) {
       stepper(app, { key: field('sets'), label: 'Arbeitssätze', value: sets, min: 1, max: P.LIMITS.sets, apply: (n) => update({ sets: n }) }),
       stepper(app, {
         key: field('warmup'), label: 'Aufwärmsätze', value: warmup, min: 0, max: P.LIMITS.warmup,
-        down: warmup - 1, // older plans may hold more than can be added now
+        down: warmup > 0 ? warmup - 1 : null, // older plans may hold more than can be added now
         apply: (n) => update({ warmup: Array.from({ length: n }, () => ({})) }),
       }),
       bound('from', seconds ? 'Sekunden von' : 'Wiederholungen von', lo, 1, hi, (n) => [n, hi]),
@@ -388,12 +401,12 @@ function exerciseView(app, exercise, routine) {
         pick: (progression) => update({ progression }),
       }),
       choice({
-        key: field('load'), label: 'Belastung', choices: LOADS, selected: loadType, disabled: fixed,
+        key: field('load'), label: 'Belastung', choices: LOAD_CHOICES, selected: loadType, disabled: fixed,
         // A list holding 0 cannot become a list of external weights.
         pick: (next) => update({ loadType: next, ...(next === 'external' && weights?.[0] === 0 && { weights: null }) }),
       }),
       choice({
-        key: field('metric'), label: 'Zählen', choices: METRICS, selected: metric, disabled: fixed,
+        key: field('metric'), label: 'Zählen', choices: METRIC_CHOICES, selected: metric, disabled: fixed,
         pick: (next) => next !== metric && update({ metric: next, range: next === 'seconds' ? [30, 60] : [8, 12] }),
       }),
       fixed && h('p', { class: 'muted explain' },
@@ -407,10 +420,13 @@ function exerciseView(app, exercise, routine) {
   ];
 }
 
-/** `share` hands the plan out as a file. app.render keeps the editor fields pointing at things that exist. */
-export function renderEditor(app, share) {
+/**
+ * app.render keeps the editor fields pointing at things that exist.
+ * @param {App} app
+ */
+export function renderEditor(app) {
   const { plan, ui } = app.state;
   const routine = plan.routines.find((r) => r.id === ui.editRoutine);
   if (ui.editExercise) return exerciseView(app, app.exercise(ui.editExercise), routine);
-  return routine ? routineView(app, routine) : planView(app, share);
+  return routine ? routineView(app, routine) : planView(app);
 }

@@ -1,11 +1,22 @@
 // Pure validation and export formats for plans, backups and CSV.
 import { MUSCLES } from './muscles.js';
+import { oldestFirst } from './sessions.js';
 
-const LOAD_TYPES = ['external', 'bodyweight', 'assisted'];
-const METRICS = ['reps', 'seconds'];
+/** @typedef {import('./types.js').Active} Active */
+/** @typedef {import('./types.js').Muscles} Muscles */
+/** @typedef {import('./types.js').Plan} Plan */
+/** @typedef {import('./types.js').Session} Session */
+
+export const LOAD_TYPES = ['external', 'bodyweight', 'assisted'];
+export const METRICS = ['reps', 'seconds'];
+/** What a plan may hold at most. */
+export const LIMITS = Object.freeze({
+  name: 100, id: 64, note: 1000, exercises: 200, routines: 50, blocks: 50, slots: 10, alternatives: 10,
+  sets: 20, warmup: 5, rest: 3600, range: 3600, weight: 2000, weightStep: 500,
+});
 const PROGRESSIONS = ['classic', 'dynamic'];
 const ACTIONS = ['start', 'increase', 'more-reps', 'plus-one', 'repeat', 'decrease', 'hold'];
-const RESERVED_IDS = ['__proto__', 'constructor', 'prototype'];
+export const RESERVED_IDS = ['__proto__', 'constructor', 'prototype'];
 const MAX_ERRORS = 20;
 const BACKUP_TYPE = 'workout-tracker-backup';
 // Only sessions; restoring it as a backup would erase the plan, so it has a type of its own.
@@ -46,9 +57,9 @@ function readPlan(raw) {
       ? Array.from(v)
       : [];
   const object = (v, where) => (check(isObject(v), where, 'muss ein Objekt sein.') ? v : null);
-  const name = (v, where) => check(isText(v, 100, 1), where, 'muss ein Text mit 1 bis 100 Zeichen sein.');
+  const name = (v, where) => check(isText(v, LIMITS.name, 1), where, `muss ein Text mit 1 bis ${LIMITS.name} Zeichen sein.`);
   const id = (v, where, seen) => {
-    if (!check(isText(v, 64, 1) && !RESERVED_IDS.includes(v), where, 'muss eine gültige ID mit 1 bis 64 Zeichen sein.')) return;
+    if (!check(isText(v, LIMITS.id, 1) && !RESERVED_IDS.includes(v), where, `muss eine gültige ID mit 1 bis ${LIMITS.id} Zeichen sein.`)) return;
     check(!seen.has(v), where, `ID „${v}“ ist doppelt.`);
     seen.add(v);
   };
@@ -62,11 +73,11 @@ function readPlan(raw) {
   name(raw.name, 'Plan, name');
 
   const exerciseIds = new Set();
-  const exercises = list(raw.exercises, 'Plan, exercises', 1, 200).map((source, i) => {
+  const exercises = list(raw.exercises, 'Plan, exercises', 1, LIMITS.exercises).map((source, i) => {
     let at = `Übung ${i + 1}`;
     const e = object(source, at);
     if (!e) return null;
-    if (isText(e.name, 100, 1)) at += ` („${e.name}“)`;
+    if (isText(e.name, LIMITS.name, 1)) at += ` („${e.name}“)`;
     id(e.id, `${at}, id`, exerciseIds);
     name(e.name, `${at}, name`);
     const loadType = e.loadType ?? 'external';
@@ -75,21 +86,22 @@ function readPlan(raw) {
     oneOf(loadType, LOAD_TYPES, `${at}, loadType`);
     oneOf(metric, METRICS, `${at}, metric`);
     oneOf(progression, PROGRESSIONS, `${at}, progression`);
-    const range = pair(e.range, `${at}, range`, 1, 3600);
+    const range = pair(e.range, `${at}, range`, 1, LIMITS.range);
     const restSeconds = e.restSeconds ?? 120;
-    check(isInt(restSeconds, 0, 3600), `${at}, restSeconds`, 'muss eine ganze Zahl von 0 bis 3600 sein.');
+    check(isInt(restSeconds, 0, LIMITS.rest), `${at}, restSeconds`, `muss eine ganze Zahl von 0 bis ${LIMITS.rest} sein.`);
     const startWeight = e.startWeight ?? 0;
-    check(isNumber(startWeight, 0, 2000), `${at}, startWeight`, 'muss eine Zahl von 0 bis 2000 sein.');
+    check(isNumber(startWeight, 0, LIMITS.weight), `${at}, startWeight`, `muss eine Zahl von 0 bis ${LIMITS.weight} sein.`);
     const weightStep = e.weightStep ?? null;
-    check(weightStep === null || (isNumber(weightStep, 0, 500) && weightStep > 0), `${at}, weightStep`, 'muss eine positive Zahl bis 500 sein.');
+    check(weightStep === null || (isNumber(weightStep, 0, LIMITS.weightStep) && weightStep > 0), `${at}, weightStep`,
+      `muss eine positive Zahl bis ${LIMITS.weightStep} sein.`);
 
     let weights = null;
     if (e.weights != null) {
       weights = list(e.weights, `${at}, weights`, 1, 200);
       // 0 is meaningful as added load or assistance, but not as an external weight.
       const min = loadType === 'external' ? Number.MIN_VALUE : 0;
-      check(weights.every((w, j) => isNumber(w, min, 2000) && (j === 0 || w > weights[j - 1])),
-        `${at}, weights`, 'muss aufsteigende, positive Zahlen bis 2000 enthalten.');
+      check(weights.every((w, j) => isNumber(w, min, LIMITS.weight) && (j === 0 || w > weights[j - 1])),
+        `${at}, weights`, `muss aufsteigende, positive Zahlen bis ${LIMITS.weight} enthalten.`);
     }
 
     // Numbers of sets; older plans hold a list with one item per set.
@@ -97,13 +109,14 @@ function readPlan(raw) {
     const items = (n) => Array.from({ length: n }, () => ({}));
     const warmupCount = length(e.warmup ?? 0);
     // Older lists could be longer than the number allowed now.
-    const warmup = check(isInt(warmupCount, 0, Array.isArray(e.warmup) ? 10 : 5), `${at}, warmup`, 'muss eine ganze Zahl von 0 bis 5 sein.')
+    const warmup = check(isInt(warmupCount, 0, Array.isArray(e.warmup) ? 10 : LIMITS.warmup), `${at}, warmup`,
+      `muss eine ganze Zahl von 0 bis ${LIMITS.warmup} sein.`)
       ? items(warmupCount)
       : [];
     const setCount = length(e.sets);
-    const sets = check(isInt(setCount, 1, 20), `${at}, sets`, 'muss eine ganze Zahl von 1 bis 20 sein.') ? items(setCount) : [];
+    const sets = check(isInt(setCount, 1, LIMITS.sets), `${at}, sets`, `muss eine ganze Zahl von 1 bis ${LIMITS.sets} sein.`) ? items(setCount) : [];
     const note = e.note ?? '';
-    check(isText(note, 1000), `${at}, note`, 'muss ein Text mit höchstens 1000 Zeichen sein.');
+    check(isText(note, LIMITS.note), `${at}, note`, `muss ein Text mit höchstens ${LIMITS.note} Zeichen sein.`);
 
     return { id: e.id, name: e.name, loadType, metric, progression, range, restSeconds, startWeight, weightStep,
       weights, warmup, sets, note };
@@ -111,27 +124,28 @@ function readPlan(raw) {
 
   const known = (v, where) => check(typeof v === 'string' && exerciseIds.has(v), where, 'verweist auf keine vorhandene Übung.');
   const routineIds = new Set();
-  const routines = list(raw.routines, 'Plan, routines', 1, 50).map((source, i) => {
+  const routines = list(raw.routines, 'Plan, routines', 1, LIMITS.routines).map((source, i) => {
     const at = `Routine ${i + 1}`;
     const r = object(source, at);
     if (!r) return null;
     id(r.id, `${at}, id`, routineIds);
     name(r.name, `${at}, name`);
-    const blocks = list(r.blocks, `${at}, blocks`, 1, 50).map((source2, j) => {
+    const blocks = list(r.blocks, `${at}, blocks`, 1, LIMITS.blocks).map((source2, j) => {
       const blockAt = `${at}, Block ${j + 1}`;
       const b = object(source2, blockAt);
       if (!b) return null;
-      const slots = list(b.slots, `${blockAt}, slots`, 1, 10).map((source3, k) => {
+      const slots = list(b.slots, `${blockAt}, slots`, 1, LIMITS.slots).map((source3, k) => {
         const slotAt = `${blockAt}, Slot ${k + 1}`;
         const s = object(source3, slotAt);
         if (!s) return null;
         known(s.exerciseId, `${slotAt}, exerciseId`);
-        const alternatives = list(s.alternatives ?? [], `${slotAt}, alternatives`, 0, 10);
+        const alternatives = list(s.alternatives ?? [], `${slotAt}, alternatives`, 0, LIMITS.alternatives);
         alternatives.forEach((a) => known(a, `${slotAt}, alternatives`));
         check(new Set([s.exerciseId, ...alternatives]).size === alternatives.length + 1,
           `${slotAt}, alternatives`, 'enthält eine Übung doppelt.');
         const setCount = s.setCount ?? null;
-        check(setCount === null || isInt(setCount, 1, 20), `${slotAt}, setCount`, 'muss eine ganze Zahl von 1 bis 20 sein.');
+        check(setCount === null || isInt(setCount, 1, LIMITS.sets), `${slotAt}, setCount`,
+          `muss eine ganze Zahl von 1 bis ${LIMITS.sets} sein.`);
         return { exerciseId: s.exerciseId, alternatives, setCount };
       });
       return { slots };
@@ -143,11 +157,14 @@ function readPlan(raw) {
   return { ok: true, plan: { schemaVersion: 1, name: raw.name, exercises, routines } };
 }
 
-/** The plan as it is imported: numbers of sets, nothing empty, one exercise or block per line. */
+/**
+ * The plan as it is imported: numbers of sets, nothing empty, one exercise or block per line.
+ * @param {Plan} plan @returns {string}
+ */
 export function planToJson(plan) {
   const json = (v) => JSON.stringify(v, (key, value) => (value === null ? undefined : value));
   const exercises = plan.exercises.map((e) =>
-    `    ${json({ ...e, warmup: Math.min(e.warmup.length, 5), sets: e.sets.length })}`);
+    `    ${json({ ...e, warmup: Math.min(e.warmup.length, LIMITS.warmup), sets: e.sets.length })}`);
   const routines = plan.routines.map((r) => {
     const blocks = r.blocks.map((b) => `      ${json(b)}`);
     return `    {"id":${json(r.id)},"name":${json(r.name)},"blocks":[\n${blocks.join(',\n')}\n    ]}`;
@@ -160,6 +177,10 @@ export function planToJson(plan) {
 
 // ---------- Backup ----------
 
+/**
+ * @param {{ plan: Plan | null, sessions: Session[], active: Active | null, muscles?: Muscles }} data
+ * @param {string} nowISO
+ */
 export function createBackup({ plan, sessions, active, muscles }, nowISO) {
   return { type: BACKUP_TYPE, schemaVersion: 1, createdAt: nowISO, plan, sessions, active, ...(muscles && { muscles }) };
 }
@@ -309,8 +330,8 @@ export function validateBackup(raw) {
 const CSV_HEADER = 'session_id;date;start;duration_min;routine;bodyweight_kg;block;exercise_id;exercise;load_type;' +
   'set_no;set_type;weight_kg;reps;seconds;rir;note';
 
-const two = (n) => String(n).padStart(2, '0');
-const localDate = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+export const two = (n) => String(n).padStart(2, '0');
+export const localDate = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 
 const decimal = (n) => (n == null ? '' : n.toLocaleString('de-DE',
   { minimumFractionDigits: 1, maximumFractionDigits: 2, useGrouping: false }));
@@ -319,12 +340,12 @@ const quote = (cell) => (/[;"\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}
 // Neutralise spreadsheet formulas in free text.
 const safe = (value) => (/^[=+\-@]/.test(value) ? `'${value}` : String(value));
 
+/** @param {Session[]} sessions @returns {string} */
 export function sessionsToCsv(sessions) {
   const rows = [CSV_HEADER];
-  const oldestFirst = [...sessions].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
-  for (const session of oldestFirst) {
+  for (const session of oldestFirst(sessions)) {
     const start = new Date(session.startedAt);
-    const duration = session.endedAt ? Math.round((Date.parse(session.endedAt) - start) / 60000) : '';
+    const duration = session.endedAt ? Math.round((Date.parse(session.endedAt) - start.getTime()) / 60000) : '';
     session.blocks.forEach((block, b) => {
       for (const { entry } of block.slots) {
         const counts = { warmup: 0, work: 0 };

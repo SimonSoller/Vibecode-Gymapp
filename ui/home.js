@@ -3,8 +3,9 @@ import {
   backupDue, createSession, estimateMinutes, formatNumber, lastBodyweight, parseBodyweight, readyToIncrease,
 } from '../logic.js';
 import { h, showError } from './dom.js';
-import { backUp, importPlan, loadDemoPlan } from './data.js';
-import { createOwnPlan } from './plan.js';
+import { backUp, createOwnPlan, importPlan, loadDemoPlan } from './actions.js';
+
+/** @typedef {import('../types.js').App} App */
 
 function backupReminder(app) {
   const { sessions, lastBackup, backupSnoozedUntil } = app.state;
@@ -18,6 +19,7 @@ function backupReminder(app) {
       h('button', { type: 'button', class: 'btn quiet', onclick: () => app.snoozeBackup() }, 'Später')));
 }
 
+/** @param {App} app */
 export function renderHome(app) {
   const { plan, sessions, ui } = app.state;
   const update = app.state.updateWaiting && h('section', { class: 'card', 'data-key': 'update' },

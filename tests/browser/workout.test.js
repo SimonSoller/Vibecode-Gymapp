@@ -1,0 +1,303 @@
+// A whole workout: start, sets, suggestions, highlighting, best marks, finishing and discarding.
+import assert from 'node:assert/strict';
+import { appTest, daysAgo, NOW, onBoth, training } from './helpers.js';
+
+const KNEE = 'Kniebeuge';
+const PUSH = 'Liegestütz';
+const ROW = 'Kabelrudern';
+const PLANK = 'Unterarmstütz';
+const SHORT = [KNEE, PUSH, ROW, PLANK];
+
+const lastWeek = () => training({
+  id: 'week-before',
+  date: daysAgo(7),
+  bodyweight: 80,
+  done: {
+    'demo-kniebeuge': [[30, 10, 1], [30, 10, 1]],
+    'demo-liegestuetz': [[0, 12, 1], [0, 11, 1]],
+    'demo-rudern': [[15, 12, 0], [15, 9, 2]],
+    'demo-plank': [[0, 60]],
+  },
+});
+
+async function startShort(app, sessions = [lastWeek()]) {
+  await app.seed({ sessions });
+  await app.start('Ganzkörper (kurz)');
+}
+
+const open = async (app, exercise, set, index) => app.set(exercise, set, index).click();
+const value = (app, exercise, label) => app.field(label, app.exercise(exercise)).inputValue();
+
+onBoth('a whole workout: previous values, suggestions, superset order, best mark, summary', async (app) => {
+  const { page } = app;
+  await app.seed({ sessions: [lastWeek()] });
+  await page.getByRole('heading', { name: 'Steigerung steht an' }).waitFor();
+  assert.deepEqual(await page.getByRole('listitem').allTextContents(), [KNEE, ROW, PLANK]);
+  await app.click(/^Ganzkörper \(kurz\)/);
+  const bodyweight = app.field('Körpergewicht (kg)');
+  assert.equal(await bodyweight.inputValue(), '80');
+  await bodyweight.fill('20');
+  await app.click('Training starten');
+  await page.getByRole('alert').getByText('Das Körpergewicht muss zwischen 30 und 300 kg liegen.').waitFor();
+  await app.click('Schließen', page.getByRole('alert'));
+  await bodyweight.fill('80');
+  await app.click('Training starten');
+
+  await app.heading('Ganzkörper (kurz)').waitFor();
+  await page.getByText('0/7 Sätze').waitFor();
+  await page.getByText('Supersatz · im Wechsel').waitFor();
+  assert.deepEqual(await app.sets(KNEE), [
+    'Aufwärmsatz: 15 kg × 5',
+    'Aufwärmsatz: 22,5 kg × 3',
+    'Satz 1: 30 kg × 10, Ziel RIR 0–1, Vorschlag: 32,5 kg × 6',
+    'Satz 2: 30 kg × 10, Ziel RIR 0, Vorschlag: 32,5 kg × 6',
+  ]);
+  assert.deepEqual(await app.sets(PUSH), [
+    'Satz 1: - × 12, Ziel RIR 0–1, Vorschlag: - × 13',
+    'Satz 2: - × 11, Ziel RIR 0, Vorschlag: - × 12',
+  ]);
+  assert.deepEqual(await app.sets(ROW), [
+    'Satz 1: 15 kg × 12, Ziel RIR 0–1, Vorschlag: 20 kg × 8',
+    'Satz 2: 15 kg × 9, Ziel RIR 0, Vorschlag: 15 kg × 11',
+  ]);
+  assert.deepEqual(await app.sets(PLANK), ['Satz 1: - × 60 s, Ziel RIR 0, Vorschlag: KG + 2,5 kg × 30 s']);
+  assert.match(await app.set(KNEE, 'Satz 1').textContent(), /Vorschlag: 32,5 kg × 6/);
+
+  assert.deepEqual(await app.highlighted(SHORT), ['Kniebeuge: Aufwärmsatz']);
+  await app.check(KNEE, 'Aufwärmsatz', 0);
+  await page.getByText('0/7 Sätze').waitFor();
+  assert.equal(await app.button('Aufwärmsatz wieder öffnen').count(), 1);
+  await app.check(KNEE, 'Aufwärmsatz', 0); // the one still open
+  assert.deepEqual(await app.highlighted(SHORT), ['Kniebeuge: Satz 1']);
+
+  await open(app, KNEE, 'Satz 1');
+  await app.exercise(KNEE).getByText('Ziel 6–10 Wdh · RIR 0–1').waitFor();
+  await app.exercise(KNEE).getByText('Vorher: 30 kg × 10 @ 1 RIR').waitFor();
+  const suggestion = app.button(/^Vorschlag übernehmen: 32,5 kg × 6/);
+  assert.match(await suggestion.textContent(), /Steigern: mehr Gewicht/);
+  await suggestion.click();
+  assert.equal(await value(app, KNEE, 'Gewicht (kg)'), '32,5');
+  assert.equal(await value(app, KNEE, 'Wiederholungen'), '6');
+  assert.match((await app.sets(KNEE))[3], /^Satz 2: 32,5 kg × 6/);
+  for (let i = 0; i < 4; i += 1) await app.click('Wiederholungen erhöhen');
+  await app.click('RIR 1');
+  assert.equal(await app.button('RIR 1').getAttribute('aria-pressed'), 'true');
+  await app.check(KNEE, 'Satz 1');
+  await page.getByText('1/7 Sätze').waitFor();
+  assert.match(await app.set(KNEE, 'Satz 1').textContent(), /32,5 kg × 10 @ 1 RIR.*★ Bestwert/);
+  assert.deepEqual(await app.highlighted(SHORT), ['Kniebeuge: Satz 2']);
+  await open(app, KNEE, 'Satz 1');
+  await page.getByText('★ Neuer Bestwert: Maximalkraft 43,3 kg, Gewicht 32,5 kg').waitFor();
+  await open(app, KNEE, 'Satz 1');
+  await open(app, KNEE, 'Satz 2');
+  await app.field('Wiederholungen').fill('8');
+  await app.check(KNEE, 'Satz 2');
+  assert.equal(await page.getByText('★ Bestwert').count(), 1, 'only the strongest set is marked');
+
+  // In the superset the next set alternates between the two exercises.
+  assert.deepEqual(await app.highlighted(SHORT), ['Liegestütz: Satz 1']);
+  await app.check(PUSH, 'Satz 1');
+  assert.deepEqual(await app.highlighted(SHORT), ['Kabelrudern: Satz 1']);
+  await open(app, ROW, 'Satz 1');
+  await app.button(/^Vorschlag übernehmen: 20 kg × 8/).click();
+  await app.check(ROW, 'Satz 1');
+  assert.deepEqual(await app.highlighted(SHORT), ['Liegestütz: Satz 2']);
+  await app.check(PUSH, 'Satz 2');
+  assert.deepEqual(await app.highlighted(SHORT), ['Kabelrudern: Satz 2']);
+  await app.click('Satz 2 wieder öffnen', app.exercise(PUSH));
+  await page.getByText('4/7 Sätze').waitFor();
+  await app.check(PUSH, 'Satz 2');
+
+  await app.click('Beenden');
+  const ask = page.getByRole('dialog', { name: 'Training beenden?' });
+  await ask.getByText('2 Arbeitssätze sind noch offen und werden nicht gespeichert.').waitFor();
+  await app.answer('Weiter trainieren');
+  await page.getByText('5/7 Sätze').waitFor();
+  await app.click('Beenden');
+  await app.answer('Beenden');
+
+  await page.getByRole('heading', { name: 'Zusammenfassung' }).waitFor();
+  const text = await app.main().innerText();
+  assert.match(text, /1\.941 kg\s+Volumen/);
+  assert.match(text, /−8 %\s+Volumen zum letzten Mal/);
+  assert.match(text, /2\s+neue Bestleistungen/);
+  assert.match(text, /★ Kniebeuge: Maximalkraft 43,3 kg, Gewicht 32,5 kg/);
+  assert.match(text, /★ Kabelrudern: Maximalkraft 25,3 kg, Gewicht 20 kg/);
+  assert.match(text, /Kniebeuge\s+↗ \+8 %/);
+  assert.match(text, /Liegestütz\s+→ gleich/);
+  assert.doesNotMatch(text, /Unterarmstütz/, 'the exercise without a done set is not stored');
+  assert.match(text, /5 Sätze · 80 kg/);
+  // The next workout starts from what was done.
+  await app.tab('Training');
+  await app.start();
+  const next = await app.sets(KNEE);
+  assert.match(next[2], /^Satz 1: 32,5 kg × 10, /);
+  assert.match(next[3], /^Satz 2: 32,5 kg × 8, /);
+  assert.match((await app.sets(ROW))[0], /^Satz 1: 20 kg × 8, /);
+});
+
+appTest('buttons and typing change sets; later sets and warm-ups follow; focus and caret stay', async (app) => {
+  const { page } = app;
+  await startShort(app);
+  const knee = app.exercise(KNEE);
+  await open(app, KNEE, 'Satz 1');
+  await app.click('Gewicht (kg) erhöhen', knee);
+  assert.equal(await value(app, KNEE, 'Gewicht (kg)'), '32,5');
+  assert.deepEqual((await app.sets(KNEE)).map((s) => s.split(',\u0020Ziel')[0].split(',\u0020Vor')[0]), [
+    'Aufwärmsatz: 17,5 kg × 5', 'Aufwärmsatz: 25 kg × 3', 'Satz 1: 32,5 kg × 10', 'Satz 2: 32,5 kg × 10',
+  ]);
+  await app.click('Gewicht (kg) verringern', knee);
+  await app.click('Wiederholungen erhöhen', knee);
+  assert.equal(await value(app, KNEE, 'Wiederholungen'), '11');
+  await app.click('Wiederholungen verringern', knee);
+  await app.click('Wiederholungen verringern', knee);
+  assert.equal(await value(app, KNEE, 'Wiederholungen'), '9');
+
+  const weight = app.field('Gewicht (kg)', knee);
+  await weight.click(); // selects the whole value
+  await weight.pressSequentially('40,5');
+  assert.equal(await weight.inputValue(), '40,5');
+  await weight.press('Home');
+  await weight.press('ArrowRight');
+  await weight.press('Delete');
+  await weight.pressSequentially('1');
+  assert.deepEqual(await weight.evaluate((el) => [el.value, el.selectionStart, el === document.activeElement]),
+    ['41,5', 2, true], 'text, caret and focus stay while the page updates');
+  assert.match((await app.sets(KNEE))[3], /^Satz 2: 41,5 kg × 10/);
+  // Not tidied while typing, so that the next digit lands where it was meant to.
+  await weight.fill('');
+  await weight.pressSequentially('42.50');
+  assert.equal(await weight.inputValue(), '42.50');
+  assert.match((await app.sets(KNEE))[3], /^Satz 2: 42,5 kg × 10/);
+  await weight.blur();
+  assert.equal(await weight.inputValue(), '42,5');
+  await weight.fill('41,5');
+  const reps = app.field('Wiederholungen', knee);
+  await reps.fill('7');
+  assert.match((await app.sets(KNEE))[2], /^Satz 1: 41,5 kg × 7/);
+  await app.click('RIR 2+', knee);
+  assert.match((await app.sets(KNEE))[2], /× 7 @ 2\+ RIR/);
+  await app.click('RIR 2+', knee);
+  assert.doesNotMatch((await app.sets(KNEE))[2], /@/);
+
+  // A later set with a weight of its own no longer follows.
+  await open(app, KNEE, 'Satz 2');
+  await app.field('Gewicht (kg)', knee).fill('35');
+  await open(app, KNEE, 'Satz 1');
+  await app.field('Gewicht (kg)', knee).fill('45');
+  assert.match((await app.sets(KNEE))[3], /^Satz 2: 35 kg/);
+
+  // A warm-up changed by hand keeps its value, and so do the others.
+  await open(app, KNEE, 'Aufwärmsatz');
+  await knee.getByText('Vorschlag aus deinem Arbeitsgewicht, zählt nicht für die Steigerung').waitFor();
+  assert.equal(await app.button(/^RIR/, knee).count(), 0);
+  await app.field('Gewicht (kg)', knee).fill('12,5');
+  const warmups = (await app.sets(KNEE)).slice(1, 2);
+  await open(app, KNEE, 'Satz 1');
+  await app.field('Gewicht (kg)', knee).fill('50');
+  assert.match((await app.sets(KNEE))[0], /^Aufwärmsatz: 12,5 kg/);
+  assert.equal((await app.sets(KNEE))[1].split(', ')[0], warmups[0].split(', ')[0], 'the others keep theirs too');
+  assert.match((await app.sets(KNEE))[1], /, Vorschlag: /, 'the new value is only offered');
+
+  await open(app, PUSH, 'Satz 1');
+  const push = app.exercise(PUSH);
+  const extra = app.field('Zusatzgewicht (kg)', push);
+  assert.equal(await extra.inputValue(), '');
+  assert.equal(await extra.getAttribute('placeholder'), '-');
+  assert.ok(await app.button('Zusatzgewicht (kg) verringern', push).isDisabled());
+  await app.click('Zusatzgewicht (kg) erhöhen', push);
+  assert.equal(await extra.inputValue(), '2,5');
+  assert.match((await app.sets(PUSH))[1], /^Satz 2: KG \+ 2,5 kg × 11/);
+  await app.click('Zusatzgewicht (kg) verringern', push);
+  assert.equal(await extra.inputValue(), '');
+
+  await open(app, PLANK, 'Satz 1');
+  await app.click('Sekunden erhöhen');
+  assert.equal(await value(app, PLANK, 'Sekunden'), '65');
+  assert.equal(await page.getByRole('heading', { name: PLANK }).count(), 1);
+});
+
+appTest('a half-typed weight does not pick up other sets', async (app) => {
+  await app.seed({ sessions: [training({ id: 'w1', date: daysAgo(7), done: { 'demo-kniebeuge': [[100, 8], [10, 8], [10, 8]] } })] });
+  await app.start('Ganzkörper (lang)');
+  await open(app, KNEE, 'Satz 1');
+  const weight = app.field('Gewicht (kg)', app.exercise(KNEE));
+  await weight.click(); // selects the whole value
+  await weight.pressSequentially('105'); // passes through 10, the weight of the later sets
+  assert.deepEqual((await app.sets(KNEE)).filter((s) => s.startsWith('Satz')).map((s) => s.split(' ×')[0]),
+    ['Satz 1: 105 kg', 'Satz 2: 10 kg', 'Satz 3: 10 kg']);
+});
+
+appTest('alternative, adding and removing sets, note', async (app) => {
+  const { page } = app;
+  await startShort(app);
+  const choice = page.getByRole('group', { name: 'Alternative wählen' });
+  await app.click('Beinpresse', choice);
+  assert.deepEqual(await app.sets('Beinpresse'), [
+    'Aufwärmsatz: 25 kg × 5', 'Satz 1: 40 kg × 8, Ziel RIR 0–1', 'Satz 2: 40 kg × 8, Ziel RIR 0',
+  ]);
+  await app.field('Notiz', app.exercise('Beinpresse')).fill('Sitz auf 4');
+  await app.click(KNEE, choice);
+  assert.equal((await app.sets(KNEE)).length, 4);
+  await app.click('Beinpresse', choice);
+  assert.equal(await value(app, 'Beinpresse', 'Notiz'), 'Sitz auf 4');
+
+  const press = app.exercise('Beinpresse');
+  await app.click('Satz hinzufügen', press);
+  await page.getByText('0/8 Sätze').waitFor();
+  assert.equal((await app.sets('Beinpresse'))[3], 'Satz 3: 40 kg × 8, Ziel RIR 0');
+  await app.click('Satz entfernen', press);
+  await app.click('Satz entfernen', press);
+  await page.getByText('0/6 Sätze').waitFor();
+  assert.ok(await app.button('Satz entfernen', press).isDisabled(), 'one work set stays');
+  await app.check('Beinpresse', 'Satz 1');
+  assert.equal(await choice.count(), 0, 'no switching once a set is done');
+});
+
+appTest('a reload in the middle continues the workout, and the clock runs', async (app) => {
+  const { page } = app;
+  await startShort(app);
+  await app.check(KNEE, 'Satz 1');
+  await app.field('Notiz', app.exercise(ROW)).fill('enger Griff');
+  await open(app, KNEE, 'Satz 2');
+  await app.field('Gewicht (kg)', app.exercise(KNEE)).fill('27,5');
+  const before = await app.sets(KNEE);
+  await page.clock.setFixedTime(new Date(Date.parse(NOW) + 754000));
+  await app.reload();
+  await app.heading('Ganzkörper (kurz)').waitFor();
+  await page.getByText('1/7 Sätze').waitFor();
+  assert.equal(await page.getByLabel('Trainingsdauer').textContent(), '12:34');
+  assert.deepEqual(await app.sets(KNEE), before.map((s) => s.replace(/(Satz 2: 27,5 kg × 10).*/, '$1, Ziel RIR 0, Vorher: 30 kg × 10 @ 1 RIR')));
+  assert.equal(await value(app, ROW, 'Notiz'), 'enger Griff');
+  await app.tab('Daten');
+  await page.getByText('Während eines Trainings kann der Plan nicht geändert werden.').waitFor();
+  for (const name of ['Plan bearbeiten', 'Plan importieren', 'Demo-Plan laden']) assert.ok(await app.button(name).isDisabled(), name);
+  await app.tab('Training');
+  await app.heading('Ganzkörper (kurz)').waitFor();
+});
+
+appTest('discarding asks with a delayed button; finishing without a done set offers to discard', async (app) => {
+  const { page } = app;
+  await startShort(app, []);
+  await app.click('Training verwerfen');
+  const dialog = page.getByRole('dialog', { name: 'Training verwerfen?' });
+  assert.ok(await app.button('Verwerfen', dialog).isDisabled(), 'a double tap must not confirm');
+  await app.answer('Abbrechen');
+  await app.button('Beenden').waitFor();
+  await app.check(KNEE, 'Satz 1');
+  await app.click('Training verwerfen');
+  await app.answer('Verwerfen');
+  await app.button('Training starten').waitFor();
+  await app.reload();
+  await app.button('Training starten').waitFor();
+
+  await app.start();
+  await app.click('Beenden');
+  await page.getByRole('dialog', { name: 'Noch nichts erledigt' }).waitFor();
+  await app.answer('Weiter trainieren');
+  await app.click('Beenden');
+  await app.answer('Verwerfen');
+  await app.button('Training starten').waitFor();
+  await app.tab('Verlauf');
+  await page.getByText('Noch keine abgeschlossenen Trainings.').waitFor();
+});

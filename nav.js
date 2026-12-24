@@ -1,7 +1,11 @@
 // Views and their history entries, for the back swipe (iOS) and back button (Android). The URL never changes.
 // A view is { tab, historyId, statsId }, in the plan editor (tab data) also { editor, editRoutine, editExercise,
 // editSlot }, which are left out while unset. An entry also knows the view of the entry before it.
+
+/** @typedef {import('./types.js').View} View */
 const APP = 'workout-tracker';
+// A double tap on „‹ Zurück“ must not open what appears under the finger.
+const SETTLE_MS = 350;
 const TABS = ['training', 'stats', 'history', 'data'];
 const DETAIL = { stats: 'statsId', history: 'historyId' };
 // The editor's fields, each level with the ones that only exist below it.
@@ -20,6 +24,7 @@ export const compact = (v) => ({
   ...Object.fromEntries(EDITOR.filter((key) => v[key]).map((key) => [key, v[key]])),
 });
 
+/** @param {View} a @param {View} b */
 export const sameView = (a, b) => ['tab', 'historyId', 'statsId', ...EDITOR]
   .every((key) => (a[key] || null) === (b[key] || null));
 
@@ -70,16 +75,23 @@ export function readEntry(data) {
 /**
  * get() returns the current view, set(view, { tabSwitch }) shows it in the state, render(scroll)
  * draws it (null keeps the position), known(view) drops ids that no longer exist, dismiss() answers
- * the back gesture for an open dialog and returns whether there was one.
+ * the back gesture for an open dialog and returns whether there was one, now() is the clock of event times.
  */
-export function createNav({ history, get, set, known, scroll, render, dismiss = () => false }) {
+export function createNav({ history, get, set, known, scroll, render, dismiss = () => false, now = () => performance.now() }) {
+  let movedAt = -Infinity; // when another screen last appeared under the finger
   let leaving = null; // the view history.back() is on its way to; it is asynchronous
+  let leavingByTab = false; // whether the tab bar asked for that
   let pos = 0; // of the current entry
   let staying = false; // on the way back to the entry that was left while a dialog was open
   const prev = () => readEntry(history.state)?.prev ?? null;
   const replace = (view, before = prev(), top = 0) => history.replaceState(makeEntry(view, before, top, pos), '');
   const add = (view, before) => history.pushState(makeEntry(view, before, 0, ++pos), '');
-  const show = (view, options) => { leaving = null; set(view, options); };
+  // The tab bar lies outside the page: a double tap there cannot hit the new view, so it starts no pause.
+  const show = (view, { tabSwitch = false, byTab = false } = {}) => {
+    leaving = null;
+    if (!byTab && !sameView(get(), view)) movedAt = now();
+    set(view, { tabSwitch });
+  };
 
   function push(view) {
     const from = get();
@@ -90,7 +102,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
   }
 
   // Goes to `target`, an ancestor of the current view: back through the history where its entries are known.
-  function goUp(target) {
+  function goUp(target, byTab = false) {
     if (leaving) return;
     const from = get();
     if (sameView(target, from)) {
@@ -101,19 +113,26 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
     const before = prev();
     if (before && (sameView(before, parentView(from)) || (showsList(target, target.tab) && showsList(before, target.tab)))) {
       leaving = target;
+      leavingByTab = byTab;
       history.back();
     } else {
-      show(target);
+      show(target, { byTab });
       replace(target);
       render(0);
     }
   }
 
   /** Back to the list of the current tab. */
-  const leave = () => goUp(listView(get()));
+  const leave = (byTab) => goUp(listView(get()), byTab);
 
   return {
-    leave,
+    leave: () => leave(),
+
+    /** For a screen replaced without navigating: a workout started or discarded, data restored. */
+    moved: () => { movedAt = now(); },
+
+    /** Whether a tap at this time follows a change of screen too closely to be meant for the new one. */
+    justMoved: (time) => time - movedAt < SETTLE_MS,
 
     /** One level up. */
     up: () => goUp(parentView(get())),
@@ -130,9 +149,9 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
     },
 
     tab(tab) {
-      if (tab === get().tab) { leave(); return; }
+      if (tab === get().tab) { leave(true); return; }
       const view = { ...get(), tab };
-      show(view, { tabSwitch: true });
+      show(view, { tabSwitch: true, byTab: true });
       replace(view);
       render(0);
     },
@@ -192,7 +211,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
         top = there ? entry.scroll : 0;
       }
       view = known(view);
-      show(view);
+      show(view, { byTab: !!list && leavingByTab });
       replace(view, entry?.prev ?? null, top ?? 0);
       render(top);
     },

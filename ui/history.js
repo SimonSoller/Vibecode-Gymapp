@@ -2,10 +2,12 @@
 import { countDoneSets, formatNumber, formatSet, parseBodyweight } from '../logic.js';
 import { roleLevels } from '../muscles.js';
 import { sessionSummary } from '../stats.js';
-import { h, dialog } from './dom.js';
+import { h, dialog, longList } from './dom.js';
 import { roleFigure } from './figure.js';
-import { formatValue, METRIC_NAMES, signed } from './stats.js';
-import { rirChips, setFields, setName } from './workout.js';
+import { METRIC_NAMES, formatValue, rirChips, setFields, setName, signed } from './parts.js';
+
+/** @typedef {import('../types.js').App} App */
+/** @typedef {import('../types.js').Session} Session */
 
 const dateFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -13,7 +15,7 @@ const timeFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '
 function summary(session) {
   const start = new Date(session.startedAt);
   const parts = [`${timeFormat.format(start)} Uhr`];
-  if (session.endedAt) parts.push(`${Math.max(0, Math.round((Date.parse(session.endedAt) - start) / 60000))} min`);
+  if (session.endedAt) parts.push(`${Math.max(0, Math.round((Date.parse(session.endedAt) - start.getTime()) / 60000))} min`);
   const { done } = countDoneSets(session);
   parts.push(done === 1 ? '1 Satz' : `${done} Sätze`);
   if (session.bodyweight !== null) parts.push(`${formatNumber(session.bodyweight)} kg`);
@@ -82,6 +84,7 @@ async function removeSet(app, session, block, slot, index) {
   app.render();
 }
 
+/** @param {App} app @param {Session} session */
 function renderDetail(app, session) {
   const { ui } = app.state;
   const save = () => { app.saveSession(session); app.render(); };
@@ -152,6 +155,16 @@ function renderDetail(app, session) {
   ];
 }
 
+const sessionList = (app, sessions) => longList(sessions, { class: 'sessions', 'data-key': 'list' }, sessions,
+  (session) => h('li', { 'data-key': session.id },
+    h('button', {
+      type: 'button', class: 'card session',
+      onclick: () => app.nav.open({ historyId: session.id }),
+    },
+    h('strong', null, `${dateFormat.format(new Date(session.startedAt))} · ${session.routineName}`),
+    h('span', { class: 'muted' }, summary(session)))));
+
+/** @param {App} app */
 export function renderHistory(app) {
   const { sessions, ui } = app.state;
   const selected = sessions.find((s) => s.id === ui.historyId);
@@ -160,12 +173,6 @@ export function renderHistory(app) {
     h('h1', { 'data-key': 'title' }, 'Verlauf'),
     sessions.length === 0
       ? h('p', { class: 'muted', 'data-key': 'empty' }, 'Noch keine abgeschlossenen Trainings.')
-      : h('ul', { class: 'sessions', 'data-key': 'list' }, sessions.map((session) => h('li', { 'data-key': session.id },
-        h('button', {
-          type: 'button', class: 'card session',
-          onclick: () => app.nav.open({ historyId: session.id }),
-        },
-        h('strong', null, `${dateFormat.format(new Date(session.startedAt))} · ${session.routineName}`),
-        h('span', { class: 'muted' }, summary(session)))))),
+      : sessionList(app, sessions),
   ];
 }

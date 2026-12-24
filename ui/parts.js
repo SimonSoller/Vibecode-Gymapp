@@ -1,0 +1,145 @@
+// Building blocks and wording that several views share.
+import { formatNumber, formatWeight, nextWeight, parseNumber } from '../logic.js';
+import { h } from './dom.js';
+
+/** @typedef {import('../types.js').Entry} Entry */
+/** @typedef {import('../types.js').Exercise} Exercise */
+/** @typedef {import('../types.js').LoadType} LoadType */
+/** @typedef {import('../types.js').WorkoutSet} WorkoutSet */
+/** @typedef {import('../types.js').StatMetric} StatMetric */
+
+export const METRIC_NAMES = {
+  e1rm: 'Maximalkraft', weight: 'Gewicht', volume: 'Volumen', reps: 'Wiederholungen', seconds: 'Längster Satz', total: 'Gesamtzeit',
+};
+export const LOAD_CHOICES = [
+  ['external', 'Gewicht', 'z. B. Beinpresse oder Kurzhanteln'],
+  ['bodyweight', 'Körpergewicht', 'z. B. Liegestütz oder Klimmzug'],
+  ['assisted', 'Mit Unterstützung', 'z. B. Klimmzüge an der Maschine mit Gegengewicht'],
+];
+export const METRIC_CHOICES = [['reps', 'Wiederholungen'], ['seconds', 'Sekunden']];
+
+const dateFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+/** TT.MM.JJJJ */
+export const formatDate = (iso) => dateFormat.format(new Date(iso));
+export const grouped = (n) => Math.round(n).toLocaleString('de-DE');
+export const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${formatNumber(Math.abs(n))}`;
+
+/** @param {StatMetric} metric @param {number} value @param {LoadType} [loadType] @returns {string} */
+export function formatValue(metric, value, loadType) {
+  if (metric === 'e1rm') return `${formatNumber(Math.round(value * 10) / 10)} kg`;
+  if (metric === 'weight') return formatWeight(loadType, Math.abs(value));
+  if (metric === 'volume') return `${grouped(value)} kg`;
+  if (metric === 'reps') return `${value} Wdh`;
+  return `${formatNumber(value)} s`;
+}
+
+export const WEIGHT_LABEL = {
+  external: 'Gewicht (kg)',
+  bodyweight: 'Zusatzgewicht (kg)',
+  assisted: 'Unterstützung (kg)',
+};
+
+export const setName = (entry, i) => {
+  if (entry.sets[i].type === 'warmup') return 'Aufwärmsatz';
+  return `Satz ${entry.sets.slice(0, i + 1).filter((s) => s.type === 'work').length}`;
+};
+
+const RIR = [[0, '0'], [1, '1'], [2, '2+']];
+function setWeight(set, linked, weight) {
+  set.weight = weight;
+  for (const other of linked) other.weight = weight;
+}
+
+/** @param {{ key: string, label: string, text: string, placeholder?: string, inputmode: string,
+ *   minus: (() => void) | null, plus: (() => void) | null, onfocus?: () => void, oninput: (e: any) => void }} options */
+function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
+  return h('div', { class: 'stepper', 'data-key': key },
+    h('span', { class: 'stepper-label' }, label),
+    h('button', {
+      type: 'button', class: 'btn step', 'aria-label': `${label} verringern`, disabled: !minus, onclick: minus,
+    }, '−'),
+    h('input', {
+      type: 'text',
+      inputmode,
+      autocomplete: 'off',
+      enterkeyhint: 'done',
+      'aria-label': label,
+      value: text,
+      placeholder,
+      onfocus: (e) => { onfocus?.(); e.target.select(); },
+      oninput,
+      onblur: (e) => { e.target.value = e.target._value; },
+    }),
+    h('button', {
+      type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: plus,
+    }, '+'));
+}
+
+// The sets that follow while a weight is typed, per set. Decided when the field gets the focus, and kept
+// across the re-render each keystroke causes, so that a half-typed number cannot pick up others.
+const followers = new WeakMap();
+
+// Weight, value and RIR controls; also used to edit finished sessions.
+/** @param {{ entry: Entry, set: WorkoutSet, exercise: Exercise | null, linked: () => WorkoutSet[], onChange: () => void }} fields */
+export function setFields({ entry, set, exercise, linked, onChange }) {
+  const assisted = entry.loadType === 'assisted';
+  const seconds = entry.metric === 'seconds';
+  const step = seconds ? 5 : 1;
+  // "+" always means a larger number, which for assistance is the easier direction.
+  const stepped = (dir) => {
+    if (!exercise) return Math.max(0, set.weight + dir * 2.5);
+    return nextWeight(exercise, set.weight, assisted ? -dir : dir);
+  };
+  const weightButton = (dir) => {
+    const next = stepped(dir);
+    if (next === set.weight) return null;
+    return () => { followers.delete(set); setWeight(set, linked(), next); onChange(); };
+  };
+  return [
+    stepper({
+      key: 'weight',
+      label: WEIGHT_LABEL[entry.loadType],
+      text: set.weight ? formatNumber(set.weight) : '',
+      placeholder: '-',
+      inputmode: 'decimal',
+      minus: weightButton(-1),
+      plus: weightButton(1),
+      onfocus: () => { followers.set(set, linked()); },
+      oninput: (e) => {
+        const value = parseNumber(e.target.value);
+        e.target.setAttribute('aria-invalid', String(value === null));
+        if (value === null) return;
+        if (!followers.has(set)) followers.set(set, linked());
+        setWeight(set, followers.get(set), Math.round(value * 100) / 100);
+        onChange();
+      },
+    }),
+    stepper({
+      key: 'value',
+      label: seconds ? 'Sekunden' : 'Wiederholungen',
+      text: String(set.value),
+      inputmode: 'numeric',
+      minus: set.value > 0 ? () => { set.value = Math.max(0, set.value - step); onChange(); } : null,
+      plus: () => { set.value += step; onChange(); },
+      oninput: (e) => {
+        const value = parseNumber(e.target.value);
+        e.target.setAttribute('aria-invalid', String(value === null));
+        if (value === null) return;
+        set.value = Math.round(value);
+        onChange();
+      },
+    }),
+  ];
+}
+
+export function rirChips(set, onChange) {
+  return h('div', { class: 'rir', role: 'group', 'aria-label': 'RIR, Wiederholungen in Reserve', 'data-key': 'rir' },
+    h('span', { class: 'rir-label', 'aria-hidden': 'true' }, 'RIR'),
+    RIR.map(([value, text]) => h('button', {
+      type: 'button',
+      class: 'btn chip',
+      'aria-label': `RIR ${text}`,
+      'aria-pressed': String(set.rir === value),
+      onclick: () => { set.rir = set.rir === value ? null : value; onChange(); },
+    }, text)));
+}

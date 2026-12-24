@@ -5,7 +5,7 @@ import { createNav, knownEditor, listView, makeEntry, parentView, readEntry, sho
 const view = (tab, historyId = null, statsId = null) => ({ tab, historyId, statsId });
 
 // Like the browser: back() and forward() only take effect with arrive().
-function setup() {
+function setup(now) {
   const stack = [null];
   let index = 0;
   let target = null;
@@ -20,6 +20,7 @@ function setup() {
   const app = { view: view('training'), scroll: 0, gone: new Set(), dialogs: 0, rendered: 0 };
   const nav = createNav({
     history,
+    now,
     get: () => app.view,
     set: (next) => { app.view = next; },
     known: (v) => (app.gone.has(v.historyId) ? { ...v, historyId: null } : v),
@@ -217,4 +218,52 @@ test('the position in the history survives a reload', () => {
   arrive(2);
   arrive();
   assert.equal(index(), 3);
+});
+
+test('for a moment after the view changed, a second tap counts as part of the first', () => {
+  let time = 1000;
+  const { nav, arrive } = setup(() => time);
+  assert.ok(!nav.justMoved(time));
+  nav.tab('stats');
+  time = 2000;
+  nav.open({ statsId: 'e' });
+  assert.ok(nav.justMoved(2000));
+  assert.ok(nav.justMoved(2349));
+  assert.ok(!nav.justMoved(2350));
+  time = 3000;
+  nav.leave(); // the view only changes once the browser has gone back
+  assert.ok(!nav.justMoved(3000));
+  time = 3100;
+  arrive();
+  assert.ok(nav.justMoved(3200));
+  time = 4000;
+  nav.tab('stats'); // already on the list: nothing changes
+  assert.ok(!nav.justMoved(4000));
+});
+
+test('a screen replaced without navigating, as by starting a workout, swallows the second tap too', () => {
+  let time = 1000;
+  const { nav } = setup(() => time);
+  nav.moved();
+  assert.ok(nav.justMoved(1100));
+  assert.ok(!nav.justMoved(1350));
+});
+
+test('going back by gesture or button pauses taps, going back by the tab bar does not', () => {
+  let time = 0;
+  const { nav, app, arrive } = setup(() => time);
+  nav.tab('history');
+  nav.tab('stats');
+  assert.ok(!nav.justMoved(time));
+  nav.open({ statsId: 'e' });
+  time = 1000;
+  nav.tab('stats');
+  arrive();
+  assert.deepEqual(app.view, view('stats'));
+  assert.ok(!nav.justMoved(time));
+  nav.open({ statsId: 'e' });
+  time = 2000;
+  arrive(0); // back swipe or back button
+  assert.deepEqual(app.view, view('stats'));
+  assert.ok(nav.justMoved(time));
 });

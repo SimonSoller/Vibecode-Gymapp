@@ -321,6 +321,16 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 .l3 { --level: color-mix(in srgb, var(--accent) 75%, #262b34); }
 .l4 { --level: var(--accent); }
 .figure path:is(.l0, .l1, .l2, .l3, .l4) { fill: var(--level); }
+/* Before iOS 16.2 and Chrome 111 there is no color-mix: the accent colour then fades with falling level. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .l1, .l2, .l3 { --level: var(--accent); }
+  .figure path.l1 { fill-opacity: .25; }
+  .figure path.l2 { fill-opacity: .48; }
+  .figure path.l3 { fill-opacity: .72; }
+  .scale i.l1 { opacity: .25; }
+  .scale i.l2 { opacity: .48; }
+  .scale i.l3 { opacity: .72; }
+}
 .selection { margin: 8px 0 0; }
 .selection:empty { margin: 0; }
 .scale { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; margin-top: 10px; color: var(--muted); font-size: .8125rem; }
@@ -451,7 +461,6 @@ dialog.picker[open] { display: flex; flex-direction: column; }
 /* Plan editor */
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .title-row h1 { min-width: 0; }
-.btn.more { flex: none; font-size: 1.5rem; }
 .plan-row { display: flex; align-items: stretch; gap: 8px; }
 .plan-open { display: flex; flex: 1; flex-direction: column; justify-content: center; min-width: 0; min-height: 52px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 10px; background: none; text-align: left; }
 .plan-alternatives { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
