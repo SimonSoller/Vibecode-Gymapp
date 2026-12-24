@@ -4,6 +4,7 @@ import {
 } from '../formats.js';
 import { h, dialog, showError, toast } from './dom.js';
 import { shareFile } from './share.js';
+import { BUILD } from '../version.js';
 import { SHORTCUT_NAME, startIosTimer } from './timer.js';
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -143,5 +144,6 @@ export function renderData(app) {
       button('Timer testen (10 s)', () => startIosTimer(10))),
     h('p', { class: 'muted', 'data-key': 'note' },
       'Alle Daten liegen nur auf diesem Gerät. Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind sie weg. Nur eine Sicherungsdatei schützt davor.'),
+    h('p', { class: 'muted version', 'data-key': 'version' }, `Version ${BUILD}`),
   ];
 }

@@ -159,6 +159,7 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 - `logic.js` (Progression) und `formats.js` (Plan-Prüfung, Sicherung, CSV) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
 - **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.
 - **Service Worker** für den Offline-Betrieb. Ein Update unterbricht nie ein geöffnetes Training; es wird auf der Startseite angeboten oder beim nächsten vollständigen Neustart der App aktiv.
+- `version.js` enthält die Versionsnummer. Sie steigt mit jeder Veröffentlichung, steht unten auf „Daten“ und wechselt die Akzentfarbe (Blau, Gelb, Violett, Grün), damit ein Update sofort auffällt.
 - Dunkles Design, große Tippflächen, Eingabefelder akzeptieren das Dezimalkomma.
 - Hosting über GitHub Pages. Die Adresse soll sich nicht mehr ändern, weil der Speicher an sie gebunden ist.
 - Erst auf dem Home-Bildschirm installieren, dann eintragen: Safari und die installierte App haben getrennte Speicher.

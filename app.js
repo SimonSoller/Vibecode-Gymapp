@@ -6,6 +6,7 @@ import { elapsedText, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
 import { renderData } from './ui/data.js';
 import { syncWakeLock } from './ui/timer.js';
+import { BUILD } from './version.js';
 
 const main = document.getElementById('main');
 const freshUi = () => ({
@@ -187,6 +188,7 @@ async function registerServiceWorker() {
 }
 
 async function start() {
+  document.documentElement.dataset.accent = BUILD % 4;
   document.querySelector('#error button').onclick = hideError;
   window.addEventListener('unhandledrejection', (e) => showError('Unerwarteter Fehler.', e.reason));
   window.addEventListener('error', (e) => showError('Unerwarteter Fehler.', e.error));

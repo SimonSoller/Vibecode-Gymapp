@@ -15,6 +15,11 @@
   color-scheme: dark;
 }
 
+/* Accent colour by version number modulo 4; green (above) is 3. */
+:root[data-accent="0"] { --accent: #6cb0ff; }
+:root[data-accent="1"] { --accent: #f2b84b; }
+:root[data-accent="2"] { --accent: #c99bff; }
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
@@ -215,6 +220,7 @@ main > .workout-head {
 /* History and data */
 .sessions .session { display: flex; flex-direction: column; width: 100%; text-align: left; }
 .back { margin-bottom: 8px; }
+.version { text-align: center; font-size: .875rem; }
 .card ol { margin: 0; padding-left: 20px; }
 
 /* Bottom bar */
