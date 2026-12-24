@@ -1,9 +1,10 @@
 // Plan import, backup, restore, exports and rest timer setup.
 import { aiReport, aiReportFilename } from '../aireport.js';
 import {
-  backupFilename, createBackup, csvFilename, sessionsToCsv, validateBackup, validateHistory, validatePlan,
+  backupFilename, createBackup, csvFilename, planToJson, sessionsToCsv, validateBackup, validateHistory, validatePlan,
 } from '../formats.js';
 import { h, dialog, showError, toast } from './dom.js';
+import { createOwnPlan, renderEditor } from './plan.js';
 import { shareFile } from './share.js';
 import { BUILD } from '../version.js';
 import { createShortcut, isIos, SHORTCUT_NAME, startRest } from './timer.js';
@@ -57,13 +58,14 @@ async function applyPlan(app, raw) {
   if (app.state.plan) {
     const yes = await dialog({
       title: 'Plan ersetzen?',
-      text: `„${app.state.plan.name}“ wird durch „${result.plan.name}“ ersetzt. Dein Verlauf bleibt erhalten.`,
+      text: `„${app.state.plan.name}“ wird durch „${result.plan.name}“ ersetzt, eigene Änderungen daran gehen verloren. `
+        + 'Dein Verlauf bleibt erhalten.',
       ok: 'Ersetzen',
     });
     if (!yes) return;
   }
-  await app.savePlan(result.plan);
-  toast(`Plan „${result.plan.name}“ geladen`);
+  app.state.ui.routineId = null; // the routine trained last is preselected again
+  if (await app.savePlan(result.plan)) toast(`Plan „${result.plan.name}“ geladen`);
 }
 
 export function importPlan(app) {
@@ -189,8 +191,15 @@ async function deleteAllSessions(app) {
   if (second && await app.deleteAllSessions()) toast('Alle Trainings gelöscht');
 }
 
+/** Must be called directly from a tap. */
+export async function sharePlan(app) {
+  const result = await shareFile('plan.json', planToJson(app.state.plan), 'application/json');
+  if (result === 'downloaded') toast('Plan heruntergeladen');
+}
+
 export function renderData(app) {
-  const { plan, sessions, active } = app.state;
+  const { plan, sessions, active, ui } = app.state;
+  if (ui.editor) return renderEditor(app, () => sharePlan(app).catch((e) => showError('Teilen fehlgeschlagen.', e)));
   const button = (label, onclick, props) => h('button', { type: 'button', class: 'btn wide', onclick, ...props }, label);
   return [
     h('h1', { 'data-key': 'title' }, 'Daten'),
@@ -198,6 +207,9 @@ export function renderData(app) {
       h('h2', null, 'Trainingsplan'),
       h('p', { class: 'muted' }, plan ? plan.name : 'Kein Plan geladen.'),
       active && h('p', { class: 'muted' }, 'Während eines Trainings kann der Plan nicht geändert werden.'),
+      plan
+        ? button('Plan bearbeiten', () => app.nav.open({ editor: true }), { disabled: !!active })
+        : button('Eigenen Plan erstellen', () => createOwnPlan(app), { disabled: !!active }),
       button('Plan importieren', () => importPlan(app), { disabled: !!active }),
       button('Demo-Plan laden', () => loadDemoPlan(app), { disabled: !!active })),
     h('section', { class: 'card', 'data-key': 'backup' },

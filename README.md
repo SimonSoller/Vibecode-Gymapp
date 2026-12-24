@@ -7,13 +7,17 @@ Offline-fähiger Workout-Tracker für iPhone und Android: Sätze protokollieren,
 1. In Safari <https://simonsoller.github.io/Vibecode-Gymapp/> öffnen.
 2. **Teilen → Zum Home-Bildschirm** wählen.
 3. Die App ab jetzt nur über das Symbol öffnen, denn Safari und die installierte App haben getrennte Speicher.
-4. Unter **Daten** eine `plan.json` importieren oder den Demo-Plan laden.
+4. Unter **Daten** eine `plan.json` importieren, den Demo-Plan laden oder einen eigenen Plan erstellen.
 
 ## Auf Android installieren
 
 1. In Chrome <https://simonsoller.github.io/Vibecode-Gymapp/> öffnen.
 2. **⋮ → Zum Startbildschirm hinzufügen → Installieren** wählen. „Verknüpfung erstellen“ reicht nicht, denn viele Launcher zeigen nur installierte Apps.
-3. Unter **Daten** eine `plan.json` importieren oder den Demo-Plan laden.
+3. Unter **Daten** eine `plan.json` importieren, den Demo-Plan laden oder einen eigenen Plan erstellen.
+
+## Plan ändern
+
+Unter **Daten → Plan bearbeiten** lassen sich Routinen, Übungen, Sätze, Pausen und Gewichtsschritte ändern, eigene Übungen auch mitten im Training hinzufügen. Der Verlauf bleibt dabei erhalten.
 
 ## Zwei Geräte
 

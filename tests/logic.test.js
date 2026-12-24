@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as L from '../logic.js';
-import { validatePlan } from '../formats.js';
+import { createBackup, validateBackup, validatePlan } from '../formats.js';
+import { withExercise } from '../plan.js';
 
 const demo = () => validatePlan(JSON.parse(readFileSync(new URL('../demo-plan.json', import.meta.url)))).plan;
 
@@ -389,4 +390,105 @@ test('estimateMinutes: sets, rests, warmups and setCount, rounded to 5', () => {
   // 180 + 60 + 3 * 165 + 2 * 120 = 975 s; 180 + 60 + 165 = 405 s
   assert.equal(L.estimateMinutes(plan, 'long'), 15);
   assert.equal(L.estimateMinutes(plan, 'short'), 5);
+});
+
+const item = (id, name) => ({ exercise: { id, name } });
+const found = (...args) => L.searchExercises(...args).map((i) => i.exercise.id);
+
+test('searchExercises: case, umlaut spelling, word parts in any order', () => {
+  const items = [item('a', 'Rücken-Strecker'), item('b', 'Schräge Brustpresse'), item('c', 'Fuß heben')];
+  assert.deepEqual(found(items, ''), ['a', 'b', 'c']);
+  assert.deepEqual(found(items, 'RUECK'), ['a']);
+  assert.deepEqual(found(items, 'presse  schraeg'), ['b']);
+  assert.deepEqual(found(items, 'press Schrä'), ['b']);
+  assert.deepEqual(found(items, 'fuss'), ['c']);
+  assert.deepEqual(found(items, 'presse fuss'), []);
+});
+
+test('searchExercises: one per name, excluded ids stay out', () => {
+  const items = [item('a', 'Rudern'), item('b', ' rudern '), item('c', 'Drücken')];
+  assert.deepEqual(found(items, ''), ['a', 'c']);
+  assert.deepEqual(found(items, '', ['a']), ['c']);
+});
+
+const freshSession = () => L.createSession(demo(), demo().routines[0].id, [], { id: 's1', now: '2030-01-01T10:00:00Z' });
+const slots = (session) => session.blocks.flatMap((b) => b.slots);
+
+test('appendExercise: a new block that a backup accepts, finished or running', () => {
+  const session = freshSession();
+  const before = session.blocks.length;
+  const added = ex({ id: 'neu', name: 'Neu' });
+  L.appendExercise(session, added, []);
+  assert.equal(session.blocks.length, before + 1);
+  const [slot] = session.blocks.at(-1).slots;
+  assert.deepEqual([slot.options, slot.setCount, slot.entry.sets.length], [['neu'], null, 3]);
+
+  const plan = withExercise(demo(), added);
+  const backup = createBackup({ plan, sessions: [], active: { session } }, '2030-01-01T11:00:00Z');
+  const running = validateBackup(JSON.parse(JSON.stringify(backup)));
+  assert.equal(running.ok, true);
+  assert.deepEqual(running.data.active.session, session);
+
+  for (const set of slot.entry.sets) set.done = true;
+  const done = L.finishSession(session, '2030-01-01T11:00:00Z');
+  assert.equal(validateBackup({ ...backup, sessions: [done], active: null }).ok, true);
+  // The next workout knows what was done.
+  assert.equal(L.createEntry(added, null, [done]).sets[0].previous.value, 8);
+});
+
+test('removeWorkoutSlot: the slot goes, an empty block with it', () => {
+  const session = { blocks: [{ slots: [{ n: 1 }, { n: 2 }] }, { slots: [{ n: 3 }] }] };
+  L.removeWorkoutSlot(session, session.blocks[0].slots[0]);
+  assert.deepEqual(slots(session).map((s) => s.n), [2, 3]);
+  L.removeWorkoutSlot(session, session.blocks[1].slots[0]);
+  assert.equal(session.blocks.length, 1);
+});
+
+test('isTouched: note, values, RIR and number of sets', () => {
+  const fresh = L.createEntry(ex(), null, []);
+  const touched = (edit) => {
+    const entry = structuredClone(fresh);
+    edit(entry);
+    return L.isTouched(entry, fresh);
+  };
+  assert.equal(touched(() => {}), false);
+  assert.equal(touched((e) => { e.note = 'x'; }), true);
+  assert.equal(touched((e) => { e.sets[0].weight += 5; }), true);
+  assert.equal(touched((e) => { e.sets[1].rir = 1; }), true);
+  assert.equal(touched((e) => { e.sets.pop(); }), true);
+});
+
+const warmups = (entry) => entry.sets.filter((s) => s.type === 'warmup').map((s) => [s.weight, s.value]);
+
+test('changeWarmup: follows the suggestion for the number, up to five, and back to none', () => {
+  const exercise = ex({ startWeight: 100, weightStep: 10 });
+  const entry = L.createEntry(exercise, null, []);
+  const change = (direction) => L.changeWarmup(entry, direction, exercise, [], null);
+  assert.equal(change(-1), false);
+  assert.equal(change(1), true);
+  assert.deepEqual(warmups(entry), [[60, 5]]);
+  assert.equal(change(1), true);
+  assert.deepEqual(warmups(entry), [[50, 5], [80, 3]]);
+  assert.equal(entry.sets.at(-1).type, 'work');
+  for (let i = 0; i < 3; i += 1) change(1);
+  assert.equal(warmups(entry).length, 5);
+  assert.equal(change(1), false);
+  for (let i = 0; i < 5; i += 1) assert.equal(change(-1), true);
+  assert.deepEqual(warmups(entry), []);
+});
+
+test('changeWarmup: done and hand-changed sets keep their values, done work sets block it', () => {
+  const exercise = ex({ startWeight: 100, weightStep: 10, warmup: [{}, {}] });
+  const entry = L.createEntry(exercise, null, []);
+  entry.sets[0].done = true;
+  entry.sets[1].weight = 70;
+  assert.equal(L.changeWarmup(entry, 1, exercise, [], null), true);
+  assert.deepEqual(warmups(entry).slice(0, 2), [[50, 5], [70, 3]]);
+  assert.equal(warmups(entry).length, 3);
+  // Only an open one can go.
+  assert.equal(L.changeWarmup(entry, -1, exercise, [], null), true);
+  assert.deepEqual(warmups(entry), [[50, 5], [70, 3]]);
+  entry.sets.find((s) => s.type === 'work').done = true;
+  assert.equal(L.changeWarmup(entry, 1, exercise, [], null), false);
+  assert.equal(L.changeWarmup(entry, -1, exercise, [], null), false);
 });

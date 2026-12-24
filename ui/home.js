@@ -4,6 +4,7 @@ import {
 } from '../logic.js';
 import { h, showError } from './dom.js';
 import { backUp, importPlan, loadDemoPlan } from './data.js';
+import { createOwnPlan } from './plan.js';
 
 function backupReminder(app) {
   const { sessions, lastBackup, backupSnoozedUntil } = app.state;
@@ -31,7 +32,8 @@ export function renderHome(app) {
       h('section', { class: 'card', 'data-key': 'empty' },
         h('p', null, 'Noch kein Trainingsplan vorhanden. Importiere deine plan.json oder probiere die App mit dem Demo-Plan aus.'),
         h('button', { type: 'button', class: 'btn primary wide', onclick: () => importPlan(app) }, 'Plan importieren'),
-        h('button', { type: 'button', class: 'btn wide', onclick: () => loadDemoPlan(app) }, 'Demo-Plan laden')),
+        h('button', { type: 'button', class: 'btn wide', onclick: () => loadDemoPlan(app) }, 'Demo-Plan laden'),
+        h('button', { type: 'button', class: 'btn wide', onclick: () => createOwnPlan(app) }, 'Eigenen Plan erstellen')),
       backupReminder(app),
     ];
   }

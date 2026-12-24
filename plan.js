@@ -1,10 +1,11 @@
 // Editing the plan and the exercise library. Pure, like logic.js: every function leaves the given plan
 // untouched, returns a new one that validatePlan accepts unchanged, or the same object if it cannot be done.
 import { validatePlan } from './formats.js';
+import { estimateMinutes, formatClock } from './logic.js';
 
 export const LIMITS = Object.freeze({
   name: 100, id: 64, exercises: 200, routines: 50, blocks: 50, slots: 10, alternatives: 10,
-  sets: 20, warmup: 10, rest: 3600, range: 3600, weight: 2000, weightStep: 500,
+  sets: 20, warmup: 5, rest: 3600, range: 3600, weight: 2000, weightStep: 500,
 });
 
 const LOAD_TYPES = ['external', 'bodyweight', 'assisted'];
@@ -12,7 +13,6 @@ const METRICS = ['reps', 'seconds'];
 const RESERVED = ['__proto__', 'constructor', 'prototype'];
 const COPY = ' (Kopie)';
 
-const blanks = (n) => Array.from({ length: n }, () => ({}));
 const time = (iso) => Date.parse(iso) || 0;
 // Copies with items removed and inserted; Array#toSpliced and #with need iOS 16.
 const spliced = (list, i, count, ...items) => [...list.slice(0, i), ...items, ...list.slice(i + count)];
@@ -55,15 +55,13 @@ function newId(name, taken, fallback) {
 
 /** The exercise in the form validatePlan returns, or null if it is invalid. */
 function normalized(exercise) {
-  const warmup = Array.isArray(exercise?.warmup) ? exercise.warmup.length : exercise?.warmup ?? 0;
-  if (!Number.isInteger(warmup) || warmup < 0 || warmup > LIMITS.warmup) return null;
   const result = validatePlan({
     schemaVersion: 1,
     name: 'x',
-    exercises: [{ ...exercise, warmup: [] }],
+    exercises: [exercise],
     routines: [{ id: 'x', name: 'x', blocks: [{ slots: [{ exerciseId: exercise?.id }] }] }],
   });
-  return result.ok ? { ...result.plan.exercises[0], warmup: blanks(warmup) } : null;
+  return result.ok ? result.plan.exercises[0] : null;
 }
 
 /**
@@ -347,4 +345,23 @@ export function replaceSlot(plan, routineId, b, s, exerciseId) {
 export function setSlotCount(plan, routineId, b, s, count) {
   const valid = count === null || (Number.isInteger(count) && count >= 1 && count <= LIMITS.sets);
   return editSlot(plan, routineId, b, s, (slot) => (valid && slot.setCount !== count ? { ...slot, setCount: count } : null));
+}
+
+// ---------- Summaries ----------
+
+const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** „3 Sätze · 8–12 Wdh · Pause 2:00“ for an exercise in a slot with this setCount. */
+export function slotText(exercise, setCount) {
+  const [lo, hi] = exercise.range;
+  const sets = Math.min(setCount ?? exercise.sets.length, exercise.sets.length);
+  const unit = exercise.metric === 'seconds' ? 's' : 'Wdh';
+  return `${counted(sets, 'Satz', 'Sätze')} · ${lo === hi ? lo : `${lo}–${hi}`} ${unit} · Pause ${formatClock(exercise.restSeconds)}`;
+}
+
+/** „7 Übungen · ca. 60 Min.“ */
+export function routineText(plan, routineId) {
+  const routine = plan.routines.find((r) => r.id === routineId);
+  const count = routine.blocks.reduce((n, b) => n + b.slots.length, 0);
+  return `${counted(count, 'Übung', 'Übungen')} · ca. ${estimateMinutes(plan, routineId)} Min.`;
 }

@@ -1,67 +1,125 @@
 // Views and their history entries, for the back swipe (iOS) and back button (Android). The URL never changes.
-// A view is { tab, historyId, statsId }; an entry also knows the view of the entry before it.
+// A view is { tab, historyId, statsId }, in the plan editor (tab data) also { editor, editRoutine, editExercise,
+// editSlot }, which are left out while unset. An entry also knows the view of the entry before it.
 const APP = 'workout-tracker';
 const TABS = ['training', 'stats', 'history', 'data'];
 const DETAIL = { stats: 'statsId', history: 'historyId' };
+// The editor's fields, each level with the ones that only exist below it.
+const EDITOR = ['editor', 'editRoutine', 'editExercise', 'editSlot'];
 
 const isId = (id) => id === null || typeof id === 'string';
-const isView = (v) => !!v && TABS.includes(v.tab) && isId(v.historyId) && isId(v.statsId);
-const copy = ({ tab, historyId, statsId }) => ({ tab, historyId, statsId });
+const isOptionalId = (id) => id === undefined || isId(id);
+const isView = (v) => !!v && TABS.includes(v.tab) && isId(v.historyId) && isId(v.statsId)
+  && (v.editor === undefined || v.editor === true) && EDITOR.slice(1).every((key) => isOptionalId(v[key]));
 
-export const sameView = (a, b) => a.tab === b.tab && a.historyId === b.historyId && a.statsId === b.statsId;
+/** The view with only the fields it needs. */
+export const compact = (v) => ({
+  tab: v.tab,
+  historyId: v.historyId,
+  statsId: v.statsId,
+  ...Object.fromEntries(EDITOR.filter((key) => v[key]).map((key) => [key, v[key]])),
+});
 
-export const listView = (view) => (DETAIL[view.tab] ? { ...view, [DETAIL[view.tab]]: null } : view);
+export const sameView = (a, b) => ['tab', 'historyId', 'statsId', ...EDITOR]
+  .every((key) => (a[key] || null) === (b[key] || null));
 
-export const showsList = (view, tab) => !!view && view.tab === tab && (!DETAIL[tab] || view[DETAIL[tab]] === null);
+const without = (view, keys) => compact({ ...view, ...Object.fromEntries(keys.map((key) => [key, null])) });
 
-export const makeEntry = (view, prev, scroll = 0) => ({ app: APP, view: copy(view), prev: prev && copy(prev), scroll });
+/** One level up, or the view itself if it is the list of its tab. */
+export function parentView(view) {
+  const detail = DETAIL[view.tab];
+  if (detail) return view[detail] === null ? view : { ...view, [detail]: null };
+  if (view.tab !== 'data' || !view.editor) return view;
+  if (view.editExercise) return without(view, ['editExercise', 'editSlot']);
+  if (view.editRoutine) return without(view, ['editRoutine']);
+  return without(view, EDITOR);
+}
+
+export function listView(view) {
+  const parent = parentView(view);
+  return sameView(parent, view) ? view : listView(parent);
+}
+
+export const showsList = (view, tab) => !!view && view.tab === tab && sameView(listView(view), view);
+
+/**
+ * The view without whatever the editor cannot show: it is closed without a plan or during a workout,
+ * and routines, exercises or slots that are gone are dropped.
+ */
+export function knownEditor(view, plan, active) {
+  if (!view.editor || !plan || active) return without(view, EDITOR);
+  const routine = plan.routines.find((r) => r.id === view.editRoutine);
+  const gone = view.editRoutine && !routine ? ['editRoutine', 'editExercise', 'editSlot'] : [];
+  if (view.editExercise && !plan.exercises.some((e) => e.id === view.editExercise)) gone.push('editExercise', 'editSlot');
+  const [b, s] = (view.editSlot ?? '').split('.');
+  if (view.editSlot && routine?.blocks[b]?.slots[s]?.exerciseId !== view.editExercise) gone.push('editSlot');
+  return without(view, gone);
+}
+
+// `pos` counts the entries, which tells how far the history moved.
+export const makeEntry = (view, prev, scroll = 0, pos = 0) =>
+  ({ app: APP, view: compact(view), prev: prev && compact(prev), scroll, pos });
 
 /** Null for a missing or foreign history state. */
 export function readEntry(data) {
   if (data?.app !== APP || !isView(data.view)) return null;
-  return makeEntry(data.view, isView(data.prev) ? data.prev : null, data.scroll > 0 ? data.scroll : 0);
+  return makeEntry(data.view, isView(data.prev) ? data.prev : null, data.scroll > 0 ? data.scroll : 0,
+    data.pos > 0 ? data.pos : 0);
 }
 
 /**
  * get() returns the current view, set(view, { tabSwitch }) shows it in the state, render(scroll)
- * draws it (null keeps the position), known(view) drops ids that no longer exist.
+ * draws it (null keeps the position), known(view) drops ids that no longer exist, dismiss() answers
+ * the back gesture for an open dialog and returns whether there was one.
  */
-export function createNav({ history, get, set, known, scroll, render }) {
-  let leaving = null; // the list history.back() is on its way to; it is asynchronous
+export function createNav({ history, get, set, known, scroll, render, dismiss = () => false }) {
+  let leaving = null; // the view history.back() is on its way to; it is asynchronous
+  let pos = 0; // of the current entry
+  let staying = false; // on the way back to the entry that was left while a dialog was open
   const prev = () => readEntry(history.state)?.prev ?? null;
-  const replace = (view, before = prev(), top = 0) => history.replaceState(makeEntry(view, before, top), '');
+  const replace = (view, before = prev(), top = 0) => history.replaceState(makeEntry(view, before, top, pos), '');
+  const add = (view, before) => history.pushState(makeEntry(view, before, 0, ++pos), '');
   const show = (view, options) => { leaving = null; set(view, options); };
 
   function push(view) {
     const from = get();
     replace(from, prev(), scroll());
     show(view);
-    history.pushState(makeEntry(view, from), '');
+    add(view, from);
     render(0);
   }
 
-  /** Back to the list of the current tab. */
-  function leave() {
+  // Goes to `target`, an ancestor of the current view: back through the history where its entries are known.
+  function goUp(target) {
     if (leaving) return;
     const from = get();
-    const list = listView(from);
-    if (sameView(list, from)) {
-      show(list, { tabSwitch: true });
+    if (sameView(target, from)) {
+      show(target, { tabSwitch: true });
       render(0);
-    } else if (showsList(prev(), list.tab)) {
-      leaving = list;
+      return;
+    }
+    const before = prev();
+    if (before && (sameView(before, parentView(from)) || (showsList(target, target.tab) && showsList(before, target.tab)))) {
+      leaving = target;
       history.back();
     } else {
-      show(list);
-      replace(list);
+      show(target);
+      replace(target);
       render(0);
     }
   }
 
+  /** Back to the list of the current tab. */
+  const leave = () => goUp(listView(get()));
+
   return {
     leave,
 
+    /** One level up. */
+    up: () => goUp(parentView(get())),
+
     start() {
+      pos = readEntry(history.state)?.pos ?? 0; // kept over a reload
       replace(get(), null);
     },
 
@@ -91,26 +149,47 @@ export function createNav({ history, get, set, known, scroll, render }) {
       const list = { ...detail, historyId: null };
       show(list);
       replace(list);
-      history.pushState(makeEntry(detail, list), '');
+      add(detail, list);
       show(detail);
       render(0);
     },
 
     /** After the state changed without navigating: the current entry follows. */
     sync() {
-      replace(get());
+      if (!leaving) replace(get()); // the entry being left does not matter
     },
 
     /** For popstate, with the state of the entry now current. */
     pop(data) {
       const entry = readEntry(data);
+      if (staying) {
+        staying = false;
+        return;
+      }
+      // A dialog takes the back gesture for itself: the view stays, and so does the history.
+      if (!leaving && dismiss()) {
+        staying = true;
+        const steps = entry ? pos - entry.pos : 0;
+        if (steps) history.go(steps);
+        else history.forward(); // go(0) would reload
+        return;
+      }
+      if (entry) pos = entry.pos;
       const list = leaving;
+      // Several levels up: on to the entry before while that still leads there.
+      if (list && entry && !sameView(entry.view, list) && entry.view.tab === list.tab && !showsList(entry.view, list.tab)
+        && entry.prev && sameView(entry.prev, parentView(entry.view))) {
+        history.back();
+        return;
+      }
       let view = entry ? entry.view : get();
       let top = entry ? entry.scroll : null;
       // The entry behind can differ from what was remembered (after going forward again).
       if (list) {
         view = list;
-        top = entry && showsList(entry.view, list.tab) ? entry.scroll : 0;
+        const there = entry && (sameView(entry.view, list)
+          || (showsList(list, list.tab) && showsList(entry.view, list.tab)));
+        top = there ? entry.scroll : 0;
       }
       view = known(view);
       show(view);

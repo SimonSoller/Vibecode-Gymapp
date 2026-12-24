@@ -1,8 +1,9 @@
 // State, persistence, navigation and service worker updates.
 import * as db from './db.js';
-import { createNav } from './nav.js';
+import { library } from './plan.js';
+import { compact, createNav, knownEditor, sameView } from './nav.js';
 import { exerciseStats } from './stats.js';
-import { patch, showError, hideError } from './ui/dom.js';
+import { patch, showError, hideError, dismissDialog } from './ui/dom.js';
 import { renderHome } from './ui/home.js';
 import { elapsedText, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
@@ -27,6 +28,13 @@ const freshUi = () => ({
   muscleDetails: false,
   muscleEdit: false,
   muscle: null, // selected in the body figure
+  editor: false, // plan editor on the data tab
+  editRoutine: null,
+  editExercise: null,
+  editSlot: null, // "block.slot" the exercise was opened from
+  draft: null, // {key, text, error} of the editor field being typed in
+  editorAll: false, // list of all exercises unfolded
+  editorMore: false,
 });
 
 const state = {
@@ -59,22 +67,27 @@ async function load() {
   Object.assign(state, { plan, sessions, active: active || null, muscles: muscles || {}, lastBackup, backupSnoozedUntil });
 }
 
-const currentView = () => ({ tab: state.tab, historyId: state.ui.historyId, statsId: state.ui.statsId });
+const currentView = () => compact({ tab: state.tab, ...pick(state.ui) });
+const pick = ({ historyId, statsId, editor, editRoutine, editExercise, editSlot }) =>
+  ({ historyId, statsId, editor, editRoutine, editExercise, editSlot });
 
-// Only the navigation in nav.js calls this.
-function showView({ tab, historyId, statsId }, { tabSwitch = false } = {}) {
-  state.tab = tab;
-  Object.assign(state.ui, { historyId, statsId, editing: null });
+// Only the navigation in nav.js and the fallback in render() call this.
+function showView(view, { tabSwitch = false } = {}) {
+  const { historyId, statsId, editor = false, editRoutine = null, editExercise = null, editSlot = null } = view;
+  state.tab = view.tab;
+  Object.assign(state.ui, { historyId, statsId, editor, editRoutine, editExercise, editSlot, editing: null, draft: null });
+  if (!editor) Object.assign(state.ui, { editorAll: false, editorMore: false });
   if (!tabSwitch) Object.assign(state.ui, { statsMetric: null, statsPoint: null, muscleEdit: false });
 }
 
 // An id that no longer exists shows the list.
-function knownView({ tab, historyId, statsId }) {
-  return {
-    tab,
+function knownView(view) {
+  const { historyId, statsId } = view;
+  return knownEditor({
+    ...view,
     historyId: state.sessions.some((s) => s.id === historyId) ? historyId : null,
     statsId: exerciseStats(state.sessions).some((e) => e.id === statsId) ? statsId : null,
-  };
+  }, state.plan, state.active);
 }
 
 const nav = createNav({
@@ -82,6 +95,7 @@ const nav = createNav({
   get: currentView,
   set: showView,
   known: knownView,
+  dismiss: dismissDialog,
   scroll: () => main.scrollTop,
   render(scroll) {
     app.render();
@@ -89,13 +103,32 @@ const nav = createNav({
   },
 });
 
+// Exercises the plan no longer has, rebuilt from history; kept until plan, sessions or workout are replaced.
+let rebuilt = { of: [], found: new Map() };
+function rebuiltExercise(id) {
+  const { plan, sessions, active } = state;
+  if ([plan, sessions, active].some((v, i) => v !== rebuilt.of[i])) rebuilt = { of: [plan, sessions, active], found: new Map() };
+  if (!rebuilt.found.has(id)) {
+    const known = library(null, active ? [...sessions, active.session] : sessions);
+    for (const { exercise } of known) rebuilt.found.set(exercise.id, exercise);
+    if (!rebuilt.found.has(id)) rebuilt.found.set(id, null);
+  }
+  return rebuilt.found.get(id);
+}
+
 const app = {
   state,
   nav,
 
-  exercise: (id) => state.plan?.exercises.find((e) => e.id === id) || null,
+  exercise: (id) => state.plan?.exercises.find((e) => e.id === id) || rebuiltExercise(id),
 
   render({ top = false } = {}) {
+    // A workout or a changed plan can take away what the editor shows.
+    const known = knownEditor(currentView(), state.plan, state.active);
+    if (!sameView(known, currentView())) {
+      showView(known, { tabSwitch: true });
+      nav.sync();
+    }
     const workout = state.tab === 'training' && state.active;
     let screen;
     if (workout) screen = renderWorkout(app);
@@ -195,11 +228,17 @@ const app = {
     return true;
   },
 
+  /** Shown at once, so that quick taps build on each other. Returns false and undoes it if saving failed. */
   async savePlan(plan) {
-    if (!await write(db.savePlan(plan))) return;
+    const before = state.plan;
     state.plan = plan;
-    state.ui.routineId = null;
     app.render();
+    if (await write(db.savePlan(plan))) return true;
+    if (state.plan === plan) {
+      state.plan = before;
+      app.render();
+    }
+    return false;
   },
 
   /** Null goes back to the automatic recognition. */
@@ -301,10 +340,7 @@ async function start() {
     tab.onclick = () => nav.tab(tab.dataset.tab);
   }
   nav.start();
-  window.addEventListener('popstate', (e) => {
-    for (const open of document.querySelectorAll('dialog[open]')) open.close(); // counts as cancelled
-    nav.pop(e.state);
-  });
+  window.addEventListener('popstate', (e) => nav.pop(e.state));
   app.render();
   setInterval(() => {
     const clock = document.getElementById('elapsed');

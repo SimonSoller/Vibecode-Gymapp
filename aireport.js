@@ -1,4 +1,5 @@
 // The text to hand to an AI for feedback: task, explanations, evaluation, recent trainings and plan. Pure.
+import { planToJson } from './formats.js';
 import { formatNumber, formatSet } from './logic.js';
 import { MUSCLES, musclesOf, weeklySets } from './muscles.js';
 import { exerciseStats } from './stats.js';
@@ -124,21 +125,6 @@ function trainings(sessions, nowMs) {
   ];
 }
 
-/** The plan as it is imported: numbers of sets, nothing empty, one exercise or block per line. */
-function planJson(plan) {
-  const json = (v) => JSON.stringify(v, (key, value) => (value === null ? undefined : value));
-  const exercises = plan.exercises.map((e) =>
-    `    ${json({ ...e, warmup: Math.min(e.warmup.length, 5), sets: e.sets.length })}`);
-  const routines = plan.routines.map((r) => {
-    const blocks = r.blocks.map((b) => `      ${json(b)}`);
-    return `    {"id":${json(r.id)},"name":${json(r.name)},"blocks":[\n${blocks.join(',\n')}\n    ]}`;
-  });
-  const text = `{\n  "schemaVersion": 1,\n  "name": ${json(plan.name)},\n  "exercises": [\n${exercises.join(',\n')}\n  ],\n`
-    + `  "routines": [\n${routines.join(',\n')}\n  ]\n}`;
-  // Backticks only occur inside strings, where the escape means the same.
-  return text.replaceAll('`', '\\u0060');
-}
-
 export function aiReport({ plan, sessions, muscles = {} }, now) {
   const nowMs = new Date(now).getTime();
   return [
@@ -159,7 +145,7 @@ export function aiReport({ plan, sessions, muscles = {} }, now) {
     ...trainings(sessions, nowMs),
     '',
     '## Aktueller Plan',
-    ...(plan ? ['```json', planJson(plan), '```'] : ['Es ist kein Plan geladen.']),
+    ...(plan ? ['```json', planToJson(plan), '```'] : ['Es ist kein Plan geladen.']),
     '',
     '## Format des Plans',
     ...FORMAT.map((line) => `- ${line}`),

@@ -49,6 +49,13 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Ein abgehakter Arbeitssatz, der einen neuen Bestwert bedeutet, bekommt sofort die Marke „★ Bestwert“; der geöffnete Satz nennt den Wert. Es gilt dieselbe Rechnung wie in der Zusammenfassung, ohne Volumen und Gesamtzeit, die mit jedem Satz wachsen. Je Übung trägt nur der beste Satz die Marke (bei Gleichstand der erste), beim allerersten Training keiner. Sie wird bei jeder Anzeige neu berechnet und nicht gespeichert.
 - Übungen können in beliebiger Reihenfolge erledigt werden, falls ein Gerät besetzt ist.
 - Umschalten auf im Plan hinterlegte Alternativen. Jede Alternative hat eine eigene Historie.
+- Nach dem letzten Block fügt „Übung hinzufügen“ eine weitere Übung nur diesem Training an; die Routinen bleiben unverändert.
+- „⋯“ neben jeder Übung:
+  - „Andere Übung nehmen“, etwa wenn das Gerät besetzt ist, solange kein Satz der Übung abgehakt ist. Die bisherige bleibt als Alternative wählbar.
+  - „Aufwärmsatz hinzufügen“ (bis 5) und „Aufwärmsatz entfernen“, solange kein Arbeitssatz abgehakt ist. Die Vorschläge richten sich nach der neuen Anzahl; erledigte und von Hand geänderte Sätze behalten ihre Werte.
+  - „Übung entfernen“, solange kein Satz abgehakt ist und es nicht die einzige Übung ist. Nachgefragt wird nur, wenn etwas eingetragen wurde.
+- Die Übungsauswahl zeigt alle Übungen aus Plan und Historie mit dem letzten Datum. Die Suche achtet nicht auf Groß-/Kleinschreibung und Umlautschreibweise, Wortteile gelten in beliebiger Reihenfolge. Fehlt eine Übung, legt man sie mit Name, Lastart und Zählweise an; der Rest sind Standardwerte. Gibt es den Namen schon, wird diese Übung genommen. Eine neue oder nur in der Historie vorhandene Übung kommt dabei in den Plan.
+- Eine Übung, die nicht mehr im Plan steht, wird für die Anzeige und die Gewichtsstufen aus der Historie rekonstruiert.
 - Notizfeld pro Übung.
 - Jede Eingabe wird sofort gespeichert.
 
@@ -80,10 +87,18 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Sätze, Körpergewicht und Trainings nachträglich korrigieren oder löschen.
 
 ### Zurück
-- Die Wischgeste vom linken Rand (iPhone) und die Zurück-Taste (Android) führen aus einer Übung oder einem Training zurück zur vorigen Ansicht, Listen dabei an die alte Scrollposition. Dafür legt jede geöffnete Detailansicht einen Eintrag im Browserverlauf an, ohne die Adresse zu ändern. Ein Tabwechsel ersetzt nur den aktuellen Eintrag; „‹ Auswertung“, „‹ Verlauf“ und ein Tipp auf den offenen Tab hinterlassen keine doppelten Einträge. Ein offener Dialog wird dabei abgebrochen, ein laufendes Training bleibt unberührt.
+- Die Wischgeste vom linken Rand (iPhone) und die Zurück-Taste (Android) führen aus einer Übung oder einem Training zurück zur vorigen Ansicht, Listen dabei an die alte Scrollposition. Dafür legt jede geöffnete Detailansicht einen Eintrag im Browserverlauf an, ohne die Adresse zu ändern. Ein Tabwechsel ersetzt nur den aktuellen Eintrag; „‹ Auswertung“, „‹ Verlauf“ und ein Tipp auf den offenen Tab hinterlassen keine doppelten Einträge. Ein laufendes Training bleibt unberührt. Der Plan-Editor geht dabei eine Ebene zurück (Übung → Routine → Plan → „Daten“).
+- Ist ein Dialog offen (Übungsauswahl, „⋯“-Menü, Rückfrage), schließt die Geste nur ihn; Ansicht und Verlauf bleiben, wie sie waren. In der Übungsauswahl führt sie vom Anlegen erst zurück zur Liste. Android schließt Dialoge selbst, sonst geht die App im Browserverlauf wieder vor (`nav.js`); beides hinterlässt keine zusätzlichen Einträge.
+
+### Plan bearbeiten
+- Unter „Daten → Plan bearbeiten“, ohne Plan „Eigenen Plan erstellen“ (auch auf der Startseite): Die App fragt nach einer ersten Übung und legt „Mein Plan“ mit einer Routine an. Während eines Trainings ist der Editor nicht erreichbar.
+- **Plan:** Name, die Routinen mit Zahl der Übungen und geschätzter Dauer, „Routine hinzufügen“ (Name, dann erste Übung), eingeklappt alle Übungen des Plans und „Plan als Datei teilen“ (`plan.json`, wieder importierbar).
+- **Routine:** Name, je Block die Übungen mit Sätzen, Bereich und Pause, Supersätze in einem Rahmen, Alternativen als „oder …“. „⋯“ je Übung: nach oben oder unten, Supersatz bilden oder trennen, Alternative hinzufügen oder entfernen, ersetzen, aus der Routine entfernen. „⋯“ im Titel: kopieren, verschieben, löschen.
+- **Übung:** Arbeits- und Aufwärmsätze, Wiederholungen oder Sekunden von/bis, Pause, Gewichtsschritt (eine Gewichtsliste lässt sich durch einen Schritt ersetzen). Gilt in allen Routinen; dort kann eine Routine zusätzlich weniger „Sätze in dieser Routine“ nutzen. Unter „Mehr“: Name, Startgewicht (zählt nur ohne Historie), Steigerung, Belastung, Zählweise und Notiz. Belastung und Zählweise sind fest, sobald ein abgeschlossenes Training die Übung enthält. Nur unbenutzte Übungen lassen sich aus dem Plan entfernen.
+- Jede gültige Änderung wird sofort gespeichert, eine ungültige Eingabe nennt den Grund am Feld und lässt den alten Wert stehen. Die Historie hängt an der Übungs-ID und bleibt beim Bearbeiten erhalten. Nach einem Umbenennen zeigt die Auswertung den neuen Namen ab dem nächsten Training.
 
 ### Daten
-- Plan importieren, mit Prüfung und verständlicher Fehlermeldung.
+- Plan importieren, mit Prüfung und verständlicher Fehlermeldung. Vor dem Ersetzen eines Plans wird nachgefragt, weil eigene Änderungen daran verloren gehen.
 - Sicherungsdatei erstellen und wiederherstellen. Vor dem Überschreiben wird nachgefragt. Die Karte nennt das Datum der letzten Sicherung.
 - „Für KI teilen“: eine Textdatei `training-fuer-ki-JJJJ-MM-TT.txt` für eine KI nach Wahl (siehe „Text für eine KI“). Ohne abgeschlossenes Training nicht möglich, zählt nicht als Sicherung.
 - Fehlende Trainings aus einer Datei oder der Sicherung eines anderen Geräts hinzufügen, ohne Plan oder vorhandene Trainings zu ändern (Typ `workout-tracker-history`, sonst aufgebaut wie eine Sicherung).
@@ -226,8 +241,8 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 
 ## 6. Technik
 
-- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `stats.js`, `muscles.js`, `links.js`, `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
-- `logic.js` (Progression), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen), `formats.js` (Plan-Prüfung, Sicherung, CSV), `aireport.js` (Text für eine KI) und `nav.js` (Zurück-Navigation) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
+- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `plan.js`, `stats.js`, `muscles.js`, `links.js`, `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
+- `logic.js` (Progression), `plan.js` (Plan bearbeiten, eigene Übungen), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen), `formats.js` (Plan-Prüfung, Sicherung, CSV), `aireport.js` (Text für eine KI) und `nav.js` (Zurück-Navigation) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
 - **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.
 - **Service Worker** für den Offline-Betrieb. Ein Update unterbricht nie ein geöffnetes Training; es wird auf der Startseite angeboten oder beim nächsten vollständigen Neustart der App aktiv.
 - `version.js` enthält die Versionsnummer. Sie steigt mit jeder Veröffentlichung, steht unten auf „Daten“ und wechselt die Akzentfarbe (Blau, Gelb, Violett, Grün), damit ein Update sofort auffällt.
@@ -261,7 +276,7 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 - [ ] Gesamtverlauf über alle Trainings (Volumen, Wiederholungen, Dauer)
 
 ### Phase 4 – Komfort
-- [ ] Plan-Editor in der App
+- [x] Plan-Editor in der App und eigene Übungen
 
 ## 8. Nicht vorgesehen
 

@@ -10,12 +10,7 @@ function freeze(value) {
   return value && typeof value === 'object' ? Object.freeze(value) : value;
 }
 
-// Without warm-up sets: their counts are tested on their own.
-const demo = () => {
-  const raw = JSON.parse(readFileSync(new URL('../demo-plan.json', import.meta.url)));
-  for (const e of raw.exercises) delete e.warmup;
-  return freeze(validatePlan(raw).plan);
-};
+const demo = () => freeze(validatePlan(JSON.parse(readFileSync(new URL('../demo-plan.json', import.meta.url)))).plan);
 const make = (name, o = {}, known = []) => P.newExercise({ name, ...o }, known);
 
 /** Checks that the plan is in the form validatePlan returns. */
@@ -157,6 +152,10 @@ test('warm-up counts survive editing', () => {
   assert.deepEqual(P.updateExercise(plan, 'a', { restSeconds: 60 }).exercises[0].warmup, [{}, {}]);
   assert.deepEqual(P.updateExercise(plan, 'a', { warmup: [{}] }).exercises[0].warmup, [{}]);
   assert.equal(P.updateExercise(plan, 'a', { warmup: Array(11).fill({}) }), plan);
+  assert.equal(P.updateExercise(plan, 'a', { warmup: 6 }), plan);
+  assert.equal(P.updateExercise(plan, 'a', { warmup: 5 }).exercises[0].warmup.length, 5);
+  const older = P.createPlan({ ...make('A'), warmup: Array(8).fill({}) });
+  assert.equal(valid(P.updateExercise(older, 'a', { restSeconds: 60 })).exercises[0].warmup.length, 8);
 });
 
 test('updateExercise: valid changes only, all or nothing', () => {
@@ -359,4 +358,14 @@ test('random operations always leave a usable plan', () => {
     }
   }
   assert.equal(changed.size, 18, [...changed].join(' '));
+});
+
+test('summaries of slots and routines', () => {
+  const plan = base();
+  const e = plan.exercises[0];
+  assert.equal(P.slotText(e, null), '3 Sätze · 8–12 Wdh · Pause 2:00');
+  assert.equal(P.slotText({ ...e, metric: 'seconds', range: [30, 30], restSeconds: 45 }, 1), '1 Satz · 30 s · Pause 0:45');
+  assert.equal(P.slotText(e, 9), P.slotText(e, null));
+  assert.equal(P.routineText(plan, 'training'), '2 Übungen · ca. 20 Min.');
+  assert.equal(P.routineText(P.removeSlot(plan, 'training', 1, 0), 'training'), '1 Übung · ca. 10 Min.');
 });

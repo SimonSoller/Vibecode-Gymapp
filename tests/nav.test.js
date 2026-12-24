@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNav, listView, makeEntry, readEntry, showsList } from '../nav.js';
+import { createNav, knownEditor, listView, makeEntry, parentView, readEntry, showsList } from '../nav.js';
 
 const view = (tab, historyId = null, statsId = null) => ({ tab, historyId, statsId });
 
@@ -13,16 +13,19 @@ function setup() {
     get state() { return stack[index]; },
     replaceState(data) { stack[index] = structuredClone(data); },
     pushState(data) { stack.splice(++index, Infinity, structuredClone(data)); },
-    back() { assert.equal(target, null, 'went back twice'); target = index - 1; },
+    back() { history.go(-1); },
+    forward() { history.go(1); },
+    go(n) { assert.equal(target, null, 'went twice'); assert.ok(n, 'would reload'); target = index + n; },
   };
-  const app = { view: view('training'), scroll: 0, gone: new Set() };
+  const app = { view: view('training'), scroll: 0, gone: new Set(), dialogs: 0, rendered: 0 };
   const nav = createNav({
     history,
     get: () => app.view,
     set: (next) => { app.view = next; },
     known: (v) => (app.gone.has(v.historyId) ? { ...v, historyId: null } : v),
     scroll: () => app.scroll,
-    render: (scroll) => { if (scroll !== null) app.scroll = scroll; },
+    render: (scroll) => { app.rendered += 1; if (scroll !== null) app.scroll = scroll; },
+    dismiss: () => app.dialogs > 0 && (app.dialogs -= 1) >= 0,
   });
   nav.start();
   const arrive = (to = target) => { index = to; target = null; nav.pop(stack[index]); };
@@ -110,4 +113,108 @@ test('after a finished workout, back leads to the list of trainings, without a s
   nav.finish('t');
   assert.deepEqual(app.view, view('history', 't'));
   assert.deepEqual([size(), index()], [2, 1]);
+});
+
+const editor = (more = {}) => ({ ...view('data'), editor: true, ...more });
+
+test('editor: one level up at a time, the list is the data tab', () => {
+  const exercise = editor({ editRoutine: 'r', editExercise: 'x', editSlot: '0.0' });
+  assert.deepEqual(parentView(exercise), editor({ editRoutine: 'r' }));
+  assert.deepEqual(parentView(editor({ editRoutine: 'r' })), editor());
+  assert.deepEqual(parentView(editor()), view('data'));
+  assert.deepEqual(listView(exercise), view('data'));
+  assert.ok(!showsList(editor(), 'data'));
+  assert.deepEqual(readEntry(makeEntry(exercise, editor({ editRoutine: 'r' }))).view, exercise);
+  assert.equal(readEntry({ app: 'workout-tracker', view: { ...view('data'), editRoutine: 5 } }), null);
+});
+
+function deep() {
+  const s = setup();
+  s.nav.tab('data');
+  s.app.scroll = 10;
+  s.nav.open({ editor: true });
+  s.app.scroll = 20;
+  s.nav.open({ editRoutine: 'r' });
+  s.app.scroll = 30;
+  s.nav.open({ editExercise: 'x', editSlot: '0.0' });
+  return s;
+}
+
+test('editor: back and up go one level and restore the scroll position', () => {
+  const { nav, app, arrive, index } = deep();
+  nav.up();
+  nav.up(); // double tap
+  arrive();
+  assert.deepEqual([app.view, app.scroll, index()], [editor({ editRoutine: 'r' }), 30, 2]);
+  arrive(1); // back swipe
+  assert.deepEqual([app.view, app.scroll], [editor(), 20]);
+  nav.up();
+  arrive();
+  assert.deepEqual([app.view, app.scroll, index()], [view('data'), 10, 0]);
+});
+
+test('editor: tapping the open tab goes back to the list through all levels', () => {
+  const { nav, app, arrive, index, pending } = deep();
+  nav.tab('data');
+  arrive();
+  assert.ok(pending());
+  arrive();
+  arrive();
+  assert.ok(!pending());
+  assert.deepEqual([app.view, app.scroll, index()], [view('data'), 10, 0]);
+});
+
+test('editor: after switching tabs, up still finds the entry behind', () => {
+  const { nav, pending } = deep();
+  nav.tab('training');
+  nav.tab('data');
+  nav.up(); // behind is still the routine
+  assert.ok(pending());
+});
+
+test('editor: whatever is gone or not allowed is dropped', () => {
+  const plan = { exercises: [{ id: 'x' }], routines: [{ id: 'r', blocks: [{ slots: [{ exerciseId: 'x' }] }] }] };
+  const open = editor({ editRoutine: 'r', editExercise: 'x', editSlot: '0.0' });
+  assert.deepEqual(knownEditor(open, plan, null), open);
+  assert.deepEqual(knownEditor(open, plan, { session: {} }), view('data'));
+  assert.deepEqual(knownEditor(open, null, null), view('data'));
+  assert.deepEqual(knownEditor({ ...open, editRoutine: 'gone' }, plan, null), editor());
+  assert.deepEqual(knownEditor({ ...open, editExercise: 'gone' }, plan, null), editor({ editRoutine: 'r' }));
+  assert.deepEqual(knownEditor({ ...open, editSlot: '1.0' }, plan, null), editor({ editRoutine: 'r', editExercise: 'x' }));
+});
+
+test('back with an open dialog closes it and changes neither view nor history', () => {
+  const { nav, app, arrive, size, index, pending } = deep();
+  const open = app.view;
+  app.dialogs = 2;
+  const { rendered } = app;
+  for (let i = 0; i < 2; i += 1) {
+    arrive(2); // the back gesture
+    assert.ok(pending());
+    arrive(); // on the way to where it was
+    assert.deepEqual([app.view, app.scroll, app.rendered, index(), size(), pending()], [open, 0, rendered, 3, 4, false]);
+  }
+  assert.equal(app.dialogs, 0);
+  nav.up();
+  arrive();
+  assert.deepEqual(app.view, editor({ editRoutine: 'r' }));
+});
+
+test('a forward gesture or a foreign state with an open dialog also stays', () => {
+  const { app, arrive, index } = deep();
+  arrive(1);
+  app.dialogs = 1;
+  arrive(2); // forward
+  arrive();
+  assert.deepEqual([app.view, index()], [editor(), 1]);
+});
+
+test('the position in the history survives a reload', () => {
+  const { nav, history, app, arrive, index } = deep();
+  nav.start();
+  assert.equal(history.state.pos, 3);
+  app.dialogs = 1;
+  arrive(2);
+  arrive();
+  assert.equal(index(), 3);
 });
