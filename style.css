@@ -321,6 +321,16 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 .l3 { --level: color-mix(in srgb, var(--accent) 75%, #262b34); }
 .l4 { --level: var(--accent); }
 .figure path:is(.l0, .l1, .l2, .l3, .l4) { fill: var(--level); }
+/* Before iOS 16.2 and Chrome 111 there is no color-mix: the accent colour then fades with falling level. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .l1, .l2, .l3 { --level: var(--accent); }
+  .figure path.l1 { fill-opacity: .25; }
+  .figure path.l2 { fill-opacity: .48; }
+  .figure path.l3 { fill-opacity: .72; }
+  .scale i.l1 { opacity: .25; }
+  .scale i.l2 { opacity: .48; }
+  .scale i.l3 { opacity: .72; }
+}
 .selection { margin: 8px 0 0; }
 .selection:empty { margin: 0; }
 .scale { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; margin-top: 10px; color: var(--muted); font-size: .8125rem; }
