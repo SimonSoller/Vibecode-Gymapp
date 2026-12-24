@@ -61,8 +61,7 @@ function trendText({ points, metrics, trend, stagnating }) {
 }
 
 function openExercise(app, id) {
-  Object.assign(app.state.ui, { statsId: id, statsMetric: null, statsPoint: null, muscleEdit: false });
-  app.render({ top: true });
+  app.nav.open({ statsId: id });
 }
 
 const PERIODS = [
@@ -239,7 +238,7 @@ function renderExercise(app, exercise) {
   return [
     h('button', {
       type: 'button', class: 'btn quiet back', 'data-key': 'back',
-      onclick: () => { ui.statsId = null; app.render({ top: true }); },
+      onclick: () => app.nav.leave(),
     }, '‹ Auswertung'),
     h('h1', { 'data-key': 'title' }, exercise.name),
     h('p', { class: 'muted', 'data-key': 'meta' }, `${points.length === 1 ? '1 Training' : `${points.length} Trainings`} · zuletzt ${daysAgo(points.at(-1).startedAt)}`),
@@ -271,7 +270,7 @@ function renderExercise(app, exercise) {
     h('ul', { class: 'sessions', 'data-key': 'list' }, [...points].reverse().map((p) => h('li', { 'data-key': p.sessionId },
       h('button', {
         type: 'button', class: 'card session',
-        onclick: () => { app.state.tab = 'history'; ui.historyId = p.sessionId; ui.editing = null; app.render({ top: true }); },
+        onclick: () => app.nav.open({ tab: 'history', historyId: p.sessionId }),
       },
       h('span', { class: 'stat-head' }, h('strong', null, date(p.startedAt)), p.records.length > 0 && h('span', { class: 'record' }, '★ Bestleistung')),
       p.sets.map((set) => h('span', null, formatSet(p, set))),

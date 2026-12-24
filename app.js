@@ -1,5 +1,7 @@
 // State, persistence, navigation and service worker updates.
 import * as db from './db.js';
+import { createNav } from './nav.js';
+import { exerciseStats } from './stats.js';
 import { patch, showError, hideError } from './ui/dom.js';
 import { renderHome } from './ui/home.js';
 import { elapsedText, renderWorkout } from './ui/workout.js';
@@ -55,8 +57,39 @@ async function load() {
   Object.assign(state, { plan, sessions, active: active || null, muscles: muscles || {} });
 }
 
+const currentView = () => ({ tab: state.tab, historyId: state.ui.historyId, statsId: state.ui.statsId });
+
+// Only the navigation in nav.js calls this.
+function showView({ tab, historyId, statsId }, { tabSwitch = false } = {}) {
+  state.tab = tab;
+  Object.assign(state.ui, { historyId, statsId, editing: null });
+  if (!tabSwitch) Object.assign(state.ui, { statsMetric: null, statsPoint: null, muscleEdit: false });
+}
+
+// An id that no longer exists shows the list.
+function knownView({ tab, historyId, statsId }) {
+  return {
+    tab,
+    historyId: state.sessions.some((s) => s.id === historyId) ? historyId : null,
+    statsId: exerciseStats(state.sessions).some((e) => e.id === statsId) ? statsId : null,
+  };
+}
+
+const nav = createNav({
+  history: window.history,
+  get: currentView,
+  set: showView,
+  known: knownView,
+  scroll: () => main.scrollTop,
+  render(scroll) {
+    app.render();
+    if (scroll !== null) main.scrollTop = scroll;
+  },
+});
+
 const app = {
   state,
+  nav,
 
   exercise: (id) => state.plan?.exercises.find((e) => e.id === id) || null,
 
@@ -107,10 +140,8 @@ const app = {
     state.active = null;
     state.sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)]
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-    state.tab = 'history';
-    state.ui.historyId = session.id;
-    state.ui.editing = null;
     afterWorkout();
+    nav.finish(session.id);
   },
 
   async discardWorkout() {
@@ -118,6 +149,7 @@ const app = {
     if (!await write(db.clearActive())) return;
     state.active = null;
     afterWorkout();
+    app.render({ top: true });
   },
 
   saveSession(session) {
@@ -139,9 +171,14 @@ const app = {
     await lastWrite;
     if (!await write(db.deleteSession(id))) return;
     state.sessions = state.sessions.filter((s) => s.id !== id);
-    state.ui.historyId = null;
     state.ui.editing = null;
-    app.render({ top: true });
+    if (state.tab === 'history' && state.ui.historyId === id) {
+      nav.leave();
+      return;
+    }
+    if (state.ui.historyId === id) state.ui.historyId = null;
+    nav.sync();
+    app.render();
   },
 
   /** Returns false if saving failed. The plan and a running workout stay. */
@@ -150,6 +187,7 @@ const app = {
     if (!await write(db.clearSessions())) return false;
     state.sessions = [];
     Object.assign(state.ui, { historyId: null, editing: null, statsId: null, statsPoint: null });
+    nav.sync();
     app.render();
     return true;
   },
@@ -176,6 +214,7 @@ const app = {
     if (!await write(db.replaceAll(data))) return;
     await load();
     state.ui = freshUi();
+    nav.sync();
     app.render({ top: true });
     syncWakeLock(!!state.active);
   },
@@ -193,7 +232,6 @@ function afterWorkout() {
   state.ui.next = null;
   state.ui.entries.clear();
   stopRest();
-  app.render({ top: true });
   syncWakeLock(false);
 }
 
@@ -242,17 +280,13 @@ async function start() {
     return;
   }
   for (const tab of document.querySelectorAll('#tabs button')) {
-    tab.onclick = () => {
-      // Tapping the open tab again leaves its detail view.
-      if (state.tab === tab.dataset.tab) {
-        state.ui.historyId = null;
-        state.ui.statsId = null;
-      }
-      state.tab = tab.dataset.tab;
-      state.ui.editing = null;
-      app.render({ top: true });
-    };
+    tab.onclick = () => nav.tab(tab.dataset.tab);
   }
+  nav.start();
+  window.addEventListener('popstate', (e) => {
+    for (const open of document.querySelectorAll('dialog[open]')) open.close(); // counts as cancelled
+    nav.pop(e.state);
+  });
   app.render();
   setInterval(() => {
     const clock = document.getElementById('elapsed');

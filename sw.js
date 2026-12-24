@@ -1,5 +1,5 @@
 // Offline cache. VERSION is a content hash of the precached files: `npm run stamp`.
-const VERSION = 'bc7312adc017';
+const VERSION = 'de81f8b28c9d';
 const PREFIX = 'workout-tracker-';
 const CACHE = PREFIX + VERSION;
 const PRECACHE = [
@@ -25,6 +25,7 @@ const PRECACHE = [
   'logic.js',
   'formats.js',
   'db.js',
+  'nav.js',
   'demo-plan.json',
   'manifest.webmanifest',
   'icons/icon-192.png',
