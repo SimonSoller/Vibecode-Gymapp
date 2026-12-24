@@ -1,5 +1,5 @@
 // Pure training logic: no DOM, storage, clock or randomness.
-import { bodyweightShare, effectiveLoad } from './stats.js';
+import { bodyweightShare, effectiveLoad, perSessions } from './stats.js';
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const time = (iso) => Date.parse(iso) || 0;
@@ -18,8 +18,9 @@ export function nextWeight(exercise, weight, direction) {
   return Math.max(0, round3(weight + (up ? step : -step)));
 }
 
-const sortedByStart = (sessions) =>
-  [...sessions].sort((a, b) => time(b.startedAt) - time(a.startedAt) || String(b.id).localeCompare(String(a.id)));
+// Newest first. Cached, as most functions here need it once per exercise.
+const sortedByStart = perSessions((sessions) =>
+  [...sessions].sort((a, b) => time(b.startedAt) - time(a.startedAt) || String(b.id).localeCompare(String(a.id))));
 
 const entriesOf = (session) => session.blocks.flatMap((b) => b.slots.map((s) => s.entry));
 

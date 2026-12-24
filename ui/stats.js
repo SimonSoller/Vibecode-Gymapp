@@ -4,7 +4,7 @@ import { formatNumber, formatSet, formatWeight } from '../logic.js';
 import { AREAS, MUSCLES, level, muscleInfo, musclesOf, roleLevels, weeklySets } from '../muscles.js';
 import { exerciseStats, overview, progressSinceStart } from '../stats.js';
 import { lineChart, radarChart, sparkline } from './chart.js';
-import { h, svg } from './dom.js';
+import { h, longList, svg } from './dom.js';
 import { bodyFigure, roleFigure } from './figure.js';
 
 export const METRIC_NAMES = {
@@ -221,11 +221,27 @@ function howTo(name) {
     h('p', { class: 'muted explain' }, 'Öffnet im Browser, braucht Internet.'));
 }
 
+// No tap on the page changes this list, so it only depends on the statistics.
+function trainingList(app, exercise) {
+  const { points, metrics, loadType } = exercise;
+  const value = (p, m) => formatValue(m, p.values[m], loadType);
+  const row = (p) => h('li', { 'data-key': p.sessionId },
+    h('button', {
+      type: 'button', class: 'card session',
+      onclick: () => app.nav.open({ tab: 'history', historyId: p.sessionId }),
+    },
+    h('span', { class: 'stat-head' }, h('strong', null, date(p.startedAt)), p.records.length > 0 && h('span', { class: 'record' }, '★ Bestleistung')),
+    p.sets.map((set) => h('span', null, formatSet(p, set))),
+    h('small', null, metrics.map((m) => `${METRIC_NAMES[m]} ${value(p, m)}`).join(' · ')),
+    p.bodyweight?.value && h('small', null, `Körpergewicht ${formatNumber(p.bodyweight.value)} kg${p.bodyweight.own ? '' : ' (übernommen, nicht eingetragen)'}`)));
+  return longList(exercise, { class: 'sessions', 'data-key': `trainings-${exercise.id}` }, [...points].reverse(), row);
+}
+
 function renderExercise(app, exercise) {
   const { ui } = app.state;
   const { points, metrics, loadType, records } = exercise;
   const metric = metrics.includes(ui.statsMetric) ? ui.statsMetric : metrics[0];
-  const value = (p, m = metric) => formatValue(m, p.values[m], loadType);
+  const value = (p) => formatValue(metric, p.values[metric], loadType);
   const shown = points.find((p) => p.sessionId === ui.statsPoint) || points.at(-1);
   const progress = progressSinceStart(exercise);
   const changes = progress && [
@@ -267,15 +283,7 @@ function renderExercise(app, exercise) {
       changes?.length > 0 && h('p', { class: 'since' }, `Seit Beginn: ${changes.join(' · ')}${progress.days > 0 ? ` in ${period(progress.days)}` : ''}`)),
     exerciseMuscles(app, exercise),
     h('h2', { 'data-key': 'all' }, 'Alle Trainings'),
-    h('ul', { class: 'sessions', 'data-key': 'list' }, [...points].reverse().map((p) => h('li', { 'data-key': p.sessionId },
-      h('button', {
-        type: 'button', class: 'card session',
-        onclick: () => app.nav.open({ tab: 'history', historyId: p.sessionId }),
-      },
-      h('span', { class: 'stat-head' }, h('strong', null, date(p.startedAt)), p.records.length > 0 && h('span', { class: 'record' }, '★ Bestleistung')),
-      p.sets.map((set) => h('span', null, formatSet(p, set))),
-      h('small', null, metrics.map((m) => `${METRIC_NAMES[m]} ${value(p, m)}`).join(' · ')),
-      p.bodyweight?.value && h('small', null, `Körpergewicht ${formatNumber(p.bodyweight.value)} kg${p.bodyweight.own ? '' : ' (übernommen, nicht eingetragen)'}`))))),
+    trainingList(app, exercise),
   ];
 }
 

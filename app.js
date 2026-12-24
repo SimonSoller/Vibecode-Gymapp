@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { library } from './plan.js';
 import { compact, createNav, knownEditor, sameView } from './nav.js';
 import { exerciseStats } from './stats.js';
-import { patch, showError, hideError, dismissDialog } from './ui/dom.js';
+import { patch, fillLists, showError, hideError, dismissDialog } from './ui/dom.js';
 import { renderHome } from './ui/home.js';
 import { elapsedText, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
@@ -99,6 +99,7 @@ const nav = createNav({
   scroll: () => main.scrollTop,
   render(scroll) {
     app.render();
+    if (scroll) fillLists(); // the position may lie beyond the first rows
     if (scroll !== null) main.scrollTop = scroll;
   },
 });
@@ -138,7 +139,8 @@ const app = {
     else screen = renderData(app);
     const name = workout ? 'workout' : state.tab;
     patch(main, screen.filter(Boolean).map((node) => {
-      node.dataset.key = `${name}:${node.dataset.key}`;
+      // Memoized nodes come back with the prefix they got the first time.
+      if (!node.dataset.key.startsWith(`${name}:`)) node.dataset.key = `${name}:${node.dataset.key}`;
       return node;
     }));
     for (const tab of document.querySelectorAll('#tabs button')) {
@@ -188,7 +190,8 @@ const app = {
   },
 
   saveSession(session) {
-    state.sessions = [...state.sessions]; // lets a running workout notice the correction
+    // Every change to a training replaces the array: statistics, records and lists are cached by its identity.
+    state.sessions = [...state.sessions];
     write(db.saveSession(session));
   },
 
