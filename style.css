@@ -120,7 +120,15 @@ input[type="text"], textarea {
   font-size: 1.125rem;
 }
 input[aria-invalid="true"] { border-color: var(--danger); }
-textarea { resize: vertical; font-size: 1rem; }
+/* The note field: the hidden copy of its text shares the grid cell and gives it the height. */
+.grow { display: grid; grid-template-columns: minmax(0, 1fr); }
+.grow::after, .grow textarea { grid-area: 1 / 1; font: inherit; font-size: 1rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.grow::after { content: attr(data-text); visibility: hidden; white-space: pre-wrap; padding: 8px 10px; border: 1px solid; }
+.grow textarea { align-self: stretch; resize: none; overflow: hidden; }
+/* iOS adds about 3 px of its own on each side inside a textarea: the copy must not fit more on a line. */
+@supports (-webkit-touch-callout: none) {
+  .grow::after { padding-inline: 13px; }
+}
 .field span, .note span { display: block; margin-bottom: 4px; color: var(--muted); font-size: .875rem; }
 
 /* Active workout */
