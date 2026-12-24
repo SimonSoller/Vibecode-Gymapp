@@ -2,6 +2,8 @@
 // A view is { tab, historyId, statsId }, in the plan editor (tab data) also { editor, editRoutine, editExercise,
 // editSlot }, which are left out while unset. An entry also knows the view of the entry before it.
 const APP = 'workout-tracker';
+// A double tap on „‹ Zurück“ must not open what appears under the finger.
+const SETTLE_MS = 350;
 const TABS = ['training', 'stats', 'history', 'data'];
 const DETAIL = { stats: 'statsId', history: 'historyId' };
 // The editor's fields, each level with the ones that only exist below it.
@@ -70,16 +72,21 @@ export function readEntry(data) {
 /**
  * get() returns the current view, set(view, { tabSwitch }) shows it in the state, render(scroll)
  * draws it (null keeps the position), known(view) drops ids that no longer exist, dismiss() answers
- * the back gesture for an open dialog and returns whether there was one.
+ * the back gesture for an open dialog and returns whether there was one, now() is the clock of event times.
  */
-export function createNav({ history, get, set, known, scroll, render, dismiss = () => false }) {
+export function createNav({ history, get, set, known, scroll, render, dismiss = () => false, now = () => performance.now() }) {
+  let movedAt = -Infinity; // when a navigation last changed the view
   let leaving = null; // the view history.back() is on its way to; it is asynchronous
   let pos = 0; // of the current entry
   let staying = false; // on the way back to the entry that was left while a dialog was open
   const prev = () => readEntry(history.state)?.prev ?? null;
   const replace = (view, before = prev(), top = 0) => history.replaceState(makeEntry(view, before, top, pos), '');
   const add = (view, before) => history.pushState(makeEntry(view, before, 0, ++pos), '');
-  const show = (view, options) => { leaving = null; set(view, options); };
+  const show = (view, options) => {
+    leaving = null;
+    if (!sameView(get(), view)) movedAt = now();
+    set(view, options);
+  };
 
   function push(view) {
     const from = get();
@@ -114,6 +121,9 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
 
   return {
     leave,
+
+    /** Whether a tap at this time follows a change of view too closely to be meant for the new one. */
+    justMoved: (time) => time - movedAt < SETTLE_MS,
 
     /** One level up. */
     up: () => goUp(parentView(get())),

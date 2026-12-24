@@ -342,6 +342,13 @@ async function start() {
   for (const tab of document.querySelectorAll('#tabs button')) {
     tab.onclick = () => nav.tab(tab.dataset.tab);
   }
+  // Taps only: scrolling stays free, and tabs and dialogs are outside main. Scripts cannot double tap.
+  const settle = (e) => {
+    if (!e.isTrusted || !nav.justMoved(e.timeStamp)) return;
+    e.stopPropagation();
+    e.preventDefault(); // no link, no unfolding, no focus and keyboard
+  };
+  for (const type of ['pointerdown', 'mousedown', 'click']) main.addEventListener(type, settle, true);
   nav.start();
   window.addEventListener('popstate', (e) => nav.pop(e.state));
   app.render();
