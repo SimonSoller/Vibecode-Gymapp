@@ -1,4 +1,4 @@
-// Line charts over time as SVG: a tappable chart and a tiny one without axes.
+// Charts as SVG: a tappable line chart over time, a tiny one without axes and a radar.
 import { svg } from './dom.js';
 
 const W = 340;
@@ -59,4 +59,32 @@ export function sparkline(values) {
   return svg('svg', { class: 'spark', viewBox: '0 0 72 28', 'aria-hidden': 'true' },
     svg('path', { class: 'line', d: path(dots) }),
     svg('circle', { cx, cy, r: 3 }));
+}
+
+/** One corner per axis, clockwise from the top; `previous` (optional) is drawn dashed behind. */
+export function radarChart({ axes, values, previous, label, format }) {
+  const [cx, cy, radius] = [170, 146, 96];
+  const top = Math.max(...values, ...(previous ?? []));
+  const at = (i, r) => {
+    const angle = -Math.PI / 2 + (i * 2 * Math.PI) / axes.length;
+    return [cx + Math.cos(angle) * r, cy + Math.sin(angle) * r];
+  };
+  const polygon = (list, props) => svg('polygon', {
+    ...props, points: list.map((v, i) => at(i, radius * v).map((n) => n.toFixed(1)).join()).join(' '),
+  });
+  return svg('svg', { class: 'radar', viewBox: '0 0 340 290', role: 'img', 'aria-label': label, 'data-key': 'radar' },
+    svg('g', { class: 'grid' },
+      [1 / 3, 2 / 3, 1].map((k) => polygon(axes.map(() => k))),
+      axes.map((_, i) => { const [x, y] = at(i, radius); return svg('line', { x1: cx, y1: cy, x2: x, y2: y }); })),
+    previous && polygon(previous.map((v) => v / top), { class: 'pre' }),
+    polygon(values.map((v) => v / top), { class: 'cur' }),
+    values.map((v, i) => { const [x, y] = at(i, (radius * v) / top); return svg('circle', { cx: x, cy: y, r: 4 }); }),
+    axes.map((name, i) => {
+      const [x, y] = at(i, radius + 16);
+      const anchor = Math.abs(x - cx) < 5 ? 'middle' : x > cx ? 'start' : 'end';
+      const line = anchor !== 'middle' ? y - 4 : y < cy ? y - 10 : y + 4;
+      return svg('g', null,
+        svg('text', { class: 'name', x, y: line, 'text-anchor': anchor }, name),
+        svg('text', { class: 'value', x, y: line + 16, 'text-anchor': anchor }, format(values[i])));
+    }));
 }

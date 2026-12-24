@@ -1,4 +1,5 @@
 // Pure validation and export formats for plans, backups and CSV.
+import { MUSCLES } from './muscles.js';
 
 const LOAD_TYPES = ['external', 'bodyweight', 'assisted'];
 const METRICS = ['reps', 'seconds'];
@@ -147,8 +148,8 @@ function readPlan(raw) {
 
 // ---------- Backup ----------
 
-export function createBackup({ plan, sessions, active }, nowISO) {
-  return { type: BACKUP_TYPE, schemaVersion: 1, createdAt: nowISO, plan, sessions, active };
+export function createBackup({ plan, sessions, active, muscles }, nowISO) {
+  return { type: BACKUP_TYPE, schemaVersion: 1, createdAt: nowISO, plan, sessions, active, ...(muscles && { muscles }) };
 }
 
 // The readers below return a fresh object, or throw a German message naming the location.
@@ -245,12 +246,26 @@ function readActive(raw, at, plan) {
   return { session };
 }
 
-/** Sessions to add, from a history file or from a backup, whose plan and active workout are ignored. */
+// The user's own muscle choice per exercise id.
+function readMuscles(raw, at) {
+  return Object.fromEntries(Object.entries(readObject(raw, at)).map(([id, value]) => {
+    const where = `${at}.${id}`;
+    need(id.length > 0 && !RESERVED_IDS.includes(id), where);
+    const m = readObject(value, where);
+    const names = (v, w) => readList(v, w, (name, x) => oneOf(name, MUSCLES, x));
+    const primary = names(m.primary, `${where}.primary`);
+    const secondary = names(m.secondary, `${where}.secondary`);
+    need(new Set([...primary, ...secondary]).size === primary.length + secondary.length, where);
+    return [id, { primary, secondary }];
+  }));
+}
+
+/** Sessions to add, from a history file or from a backup; everything else in it is ignored. */
 export function validateHistory(raw) {
   if (!isObject(raw) || ![HISTORY_TYPE, BACKUP_TYPE].includes(raw.type)) {
     return { ok: false, errors: ['Trainings: Das ist keine Datei mit Trainings dieser App.'] };
   }
-  const result = validateBackup({ ...raw, type: BACKUP_TYPE, plan: null, active: null });
+  const result = validateBackup({ ...raw, type: BACKUP_TYPE, plan: null, active: null, muscles: null });
   return result.ok ? { ok: true, sessions: result.data.sessions } : result;
 }
 
@@ -269,7 +284,9 @@ export function validateBackup(raw) {
     const sessions = readList(raw.sessions, 'sessions', readSession);
     need(new Set(sessions.map((s) => s.id)).size === sessions.length, 'sessions (doppelte ID)');
     const active = nullable(raw.active, 'active', (v, w) => readActive(v, w, plan));
-    return { ok: true, data: { plan, sessions, active } };
+    // Older backups have none; the key then stays away, so that restoring keeps the device's choice.
+    const muscles = raw.muscles == null ? null : readMuscles(raw.muscles, 'muscles');
+    return { ok: true, data: { plan, sessions, active, ...(muscles && { muscles }) } };
   } catch (error) {
     return fail(error instanceof BackupError ? error.message : 'Sicherung: Datei konnte nicht gelesen werden.');
   }

@@ -90,6 +90,9 @@ export const savePlan = (plan) => writeKey('plan', plan);
 export const getActive = () => readKey('active');
 export const saveActive = (active) => writeKey('active', active);
 
+export const getMuscles = () => readKey('muscles');
+export const saveMuscles = (muscles) => writeKey('muscles', muscles);
+
 export async function clearActive() {
   await run('kv', 'readwrite', (tx) => { tx.objectStore('kv').delete('active'); });
 }
@@ -131,21 +134,29 @@ export const exportAll = () => run(['kv', 'sessions'], 'readonly', (tx) => {
   const kv = tx.objectStore('kv');
   const plan = kv.get('plan');
   const active = kv.get('active');
+  const muscles = kv.get('muscles');
   const sessions = tx.objectStore('sessions').getAll();
   return () => ({
     plan: plan.result ?? null,
     sessions: newestFirst(sessions.result),
     active: active.result ?? null,
+    muscles: muscles.result ?? {},
   });
 });
 
 export async function replaceAll(data) {
-  const { plan, sessions, active } = structuredClone(data);
+  const { plan, sessions, active, muscles } = structuredClone(data);
   await run(['kv', 'sessions'], 'readwrite', (tx) => {
     const kv = tx.objectStore('kv');
     const store = tx.objectStore('sessions');
+    // Data without a muscle choice (an older backup) keeps the current one despite the clear.
+    if (!muscles) {
+      const kept = kv.get('muscles');
+      kept.onsuccess = () => { if (kept.result) kv.put(kept.result, 'muscles'); };
+    }
     kv.clear();
     store.clear();
+    if (muscles) kv.put(muscles, 'muscles');
     if (plan) kv.put(plan, 'plan');
     if (active) kv.put(active, 'active');
     for (const session of sessions) store.put(session);
