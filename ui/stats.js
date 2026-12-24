@@ -1,8 +1,11 @@
 // Evaluation: all exercises at a glance, and one exercise in detail.
+import { muscleWikiUrl, videoUrl } from '../links.js';
 import { formatNumber, formatSet, formatWeight } from '../logic.js';
+import { AREAS, MUSCLES, level, muscleInfo, musclesOf, roleLevels, weeklySets } from '../muscles.js';
 import { exerciseStats, overview, progressSinceStart } from '../stats.js';
-import { lineChart, sparkline } from './chart.js';
-import { h } from './dom.js';
+import { lineChart, radarChart, sparkline } from './chart.js';
+import { h, svg } from './dom.js';
+import { bodyFigure, roleFigure } from './figure.js';
 
 export const METRIC_NAMES = {
   e1rm: 'Maximalkraft', weight: 'Gewicht', volume: 'Volumen', reps: 'Wiederholungen', seconds: 'Längster Satz', total: 'Gesamtzeit',
@@ -54,6 +57,130 @@ function trendText({ points, metrics, trend, stagnating }) {
   return `${trend.direction > 0 ? '↗' : '↘'} ${signed(trend.percent)} %`;
 }
 
+function openExercise(app, id) {
+  Object.assign(app.state.ui, { statsId: id, statsMetric: null, statsPoint: null, muscleEdit: false });
+  app.render({ top: true });
+}
+
+const PERIODS = [
+  { days: 28, label: '4 Wochen' },
+  { days: 91, label: '3 Monate' },
+  { days: null, label: 'Gesamt' },
+];
+const perWeek = (n) => formatNumber(Math.round(n * 10) / 10);
+
+// An SVG because the Content Security Policy forbids style attributes. The second rect squares the left end.
+const bar = (share) => svg('svg', { class: 'bar', height: 8, 'aria-hidden': 'true' },
+  svg('rect', { width: `${share * 100}%`, height: 8, rx: 4 }),
+  svg('rect', { width: 4, height: 8 }));
+
+function muscleSentence(name, perWeekSets, { last, exercises }) {
+  const when = last ? `, zuletzt ${daysAgo(last)}` : '';
+  if (!exercises.length) return `${name}: in diesem Zeitraum nicht trainiert${when}.`;
+  const amount = perWeek(perWeekSets);
+  return `${name}: ${amount} ${amount === '1' ? 'Satz' : 'Sätze'} pro Woche${when}. Durch ${exercises.map((e) => e.name).join(', ')}.`;
+}
+
+const SCALE = ['0', '<2', '2–5', '5–10', '10+'];
+
+function muscleCard(app, stats) {
+  const { sessions, muscles, ui } = app.state;
+  const now = Date.now();
+  const { current, previous, unknown } = weeklySets(sessions, muscles, now, ui.musclePeriod);
+  const { label } = PERIODS.find((p) => p.days === ui.musclePeriod);
+  const values = AREAS.map((area) => current.areas[area]);
+  const before = previous && AREAS.map((area) => previous.areas[area]);
+  const listed = (list) => AREAS.map((area, i) => `${area} ${perWeek(list[i])}`).join(', ');
+  const bars = MUSCLES.map((name) => [name, current.muscles[name]]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const untrained = MUSCLES.filter((name) => !current.muscles[name]);
+  const pick = (name) => { ui.muscle = ui.muscle === name ? null : name; app.render(); };
+  const chip = (key, text, onclick, props) => h('button', { type: 'button', class: 'btn', 'data-key': key, onclick, ...props }, text);
+  return h('section', { class: 'card', 'data-key': 'muscles' },
+    h('h2', { 'data-key': 'title' }, 'Muskelgruppen'),
+    h('div', { class: 'metrics', role: 'group', 'aria-label': 'Zeitraum wählen', 'data-key': 'periods' }, PERIODS.map((p) => h('button', {
+      type: 'button', class: 'btn choice', 'data-key': p.label, 'aria-pressed': String(p.days === ui.musclePeriod),
+      onclick: () => { ui.musclePeriod = p.days; app.render(); },
+    }, p.label))),
+    bodyFigure({
+      id: 'stats',
+      levels: Object.fromEntries(MUSCLES.map((name) => [name, level(current.muscles[name])])),
+      selected: ui.muscle,
+      label: `Körperfigur, Sätze pro Woche je Muskel, ${label}: ${bars.map(([name, v]) => `${name} ${perWeek(v)}`).join(', ') || 'nichts trainiert'}.`,
+      onPick: pick,
+    }),
+    h('p', { class: 'selection', 'data-key': 'selection', 'aria-live': 'polite' },
+      ui.muscle && muscleSentence(ui.muscle, current.muscles[ui.muscle], muscleInfo(sessions, muscles, now, ui.musclePeriod, ui.muscle))),
+    h('div', { class: 'scale', 'data-key': 'scale' },
+      SCALE.map((text, i) => h('span', null, h('i', { class: `l${i}` }), text)),
+      h('span', null, 'Sätze pro Woche')),
+    bars.length > 0 && untrained.length > 0 && h('div', { class: 'chips', 'data-key': 'untrained' },
+      h('span', { class: 'muted' }, 'Nicht trainiert:'),
+      untrained.map((name) => chip(name, name, () => pick(name), { 'aria-pressed': String(name === ui.muscle) }))),
+    bars.length ? [
+      radarChart({
+        axes: AREAS, values, previous: before, format: perWeek,
+        label: `Arbeitssätze pro Woche, ${label}: ${listed(values)}.${before ? ` Davor: ${listed(before)}.` : ''}`,
+      }),
+      before && h('div', { class: 'legend', 'data-key': 'legend' },
+        h('span', null, h('i'), `letzte ${label}`), h('span', null, h('i', { class: 'previous' }), `${label} davor`)),
+      h('p', { class: 'muted explain', 'data-key': 'explain' }, 'Arbeitssätze pro Woche. Mittrainierte Muskeln zählen als halber Satz.'),
+      h('details', { 'data-key': 'details', open: ui.muscleDetails, ontoggle: (e) => { ui.muscleDetails = e.currentTarget.open; } },
+        h('summary', null, 'Im Detail'),
+        h('ul', null, bars.map(([name, v]) => h('li', { 'data-key': name },
+          h('button', { type: 'button', class: 'muscle-bar', 'aria-pressed': String(name === ui.muscle), onclick: () => pick(name) },
+            h('span', null, name), bar(v / bars[0][1]), h('strong', null, perWeek(v))))))),
+    ] : h('p', { class: 'muted explain', 'data-key': 'none' },
+      unknown.length ? 'Für diese Trainings ist keine Muskelgruppe bekannt.' : 'In diesem Zeitraum hast du nicht trainiert.'),
+    unknown.length > 0 && h('div', { class: 'chips', 'data-key': 'unknown' },
+      h('span', { class: 'muted' }, 'Nicht erkannt:'),
+      unknown.filter((u) => stats.some((e) => e.id === u.id)).map((u) => chip(u.id, u.name, () => openExercise(app, u.id)))));
+}
+
+function muscleText(found) {
+  if (!found) return 'Nicht erkannt';
+  const { primary, secondary } = found;
+  return [primary.join(', '), secondary.length && `mit: ${secondary.join(', ')}`].filter(Boolean).join(' · ') || 'Keine Muskeln';
+}
+
+const ROLES = [
+  { key: null, short: '–', label: 'aus' },
+  { key: 'primary', short: 'Haupt', label: 'Hauptmuskel' },
+  { key: 'secondary', short: 'mit', label: 'mittrainiert' },
+];
+
+function exerciseMuscles(app, { id, name }) {
+  const { muscles, ui } = app.state;
+  const found = musclesOf(id, name, muscles);
+  const roleOf = (muscle) => ROLES.find((r) => r.key && found?.[r.key].includes(muscle)) ?? ROLES[0];
+  const cycle = (muscle) => {
+    const next = ROLES[(ROLES.indexOf(roleOf(muscle)) + 1) % ROLES.length].key;
+    const list = (key) => MUSCLES.filter((m) => (m === muscle ? next === key : found?.[key].includes(m)));
+    app.saveMuscles(id, { primary: list('primary'), secondary: list('secondary') });
+  };
+  return h('section', { class: 'card', 'data-key': 'muscles' },
+    h('h2', { 'data-key': 'title' }, 'Muskeln'),
+    h('p', { 'data-key': 'text', 'aria-live': 'polite' }, muscleText(found)),
+    roleFigure('exercise', roleLevels([{ id, name }], muscles)),
+    h('button', {
+      type: 'button', class: 'btn wide', 'data-key': 'edit', 'aria-expanded': String(ui.muscleEdit),
+      onclick: () => { ui.muscleEdit = !ui.muscleEdit; app.render(); },
+    }, ui.muscleEdit ? 'Fertig' : 'Ändern'),
+    ui.muscleEdit && [
+      h('p', { class: 'muted explain', 'data-key': 'help' }, 'Antippen wechselt: aus, Hauptmuskel, mittrainiert.'),
+      h('div', { class: 'muscle-choice', 'data-key': 'choice' }, MUSCLES.map((muscle) => {
+        const role = roleOf(muscle);
+        return h('button', {
+          type: 'button', class: `btn ${role.key ?? 'off'}`, 'data-key': muscle, 'aria-label': `${muscle}: ${role.label}`,
+          onclick: () => cycle(muscle),
+        }, h('span', null, muscle), h('small', null, role.short));
+      })),
+      h('button', {
+        type: 'button', class: 'btn choice wide', 'data-key': 'auto', 'aria-pressed': String(!Object.hasOwn(muscles, id)),
+        onclick: () => app.saveMuscles(id, null),
+      }, 'Automatisch'),
+    ]);
+}
+
 function renderOverview(app, stats) {
   const { sessions, ui } = app.state;
   const totals = overview(sessions, stats, Date.now());
@@ -64,13 +191,14 @@ function renderOverview(app, stats) {
       tile(totals.sessions, totals.sessions === 1 ? 'Training' : 'Trainings'),
       tile(totals.recent, 'in 4 Wochen'),
       tile(totals.records, totals.records === 1 ? 'Bestleistung zuletzt' : 'Bestleistungen zuletzt')),
+    muscleCard(app, stats),
     h('ul', { class: 'sessions', 'data-key': 'list' }, stats.map((exercise) => {
       const { points, metrics, id } = exercise;
       const last = points.at(-1);
       return h('li', { 'data-key': id },
         h('button', {
           type: 'button', class: 'card session stat',
-          onclick: () => { Object.assign(ui, { statsId: id, statsMetric: null, statsPoint: null }); app.render({ top: true }); },
+          onclick: () => openExercise(app, id),
         },
         h('span', { class: 'stat-text' },
           h('strong', null, exercise.name),
@@ -81,6 +209,14 @@ function renderOverview(app, stats) {
           points.length > 1 && metrics[0] !== 'reps' && sparkline(points.slice(-8).map((p) => p.values[metrics[0]])))));
     })),
   ];
+}
+
+// Real links, so that the browser opens them; noreferrer keeps the app's address private.
+function howTo(name) {
+  const link = (href, text) => h('a', { class: 'btn', href, target: '_blank', rel: 'noopener noreferrer' }, text);
+  return h('div', { class: 'how-to', 'data-key': 'how-to' },
+    h('div', { class: 'row' }, link(videoUrl(name), 'Video suchen'), link(muscleWikiUrl(name), 'MuscleWiki')),
+    h('p', { class: 'muted explain' }, 'Öffnet im Browser, braucht Internet.'));
 }
 
 function renderExercise(app, exercise) {
@@ -104,6 +240,7 @@ function renderExercise(app, exercise) {
     }, '‹ Auswertung'),
     h('h1', { 'data-key': 'title' }, exercise.name),
     h('p', { class: 'muted', 'data-key': 'meta' }, `${points.length === 1 ? '1 Training' : `${points.length} Trainings`} · zuletzt ${daysAgo(points.at(-1).startedAt)}`),
+    howTo(exercise.name),
     unknownBody && h('p', { class: 'card', 'data-key': 'hint' }, 'Trag beim Training oder im Verlauf dein Körpergewicht ein, dann siehst du hier auch Maximalkraft und Volumen.'),
     h('section', { class: 'card', 'data-key': 'chart' },
       h('div', { class: 'metrics', role: 'group', 'aria-label': 'Kurve wählen', 'data-key': 'metrics' }, metrics.map((m) => h('button', {
@@ -126,6 +263,7 @@ function renderExercise(app, exercise) {
         h('dt', null, METRIC_NAMES[m]),
         h('dd', null, h('strong', null, formatValue(m, records[m].value, loadType)), h('small', null, date(records[m].startedAt)))))),
       changes?.length > 0 && h('p', { class: 'since' }, `Seit Beginn: ${changes.join(' · ')}${progress.days > 0 ? ` in ${period(progress.days)}` : ''}`)),
+    exerciseMuscles(app, exercise),
     h('h2', { 'data-key': 'all' }, 'Alle Trainings'),
     h('ul', { class: 'sessions', 'data-key': 'list' }, [...points].reverse().map((p) => h('li', { 'data-key': p.sessionId },
       h('button', {

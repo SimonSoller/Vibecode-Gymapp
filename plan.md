@@ -59,6 +59,15 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 
 ### Auswertung
 - Übersicht aller je gemachten Übungen, auch solcher, die nicht mehr im Plan stehen: bester Satz des letzten Trainings, Trend gegenüber dem Stand vor bis zu 4 Trainings, Mini-Kurve. „Stagniert“ heißt: seit dem Training mit der ersten aktuellen Bestleistung mindestens 4 weitere Trainings der Übung, das letzte davon mindestens 28 Tage später, ohne neue Bestleistung (Gleichstand zählt nicht als neue).
+- Karte „Muskelgruppen“ zwischen Kennzahlen und Übungsliste, für 4 Wochen (28 Tage), 3 Monate (91 Tage) oder Gesamt: oben eine Körperfigur, darunter ein Netzdiagramm mit Rücken, Brust, Rumpf, Schultern, Arme und Beine, gestrichelt dahinter der gleich lange Zeitraum davor (nicht bei „Gesamt“ und nur, wenn darin trainiert wurde). Unter „Im Detail“ Balken je Muskel; die Schulter ist dort in vordere, seitliche und hintere geteilt, der Bauch in geraden und seitlichen.
+  - Körperfigur von vorne und hinten: fünf feste Stufen nach Sätzen pro Woche (0, unter 2, 2 bis unter 5, 5 bis unter 10, ab 10), nicht relativ zum stärksten Muskel.
+  - Antippen eines Muskels (in der Figur, unter „Im Detail“ oder in „Nicht trainiert“) umrandet ihn und nennt Sätze pro Woche, das letzte Training überhaupt und die Übungen des Zeitraums. Erneutes Antippen hebt die Wahl auf. Ein Tipp knapp daneben nimmt den nächsten Muskel.
+  - Eine kleine Figur ohne Antippen zeigt in der Zusammenfassung eines Trainings und in den Details einer Übung Haupt- und mittrainierte Muskeln. Sie fehlt, wenn nichts erkannt wird.
+  - Die Umrisse stammen aus `react-native-body-highlighter` (MIT, Hinweis in `ui/body.js`).
+  - Gezählt werden erledigte Arbeitssätze pro Woche: Hauptmuskel 1, mittrainierter Muskel 0,5. Je Bereich zählt eine Übung nur mit ihrem höchsten Gewicht, nicht mit der Summe ihrer Muskeln.
+  - Liegt das allererste Training innerhalb eines Zeitraums, wird nur durch die Wochen seitdem geteilt (mindestens 1).
+  - Die Muskeln werden am Übungsnamen erkannt (Deutsch und Englisch, Regeln in `muscles.js`). Nicht erkannte Übungen stehen namentlich in der Karte. In den Details jeder Übung lässt sich die Zuordnung ändern oder wieder auf „Automatisch“ stellen.
+- In den Details jeder Übung oben zwei Links, die im Browser öffnen und Internet brauchen (ohne Referrer): „Video suchen“ (YouTube-Suche nach Name und „Ausführung“) und „MuscleWiki“. Letzterer führt nur bei exakt bekanntem Namen (ohne Rücksicht auf Groß-/Kleinschreibung und Leerzeichen, Tabelle in `links.js`) zur Seite der Übung, sonst zur Startseite. Die App selbst bleibt offline nutzbar, der Service Worker lässt fremde Adressen durch.
 - Details je Übung: Kurve für geschätzte Maximalkraft, Gewicht oder Volumen, Bestleistungen, Fortschritt seit Beginn und alle Trainings.
 - Ohne jeden Körpergewichtseintrag gibt es bei Übungen mit Körpergewicht oder Unterstützung nur Gewicht und Wiederholungen, keinen Trend.
 
@@ -150,6 +159,16 @@ Beispiel mit erfundenen Werten:
 
 Ein Training speichert Start, Ende, Routine, Körpergewicht und alle Sätze. Übungsname und Lastart werden mitgespeichert, damit alte Einträge nach Planänderungen lesbar bleiben.
 
+### Muskelzuordnung
+
+Nur die selbst geänderten Übungen werden gespeichert, je Übungs-ID. Muskeln sind `Latissimus`, `Oberer Rücken`, `Unterer Rücken`, `Brust`, `Bauch`, `Seitlicher Bauch`, `Vordere Schulter`, `Seitliche Schulter`, `Hintere Schulter`, `Bizeps`, `Trizeps`, `Unterarme`, `Quadrizeps`, `Beinbeuger`, `Gesäß`, `Waden` und `Adduktoren`.
+
+```json
+{ "demo-press": { "primary": ["Brust"], "secondary": ["Trizeps"] } }
+```
+
+Die Sicherung enthält das als `muscles`. Ältere Sicherungen ohne dieses Feld lassen die Zuordnung auf dem Gerät unverändert; „Trainings importieren“ übernimmt sie nie.
+
 ### CSV-Export
 
 UTF-8 mit BOM, Semikolon als Trenner, Dezimalkomma (deutsches Excel), eine Zeile pro Satz, Datum im Dateinamen:
@@ -164,8 +183,8 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 
 ## 6. Technik
 
-- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `formats.js`, `db.js`, `sw.js`, `manifest.webmanifest`, Icons.
-- `logic.js` (Progression) und `formats.js` (Plan-Prüfung, Sicherung, CSV) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
+- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `stats.js`, `muscles.js`, `links.js`, `formats.js`, `db.js`, `sw.js`, `manifest.webmanifest`, Icons.
+- `logic.js` (Progression), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen) und `formats.js` (Plan-Prüfung, Sicherung, CSV) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
 - **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.
 - **Service Worker** für den Offline-Betrieb. Ein Update unterbricht nie ein geöffnetes Training; es wird auf der Startseite angeboten oder beim nächsten vollständigen Neustart der App aktiv.
 - `version.js` enthält die Versionsnummer. Sie steigt mit jeder Veröffentlichung, steht unten auf „Daten“ und wechselt die Akzentfarbe (Blau, Gelb, Violett, Grün), damit ein Update sofort auffällt.
@@ -194,6 +213,8 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 - [x] Ältere Trainings aus einer Datei übernehmen
 - [x] Auswertung je Übung mit Kurven für geschätztes 1RM, Gewicht und Volumen
 - [x] Markierung von Bestleistungen
+- [x] Muskelgruppen erkennen, Netzdiagramm und Sätze je Muskel
+- [x] Körperfigur, eingefärbt nach Sätzen je Muskel
 - [ ] Gesamtverlauf über alle Trainings (Volumen, Wiederholungen, Dauer)
 
 ### Phase 4 – Komfort

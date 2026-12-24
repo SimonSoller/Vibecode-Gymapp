@@ -216,6 +216,10 @@ main > .workout-head {
 .row { display: flex; gap: 8px; margin-bottom: 8px; }
 .row .btn { flex: 1; }
 .note { display: block; }
+a.btn { display: flex; align-items: center; justify-content: center; color: inherit; text-decoration: none; }
+.how-to { margin-bottom: 12px; }
+.how-to .row { margin-bottom: 4px; }
+.how-to .explain { margin: 0; }
 
 /* History and data */
 .sessions .session { display: flex; flex-direction: column; width: 100%; text-align: left; }
@@ -253,6 +257,53 @@ dd { display: flex; flex-direction: column; margin: 0; text-align: right; }
 .since { margin: 10px 0 0; }
 .summary h3 { margin: 12px 0 4px; font-size: 1rem; }
 .summary li + li { margin-top: 6px; }
+
+/* Muscle groups */
+.radar { display: block; width: 100%; height: auto; margin-top: 8px; }
+.radar .grid * { fill: none; stroke: var(--line); }
+.radar .pre { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.radar .cur { fill: var(--accent); fill-opacity: .22; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.radar circle { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+.radar text { font-size: 13px; }
+.radar .name { fill: var(--muted); }
+.radar .value { fill: var(--text); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; color: var(--muted); font-size: .8125rem; }
+.legend i { display: inline-block; width: 18px; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--accent); }
+.legend i.previous { border-top: 2px dashed var(--muted); }
+.explain { margin: 10px 0 0; font-size: .8125rem; }
+summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 700; cursor: pointer; }
+.muscle-bar { display: grid; grid-template-columns: 9em 1fr 2.4em; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 2px 4px; border: 1px solid transparent; border-radius: 8px; background: none; text-align: left; font-size: .9375rem; }
+.muscle-bar[aria-pressed="true"] { border-color: var(--accent); }
+.muscle-bar strong { text-align: right; }
+.bar { display: block; width: 100%; fill: var(--accent); }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.chips .btn { font-size: .875rem; font-weight: 400; }
+.chips .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.muscle-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.muscle-choice .btn { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px; text-align: left; font-size: .875rem; }
+.muscle-choice .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.muscle-choice .primary small { color: var(--on-accent); }
+.muscle-choice .secondary { border: 2px dashed var(--accent); }
+.muscle-choice small { flex: none; }
+
+.figure { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 12px; text-align: center; color: var(--muted); font-size: .8125rem; }
+.figure.tappable { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.figure.small { max-width: 14rem; margin: 8px auto 4px; }
+.figure svg { display: block; width: 100%; height: auto; }
+.figure .outline { fill: none; stroke: #4a5060; stroke-width: 3; }
+.figure .neutral { fill: #22252e; }
+.figure .selected { stroke: var(--text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+/* Level of the figure and its legend. */
+.l0 { --level: #343945; }
+.l1 { --level: color-mix(in srgb, var(--accent) 26%, #262b34); }
+.l2 { --level: color-mix(in srgb, var(--accent) 50%, #262b34); }
+.l3 { --level: color-mix(in srgb, var(--accent) 75%, #262b34); }
+.l4 { --level: var(--accent); }
+.figure path:is(.l0, .l1, .l2, .l3, .l4) { fill: var(--level); }
+.selection { margin: 8px 0 0; }
+.selection:empty { margin: 0; }
+.scale { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; margin-top: 10px; color: var(--muted); font-size: .8125rem; }
+.scale i { display: inline-block; width: 16px; height: 10px; margin-right: 4px; border-radius: 3px; background: var(--level); }
 
 /* Bottom bar */
 #bottom { position: relative; flex: none; z-index: 3; }

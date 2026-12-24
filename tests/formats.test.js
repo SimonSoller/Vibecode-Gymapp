@@ -189,3 +189,19 @@ test('validateHistory takes sessions only, and a history file cannot be restored
     assert.equal(F.validateHistory(bad).ok, false);
   }
 });
+
+test('backups carry the muscle choice and reject unknown names and reserved ids', () => {
+  const muscles = { 'demo-kniebeuge': { primary: ['Quadrizeps'], secondary: ['Gesäß'] }, leer: { primary: [], secondary: [] } };
+  const file = () => JSON.parse(JSON.stringify(F.createBackup({ plan: null, sessions: [], active: null, muscles }, 'x')));
+  assert.deepEqual(F.validateBackup(file()).data.muscles, muscles);
+  assert.ok(!('muscles' in F.validateBackup({ ...file(), muscles: undefined }).data));
+  const good = { primary: [], secondary: [] };
+  for (const bad of [
+    [], 'x', { a: null }, { a: {} }, { a: { primary: ['Schultern'], secondary: [] } }, { a: { primary: 'Brust', secondary: [] } },
+    { a: { primary: ['Brust'], secondary: ['Brust'] } }, JSON.parse(`{"__proto__":${JSON.stringify(good)}}`),
+    { constructor: good }, { '': good },
+  ]) {
+    assert.equal(F.validateBackup({ ...file(), muscles: bad }).ok, false, JSON.stringify(bad));
+  }
+  assert.equal(F.validateHistory({ ...file(), muscles: 'kaputt' }).ok, true);
+});

@@ -1,7 +1,9 @@
 // Finished sessions: list, detail and corrections.
 import { countDoneSets, formatNumber, formatSet, parseBodyweight } from '../logic.js';
+import { roleLevels } from '../muscles.js';
 import { sessionSummary } from '../stats.js';
 import { h, dialog } from './dom.js';
+import { roleFigure } from './figure.js';
 import { formatValue, METRIC_NAMES, signed } from './stats.js';
 import { rirChips, setFields, setName } from './workout.js';
 
@@ -25,7 +27,7 @@ function changeText({ first, percent }) {
   return `${percent > 0 ? '↗' : '↘'} ${signed(percent)} %`;
 }
 
-function summaryCard(sessions, id) {
+function summaryCard(sessions, muscles, id) {
   const result = sessionSummary(sessions, id);
   if (!result) return null;
   const { exercises, volume, percent } = result;
@@ -37,6 +39,7 @@ function summaryCard(sessions, id) {
       volume !== null && tile(formatValue('volume', volume), 'Volumen'),
       percent !== null && tile(`${signed(percent)} %`, 'Volumen zum letzten Mal'),
       tile(records.length, records.length === 1 ? 'neue Bestleistung' : 'neue Bestleistungen')),
+    roleFigure('recap', roleLevels(exercises, muscles)),
     records.length > 0 && [
       h('h3', null, 'Neue Bestleistungen'),
       h('ul', null, records.map((e) => h('li', null,
@@ -90,7 +93,7 @@ function renderDetail(app, session) {
     h('h1', { 'data-key': 'title' }, session.routineName),
     h('p', { class: 'muted', 'data-key': 'meta' },
       `${dateFormat.format(new Date(session.startedAt))} · ${summary(session)}`),
-    summaryCard(app.state.sessions, session.id),
+    summaryCard(app.state.sessions, app.state.muscles, session.id),
     h('section', { class: 'card', 'data-key': 'bodyweight' },
       h('label', { class: 'field' },
         h('span', null, 'Körpergewicht an diesem Tag (kg)'),

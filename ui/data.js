@@ -84,8 +84,8 @@ export async function loadDemoPlan(app) {
 
 // Built from memory without awaiting anything, so the share sheet still counts as user initiated.
 async function createBackupFile(app) {
-  const { plan, sessions, active } = app.state;
-  const backup = createBackup({ plan, sessions, active }, new Date().toISOString());
+  const { plan, sessions, active, muscles } = app.state;
+  const backup = createBackup({ plan, sessions, active, muscles }, new Date().toISOString());
   const result = await shareFile(backupFilename(new Date()), JSON.stringify(backup, null, 2), 'application/json');
   if (result === 'downloaded') toast('Sicherung heruntergeladen');
 }

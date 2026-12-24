@@ -21,12 +21,17 @@ const freshUi = () => ({
   statsId: null, // exercise shown in detail
   statsMetric: null,
   statsPoint: null, // session id of the point picked in the chart
+  musclePeriod: 28, // days shown in the muscle card, null for everything
+  muscleDetails: false,
+  muscleEdit: false,
+  muscle: null, // selected in the body figure
 });
 
 const state = {
   plan: null,
   sessions: [],
   active: null,
+  muscles: {}, // own muscle choice per exercise id
   tab: 'training',
   updateWaiting: null,
   ui: freshUi(),
@@ -44,10 +49,10 @@ function write(promise) {
 }
 
 async function load() {
-  const [plan, sessions, active] = await Promise.all([
-    db.getPlan(), db.getSessions(), db.getActive(),
+  const [plan, sessions, active, muscles] = await Promise.all([
+    db.getPlan(), db.getSessions(), db.getActive(), db.getMuscles(),
   ]);
-  Object.assign(state, { plan, sessions, active: active || null });
+  Object.assign(state, { plan, sessions, active: active || null, muscles: muscles || {} });
 }
 
 const app = {
@@ -153,6 +158,16 @@ const app = {
     if (!await write(db.savePlan(plan))) return;
     state.plan = plan;
     state.ui.routineId = null;
+    app.render();
+  },
+
+  /** Null goes back to the automatic recognition. */
+  saveMuscles(exerciseId, choice) {
+    const muscles = { ...state.muscles };
+    if (choice) muscles[exerciseId] = choice;
+    else delete muscles[exerciseId];
+    state.muscles = muscles;
+    write(db.saveMuscles(muscles));
     app.render();
   },
 
