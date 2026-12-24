@@ -75,9 +75,8 @@ const app = {
     main.querySelector(selector)?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
   },
 
-  /** Resolves to whether the workout was saved. */
-  async persist() {
-    return state.active ? write(db.saveActive(state.active)) : false;
+  persist() {
+    if (state.active) write(db.saveActive(state.active));
   },
 
   async startWorkout(session) {
@@ -222,6 +221,8 @@ async function start() {
     syncWakeLock(!!state.active);
   }, true);
   document.addEventListener('visibilitychange', () => {
+    // The rest timer switches apps right after a change: save again in case that write was cut off.
+    app.persist();
     syncWakeLock(!!state.active);
   });
   // iOS may leave the page shifted after the keyboard closes.

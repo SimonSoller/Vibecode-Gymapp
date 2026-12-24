@@ -88,19 +88,19 @@ function changed(app) {
 const samePos = (a, b) => !!a && !!b && a.b === b.b && a.s === b.s && a.i === b.i;
 const sameLoad = (a, b) => a.weight === b.weight && a.value === b.value;
 
-async function toggleDone(app, pos) {
+function toggleDone(app, pos) {
   const { entry } = slotAt(app, pos);
   const set = entry.sets[pos.i];
   const { active, settings, ui } = app.state;
   set.done = !set.done;
   if (samePos(ui.open, pos)) ui.open = null;
   ui.next = set.done ? nextAfter(app, pos) : pos;
-  app.render();
+  changed(app);
   if (set.done) app.reveal('.set.next');
-  const saved = await app.persist();
   const { done, total } = countDoneSets(active.session);
   // No rest after warmups or after the last set of the workout.
-  if (saved && settings.restTimer && set.done && set.type === 'work' && entry.restSeconds > 0 && done < total) {
+  // Must run directly in the tap: iOS ignores app switches requested later, e.g. after saving.
+  if (settings.restTimer && set.done && set.type === 'work' && entry.restSeconds > 0 && done < total) {
     startIosTimer(entry.restSeconds);
   }
 }
