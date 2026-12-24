@@ -222,13 +222,12 @@ test('parse and format', () => {
   assert.equal(L.formatNumber(1250), '1250');
   assert.equal(L.formatWeight('external', 10), '10 kg');
   assert.equal(L.formatWeight('assisted', 20), '\u221220 kg');
-  assert.equal(L.formatWeight('assisted', 0), 'KG');
+  for (const type of ['external', 'bodyweight', 'assisted']) assert.equal(L.formatWeight(type, 0), '-');
   assert.equal(L.formatWeight('bodyweight', 5), 'KG + 5 kg');
-  assert.equal(L.formatWeight('bodyweight', 0), 'KG');
   const reps = { loadType: 'external', metric: 'reps' };
   assert.equal(L.formatSet(reps, { weight: 10, value: 11, rir: 1 }), '10 kg × 11 @ 1 RIR');
   assert.equal(L.formatSet(reps, { weight: 10, value: 11, rir: 2 }), '10 kg × 11 @ 2+ RIR');
-  assert.equal(L.formatSet({ loadType: 'bodyweight', metric: 'seconds' }, { weight: 0, value: 45, rir: null }), 'KG × 45 s');
+  assert.equal(L.formatSet({ loadType: 'bodyweight', metric: 'seconds' }, { weight: 0, value: 45, rir: null }), '- × 45 s');
   assert.equal(L.formatClock(125), '2:05');
   assert.equal(L.formatClock(3725), '1:02:05');
   assert.equal(L.formatClock(0), '0:00');

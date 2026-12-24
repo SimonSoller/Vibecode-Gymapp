@@ -4,6 +4,7 @@ import { patch, showError, hideError } from './ui/dom.js';
 import { renderHome } from './ui/home.js';
 import { elapsedText, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
+import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
 import { syncWakeLock } from './ui/timer.js';
 import { BUILD } from './version.js';
@@ -17,6 +18,9 @@ const freshUi = () => ({
   entries: new Map(), // entries of alternatives switched away from
   historyId: null,
   editing: null,
+  statsId: null, // exercise shown in detail
+  statsMetric: null,
+  statsPoint: null, // session id of the point picked in the chart
 });
 
 const state = {
@@ -56,6 +60,7 @@ const app = {
     let screen;
     if (workout) screen = renderWorkout(app);
     else if (state.tab === 'training') screen = renderHome(app);
+    else if (state.tab === 'stats') screen = renderStats(app);
     else if (state.tab === 'history') screen = renderHistory(app);
     else screen = renderData(app);
     const name = workout ? 'workout' : state.tab;
@@ -112,6 +117,17 @@ const app = {
 
   saveSession(session) {
     write(db.saveSession(session));
+  },
+
+  /** Adds sessions not known yet and returns their number, or null if saving failed. */
+  async addSessions(sessions) {
+    await lastWrite;
+    const known = new Set(state.sessions.map((s) => s.id));
+    const added = sessions.filter((s) => !known.has(s.id));
+    if (!await write(db.addSessions(added))) return null;
+    state.sessions = [...state.sessions, ...added].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+    app.render();
+    return added.length;
   },
 
   async deleteSession(id) {
@@ -200,8 +216,11 @@ async function start() {
   }
   for (const tab of document.querySelectorAll('#tabs button')) {
     tab.onclick = () => {
-      // Tapping the open tab again leaves the history detail view.
-      if (state.tab === tab.dataset.tab) state.ui.historyId = null;
+      // Tapping the open tab again leaves its detail view.
+      if (state.tab === tab.dataset.tab) {
+        state.ui.historyId = null;
+        state.ui.statsId = null;
+      }
       state.tab = tab.dataset.tab;
       state.ui.editing = null;
       app.render({ top: true });

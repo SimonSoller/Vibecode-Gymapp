@@ -1,10 +1,12 @@
 // Small DOM helpers: element builder, in-place patching, dialogs and the error banner.
 import { parseNumber } from '../logic.js';
 
-const EVENTS = ['click', 'input', 'change', 'focus', 'blur'];
+const EVENTS = ['click', 'input', 'change', 'focus', 'blur', 'pointerdown', 'pointermove'];
 
-export function h(tag, props, ...children) {
-  const el = document.createElement(tag);
+export const h = (tag, ...rest) => build(document.createElement(tag), ...rest);
+export const svg = (tag, ...rest) => build(document.createElementNS('http://www.w3.org/2000/svg', tag), ...rest);
+
+function build(el, props, ...children) {
   for (const [key, val] of Object.entries(props || {})) {
     if (val === null || val === undefined || val === false) continue;
     if (key.startsWith('on')) el[key] = val;

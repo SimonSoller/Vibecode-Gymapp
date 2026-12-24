@@ -1,0 +1,156 @@
+// Evaluation of finished sessions: loads, records and trends. Pure, like logic.js.
+
+const DAY = 86400000;
+const EPS = 1e-6;
+const TREND_SPAN = 4; // trainings to look back
+
+const oldestFirst = (sessions) => [...sessions].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+const max = (list) => list.reduce((m, v) => (v !== null && (m === null || v > m) ? v : m), null);
+const sum = (list) => list.reduce((total, v) => total + v, 0);
+
+/**
+ * Bodyweight per session id as {value, own}. Every session uses the weight entered that day; without
+ * an entry (own: false) the last known one before it counts, or else the first one after it.
+ */
+export function bodyweights(sessions) {
+  const sorted = oldestFirst(sessions);
+  let known = sorted.find((s) => s.bodyweight !== null)?.bodyweight ?? null;
+  return new Map(sorted.map((s) => {
+    if (s.bodyweight !== null) known = s.bodyweight;
+    return [s.id, { value: known, own: s.bodyweight !== null }];
+  }));
+}
+
+/** Weight actually moved, or null if it depends on an unknown bodyweight. */
+export function effectiveLoad(loadType, weight, bodyweight) {
+  if (loadType === 'external') return weight;
+  if (bodyweight === null) return null;
+  return loadType === 'assisted' ? Math.max(0, bodyweight - weight) : bodyweight + weight;
+}
+
+/** Epley formula; a single repetition is the maximum itself. */
+export const estimate1RM = (load, reps) => (reps <= 1 ? load : load * (1 + reps / 30));
+
+// In all values larger is better, so assistance counts as negative weight.
+const signedWeight = (loadType, weight) => (loadType === 'assisted' ? 0 - weight : weight);
+
+function toPoint(session, entries, bodyweight) {
+  const { loadType, metric, exerciseName } = entries[0];
+  const sets = entries.flatMap((e) => e.sets).filter((s) => s.type === 'work' && s.done && s.value > 0).map((s) => {
+    const load = effectiveLoad(loadType, s.weight, bodyweight.value);
+    return { ...s, load, e1rm: load === null ? null : estimate1RM(load, s.value), signed: signedWeight(loadType, s.weight) };
+  });
+  if (!sets.length) return null;
+  const reps = metric === 'reps';
+  const rank = (s) => (reps ? [s.e1rm ?? s.signed, s.value] : [s.value, s.signed]);
+  const best = sets.reduce((a, b) => {
+    const [x, y] = [rank(a), rank(b)];
+    return y[0] > x[0] + EPS || (Math.abs(y[0] - x[0]) <= EPS && y[1] > x[1]) ? b : a;
+  });
+  return {
+    sessionId: session.id,
+    startedAt: session.startedAt,
+    exerciseName,
+    loadType,
+    metric,
+    bodyweight: loadType === 'external' ? null : bodyweight,
+    sets,
+    best,
+    values: reps ? {
+      e1rm: max(sets.map((s) => s.e1rm)),
+      weight: max(sets.map((s) => s.signed)),
+      volume: sets.some((s) => s.load === null) ? null : sum(sets.map((s) => s.load * s.value)),
+      reps: max(sets.map((s) => s.value)),
+    } : {
+      seconds: max(sets.map((s) => s.value)),
+      total: sum(sets.map((s) => s.value)),
+    },
+  };
+}
+
+// The first metric is the one trends are based on.
+function metricsOf(points) {
+  if (points[0].metric === 'seconds') return ['seconds', 'total'];
+  return points[0].values.e1rm === null ? ['reps', 'weight'] : ['e1rm', 'weight', 'volume'];
+}
+
+// Repetitions alone say nothing while the weight changes, so there is no trend without bodyweight.
+function trendOf(points, metric) {
+  if (points.length < 2 || metric === 'reps') return null;
+  const from = points[Math.max(0, points.length - 1 - TREND_SPAN)].values[metric];
+  if (!from) return null;
+  const percent = Math.round((points.at(-1).values[metric] / from - 1) * 100);
+  return { percent, direction: Math.sign(percent) };
+}
+
+function stagnates(points, metric) {
+  if (points.length <= TREND_SPAN || metric === 'reps') return false;
+  const values = points.map((p) => p.values[metric]);
+  return max(values.slice(-TREND_SPAN)) <= max(values.slice(0, -TREND_SPAN)) + EPS;
+}
+
+/** Statistics of every exercise ever done, the most recent first. Points run from old to new. */
+export function exerciseStats(sessions) {
+  const weights = bodyweights(sessions);
+  const byId = new Map();
+  for (const session of oldestFirst(sessions)) {
+    const entries = new Map();
+    for (const { entry } of session.blocks.flatMap((b) => b.slots)) {
+      entries.set(entry.exerciseId, [...(entries.get(entry.exerciseId) ?? []), entry]);
+    }
+    for (const [id, list] of entries) {
+      const point = toPoint(session, list, weights.get(session.id));
+      if (!point) continue;
+      if (!byId.has(id)) byId.set(id, []);
+      byId.get(id).push(point);
+    }
+  }
+  const result = [...byId].map(([id, all]) => {
+    // A plan change from repetitions to seconds makes older values incomparable.
+    const points = all.filter((p) => p.metric === all.at(-1).metric);
+    const metrics = metricsOf(points);
+    const last = points.at(-1);
+    const best = Object.fromEntries(metrics.map((m) => [m, null]));
+    for (const point of points) {
+      point.records = [];
+      for (const m of metrics) {
+        if (best[m] && point.values[m] <= best[m].value + EPS) continue;
+        if (best[m]) point.records.push(m);
+        best[m] = { value: point.values[m], startedAt: point.startedAt };
+      }
+    }
+    return {
+      id,
+      name: last.exerciseName,
+      loadType: last.loadType,
+      metric: last.metric,
+      metrics,
+      points,
+      records: best,
+      trend: trendOf(points, metrics[0]),
+      stagnating: stagnates(points, metrics[0]),
+    };
+  });
+  return result.reverse().sort((a, b) => Date.parse(b.points.at(-1).startedAt) - Date.parse(a.points.at(-1).startedAt));
+}
+
+/** Change from the first to the latest training, or null if there is only one. */
+export function progressSinceStart({ points, metrics }) {
+  if (points.length < 2) return null;
+  const [first, last] = [points[0], points.at(-1)];
+  const from = first.values[metrics[0]];
+  return {
+    days: Math.round((Date.parse(last.startedAt) - Date.parse(first.startedAt)) / DAY),
+    weight: metrics.includes('weight') ? last.values.weight - first.values.weight : null,
+    percent: from && metrics[0] !== 'reps' ? Math.round((last.values[metrics[0]] / from - 1) * 100) : null,
+  };
+}
+
+export function overview(sessions, stats, nowMs) {
+  const last = oldestFirst(sessions).at(-1);
+  return {
+    sessions: sessions.length,
+    recent: sessions.filter((s) => nowMs - Date.parse(s.startedAt) < 28 * DAY).length,
+    records: stats.filter((e) => e.points.at(-1).sessionId === last?.id && e.points.at(-1).records.length).length,
+  };
+}

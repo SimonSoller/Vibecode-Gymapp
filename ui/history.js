@@ -1,5 +1,5 @@
 // Finished sessions: list, detail and corrections.
-import { countDoneSets, formatNumber, formatSet } from '../logic.js';
+import { countDoneSets, formatNumber, formatSet, parseBodyweight } from '../logic.js';
 import { h, dialog } from './dom.js';
 import { rirChips, setFields, setName } from './workout.js';
 
@@ -58,6 +58,24 @@ function renderDetail(app, session) {
     h('h1', { 'data-key': 'title' }, session.routineName),
     h('p', { class: 'muted', 'data-key': 'meta' },
       `${dateFormat.format(new Date(session.startedAt))} · ${summary(session)}`),
+    h('section', { class: 'card', 'data-key': 'bodyweight' },
+      h('label', { class: 'field' },
+        h('span', null, 'Körpergewicht an diesem Tag (kg)'),
+        h('input', {
+          type: 'text',
+          inputmode: 'decimal',
+          autocomplete: 'off',
+          placeholder: 'nicht eingetragen',
+          value: session.bodyweight === null ? '' : formatNumber(session.bodyweight),
+          oninput: (e) => {
+            const value = parseBodyweight(e.target.value);
+            e.target.setAttribute('aria-invalid', String(value === undefined));
+            if (value === undefined) return;
+            session.bodyweight = value;
+            save();
+          },
+          onblur: (e) => { e.target.value = e.target._value; e.target.removeAttribute('aria-invalid'); },
+        }))),
     ...session.blocks.map((block, b) => h('article', {
       class: `card block${block.slots.length > 1 ? ' superset' : ''}`, 'data-key': `${session.id}-block-${b}`,
     },
