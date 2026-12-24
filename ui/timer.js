@@ -46,7 +46,6 @@ export function initTimer(app) {
   function update() {
     const rest = app.state.active?.rest;
     bar.hidden = !rest;
-    document.body.classList.toggle('has-rest', !!rest);
     if (!rest) {
       $('rest-status').textContent = '';
       return;

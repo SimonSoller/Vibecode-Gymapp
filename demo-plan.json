@@ -91,7 +91,7 @@
       "range": [30,60],
       "restSeconds": 60,
       "startWeight": 0,
-      "sets": [{"targetRir":null},{"targetRir":null},{"targetRir":null}],
+      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[1,2]}],
       "note": "Becken gerade halten.",
       "weightStep": 2.5
     }

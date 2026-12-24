@@ -26,13 +26,12 @@ function hint(entry, action) {
   }[action] || '';
 }
 
+const rirTarget = ({ targetRir: [a, b] }) => `RIR ${a === b ? a : `${a}–${b}`}`;
+
 function targetText(entry, set) {
   const [lo, hi] = entry.range;
   let text = `Ziel ${lo === hi ? lo : `${lo}–${hi}`} ${entry.metric === 'seconds' ? 's' : 'Wdh'}`;
-  if (set.targetRir) {
-    const [a, b] = set.targetRir;
-    text += ` · RIR ${a === b ? a : `${a}–${b}`}`;
-  }
+  if (set.targetRir) text += ` · ${rirTarget(set)}`;
   return text;
 }
 
@@ -225,6 +224,8 @@ function renderSet(app, entry, pos, isNext) {
   const open = samePos(ui.open, pos);
   const suggested = !set.done && set.suggestion && !sameLoad(set, set.suggestion) && formatSet(entry, set.suggestion);
   const edited = set.previous && !sameLoad(set, set.previous);
+  // Once a set is done, its logged RIR is part of the set text.
+  const target = !set.done && set.targetRir && rirTarget(set);
   let info = null;
   if (!open && !set.done) {
     if (edited) info = `Vorher: ${formatSet(entry, set.previous)}`;
@@ -238,14 +239,15 @@ function renderSet(app, entry, pos, isNext) {
     h('button', {
       type: 'button',
       class: 'set-summary',
-      'aria-label': `${name} ${open ? 'schließen' : 'ändern'}: ${formatSet(entry, set)}${info ? `, ${info}` : ''}`,
+      'aria-label': `${name} ${open ? 'schließen' : 'ändern'}: ${formatSet(entry, set)}${target ? `, Ziel ${target}` : ''}${info ? `, ${info}` : ''}`,
       'aria-expanded': String(open),
       onclick: () => { ui.open = open ? null : pos; app.render(); },
     },
     h('span', { class: 'badge' }, warmup ? 'W' : name.replace('Satz ', '')),
     h('span', { class: 'set-text' },
       h('span', null, formatSet(entry, set)),
-      info && h('small', null, info))),
+      info && h('small', null, info)),
+    target && h('span', { class: 'target-rir' }, target)),
     h('button', {
       type: 'button',
       class: 'btn check',

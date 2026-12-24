@@ -68,7 +68,7 @@ const app = {
       if (tab.dataset.tab === state.tab) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     }
-    if (top) window.scrollTo(0, 0);
+    if (top) main.scrollTop = 0;
   },
 
   reveal(selector) {
@@ -231,6 +231,10 @@ async function start() {
     syncWakeLock(!!state.active);
     app.updateTimer();
   });
+  // iOS may leave the page shifted after the keyboard closes.
+  document.addEventListener('focusout', () => setTimeout(() => {
+    if (!document.activeElement?.matches('input, textarea')) window.scrollTo(0, 0);
+  }, 100));
   syncWakeLock(!!state.active);
   registerServiceWorker();
 }
