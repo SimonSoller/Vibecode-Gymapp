@@ -56,13 +56,19 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 - iOS wechselt dabei zur Kurzbefehle-App. Einen laufenden Timer kann die App nicht anhalten.
 - Im Training bleibt der Bildschirm per Wake Lock an, soweit iOS es unterstützt.
 
+### Auswertung
+- Übersicht aller je gemachten Übungen, auch solcher, die nicht mehr im Plan stehen: bester Satz des letzten Trainings, Trend gegenüber dem Stand vor bis zu 4 Trainings, Mini-Kurve. „Stagniert“ heißt: 4 Trainings ohne neue Bestleistung.
+- Details je Übung: Kurve für geschätzte Maximalkraft, Gewicht oder Volumen, Bestleistungen, Fortschritt seit Beginn und alle Trainings.
+- Ohne jeden Körpergewichtseintrag gibt es bei Übungen mit Körpergewicht oder Unterstützung nur Gewicht und Wiederholungen, keinen Trend.
+
 ### Verlauf
 - Liste vergangener Trainings mit Details.
-- Sätze und Trainings nachträglich korrigieren oder löschen.
+- Sätze, Körpergewicht und Trainings nachträglich korrigieren oder löschen.
 
 ### Daten
 - Plan importieren, mit Prüfung und verständlicher Fehlermeldung.
 - Sicherungsdatei erstellen und wiederherstellen. Vor dem Überschreiben wird nachgefragt.
+- Ältere Trainings aus einer Datei hinzufügen, ohne Plan oder vorhandene Trainings zu ändern (Typ `workout-tracker-history`, sonst aufgebaut wie eine Sicherung).
 - CSV-Export der Historie für eigene Auswertungen.
 
 ## 4. Progression
@@ -91,7 +97,7 @@ Doppelte Progression: erst Wiederholungen, dann Gewicht. Ein Satz endet an der O
 | `bodyweight` | Zusatzgewicht (auch 0) | Körpergewicht + Zusatzgewicht | mehr Zusatzgewicht |
 | `assisted` | Unterstützung als positive Zahl | Körpergewicht − Unterstützung | weniger Unterstützung |
 
-Volumen und geschätztes 1RM rechnen immer mit der effektiven Last. Das Körpergewicht wird pro Training gespeichert und aus dem letzten Training vorausgefüllt.
+Volumen und geschätztes 1RM (Epley) rechnen immer mit der effektiven Last. Das Körpergewicht wird pro Training gespeichert und aus dem letzten Training vorausgefüllt. Jedes Training rechnet mit seinem eigenen Wert, spätere Änderungen des Körpergewichts verfälschen ältere Trainings also nicht. Fehlt der Eintrag, gilt der letzte davor, sonst der erste danach.
 
 ## 5. Datenformate
 
@@ -182,9 +188,10 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 - [ ] Als `plan.json` auf dem iPhone importieren (nicht ins Repo)
 
 ### Phase 3 – Auswertung
-- [ ] Hevy-CSV-Import
-- [ ] Diagramme für Volumen, Wiederholungen, Dauer, Maximalgewicht und geschätztes 1RM (Epley)
-- [ ] Markierung von Bestleistungen
+- [x] Ältere Trainings aus einer Datei übernehmen
+- [x] Auswertung je Übung mit Kurven für geschätztes 1RM, Gewicht und Volumen
+- [x] Markierung von Bestleistungen
+- [ ] Gesamtverlauf über alle Trainings (Volumen, Wiederholungen, Dauer)
 
 ### Phase 4 – Komfort
 - [ ] Plan-Editor in der App

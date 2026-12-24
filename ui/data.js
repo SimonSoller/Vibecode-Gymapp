@@ -1,6 +1,6 @@
 // Plan import, backup, restore, CSV export and rest timer setup.
 import {
-  backupFilename, createBackup, csvFilename, sessionsToCsv, validateBackup, validatePlan,
+  backupFilename, createBackup, csvFilename, sessionsToCsv, validateBackup, validateHistory, validatePlan,
 } from '../formats.js';
 import { h, dialog, showError, toast } from './dom.js';
 import { shareFile } from './share.js';
@@ -116,6 +116,21 @@ function restoreBackup(app) {
   });
 }
 
+function importSessions(app) {
+  pickFile('.json,application/json', async (text) => {
+    const json = parseJson(text);
+    const result = json ? validateHistory(json.value) : { ok: false, errors: ['Die Datei ist kein gültiges JSON.'] };
+    if (!result.ok) {
+      await reportErrors('Trainings nicht importiert', result.errors);
+      return;
+    }
+    const added = await app.addSessions(result.sessions);
+    if (added === null) return;
+    if (added === 0) toast('Alle Trainings sind schon vorhanden');
+    else toast(added === 1 ? '1 Training hinzugefügt' : `${added} Trainings hinzugefügt`);
+  });
+}
+
 export function renderData(app) {
   const { plan, sessions, active } = app.state;
   const button = (label, onclick, props) => h('button', { type: 'button', class: 'btn wide', onclick, ...props }, label);
@@ -133,6 +148,10 @@ export function renderData(app) {
       button('Sicherung wiederherstellen', () => restoreBackup(app)),
       button('CSV exportieren', () => exportCsv(app).catch((e) => showError('CSV-Export fehlgeschlagen.', e)),
         { disabled: sessions.length === 0 })),
+    h('section', { class: 'card', 'data-key': 'history' },
+      h('h2', null, 'Ältere Trainings'),
+      h('p', { class: 'muted' }, 'Fügt Trainings aus einer Datei hinzu. Plan und vorhandene Trainings bleiben unverändert.'),
+      button('Trainings importieren', () => importSessions(app))),
     h('section', { class: 'card', 'data-key': 'timer' },
       h('h2', null, 'Pausentimer'),
       h('p', { class: 'muted' }, 'Nach jedem Arbeitssatz startet der Timer des iPhones. Dafür brauchst du einmalig einen Kurzbefehl:'),

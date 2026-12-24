@@ -104,6 +104,13 @@ export async function saveSession(session) {
   await run('sessions', 'readwrite', (tx) => { tx.objectStore('sessions').put(copy); });
 }
 
+export async function addSessions(sessions) {
+  const copy = structuredClone(sessions);
+  await run('sessions', 'readwrite', (tx) => {
+    for (const session of copy) tx.objectStore('sessions').put(session);
+  });
+}
+
 export async function deleteSession(id) {
   await run('sessions', 'readwrite', (tx) => { tx.objectStore('sessions').delete(id); });
 }

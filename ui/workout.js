@@ -105,7 +105,7 @@ function toggleDone(app, pos) {
   }
 }
 
-function stepper({ label, text, inputmode, minus, plus, onfocus, oninput, key }) {
+function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
   return h('div', { class: 'stepper', 'data-key': key },
     h('span', { class: 'stepper-label' }, label),
     h('button', {
@@ -118,6 +118,7 @@ function stepper({ label, text, inputmode, minus, plus, onfocus, oninput, key })
       enterkeyhint: 'done',
       'aria-label': label,
       value: text,
+      placeholder,
       onfocus: (e) => { onfocus?.(); e.target.select(); },
       oninput,
       onblur: (e) => { e.target.value = e.target._value; },
@@ -147,7 +148,8 @@ export function setFields({ entry, set, exercise, linked, onChange }) {
     stepper({
       key: 'weight',
       label: WEIGHT_LABEL[entry.loadType],
-      text: formatNumber(set.weight),
+      text: set.weight ? formatNumber(set.weight) : '',
+      placeholder: '-',
       inputmode: 'decimal',
       minus: weightButton(-1),
       plus: weightButton(1),

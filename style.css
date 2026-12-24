@@ -223,6 +223,35 @@ main > .workout-head {
 .version { text-align: center; font-size: .875rem; }
 .card ol { margin: 0; padding-left: 20px; }
 
+/* Evaluation */
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tile strong { display: block; font-size: 1.5rem; line-height: 1.2; }
+.tile span { color: var(--muted); font-size: .8125rem; }
+.sessions .stat { flex-direction: row; align-items: center; gap: 12px; }
+.stat-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.stat-trend { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 4px; font-size: .875rem; }
+.stat-head { display: flex; justify-content: space-between; gap: 8px; }
+.record { flex: none; font-size: .875rem; }
+.spark { width: 72px; height: 28px; }
+.metrics { display: flex; flex-wrap: wrap; gap: 6px; }
+.metrics .btn { flex: 1 1 auto; padding: 8px; font-size: .875rem; }
+.readout { display: flex; align-items: baseline; justify-content: space-between; margin: 12px 0 4px; }
+.readout strong { font-size: 1.5rem; }
+/* Swiping up and down still scrolls the page. */
+.chart { display: block; width: 100%; height: auto; margin-bottom: 8px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.chart text { fill: var(--muted); font-size: 12px; }
+.chart .grid line { stroke: var(--line); }
+.chart .cursor { stroke: var(--muted); stroke-dasharray: 2 3; }
+.line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart circle, .spark circle { fill: var(--accent); }
+.chart circle { stroke: var(--card); stroke-width: 2; }
+.chart .selected { stroke: var(--text); }
+dl { margin: 0; }
+dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+dt { color: var(--muted); }
+dd { display: flex; flex-direction: column; margin: 0; text-align: right; }
+.since { margin: 10px 0 0; }
+
 /* Bottom bar */
 #bottom { position: relative; flex: none; z-index: 3; }
 #tabs {
@@ -238,6 +267,8 @@ main > .workout-head {
   border-top: 3px solid transparent;
   background: none;
   color: var(--muted);
+  padding: 0 2px;
+  font-size: .875rem;
   font-weight: 600;
 }
 #tabs button[aria-current="page"] { color: var(--accent); border-top-color: var(--accent); }

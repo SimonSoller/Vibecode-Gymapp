@@ -238,13 +238,20 @@ export function parseNumber(str) {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Bodyweight field: null when left empty, undefined when it cannot be right. */
+export function parseBodyweight(text) {
+  if (text.trim() === '') return null;
+  const n = parseNumber(text);
+  return n !== null && n >= 30 && n <= 300 ? n : undefined;
+}
+
 export function formatNumber(n) {
   return n.toLocaleString('de-DE', { maximumFractionDigits: 2, useGrouping: false });
 }
 
 export function formatWeight(loadType, weight) {
+  if (!weight) return '-';
   if (loadType === 'external') return `${formatNumber(weight)} kg`;
-  if (!weight) return 'KG';
   return loadType === 'assisted' ? `\u2212${formatNumber(weight)} kg` : `KG + ${formatNumber(weight)} kg`;
 }
 

@@ -7,6 +7,8 @@ const ACTIONS = ['start', 'increase', 'more-reps', 'plus-one', 'repeat', 'decrea
 const RESERVED_IDS = ['__proto__', 'constructor', 'prototype'];
 const MAX_ERRORS = 20;
 const BACKUP_TYPE = 'workout-tracker-backup';
+// Only sessions; restoring it as a backup would erase the plan, so it has a type of its own.
+const HISTORY_TYPE = 'workout-tracker-history';
 
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNumber = (v, min = 0, max = Number.MAX_VALUE) => Number.isFinite(v) && v >= min && v <= max;
@@ -241,6 +243,15 @@ function readActive(raw, at, plan) {
     slot.options = slot.options.filter((id) => id === slot.entry.exerciseId || known.has(id));
   }
   return { session };
+}
+
+/** Sessions to add, from a history file or from a backup, whose plan and active workout are ignored. */
+export function validateHistory(raw) {
+  if (!isObject(raw) || ![HISTORY_TYPE, BACKUP_TYPE].includes(raw.type)) {
+    return { ok: false, errors: ['Trainings: Das ist keine Datei mit Trainings dieser App.'] };
+  }
+  const result = validateBackup({ ...raw, type: BACKUP_TYPE, plan: null, active: null });
+  return result.ok ? { ok: true, sessions: result.data.sessions } : result;
 }
 
 export function validateBackup(raw) {

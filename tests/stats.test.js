@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseBodyweight } from '../logic.js';
+import * as S from '../stats.js';
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+/** Sets are [weight, value]; day counts from 1 January 2030. */
+const session = (day, sets, { bodyweight = null, loadType = 'external', metric = 'reps', id = 'x', type = 'work', done = true } = {}) => ({
+  id: `s${day}`, startedAt: new Date(Date.UTC(2030, 0, day, 10)).toISOString(), bodyweight,
+  blocks: [{ slots: [{ entry: { exerciseId: id, exerciseName: id.toUpperCase(), loadType, metric,
+    sets: sets.map(([weight, value]) => ({ type, weight, value, rir: null, done })) } }] }],
+});
+const one = (sessions) => S.exerciseStats(sessions)[0];
+
+test('each session is evaluated with its own bodyweight', () => {
+  const o = (bodyweight) => ({ bodyweight, loadType: 'assisted' });
+  const { points } = one([session(1, [[20, 10]], o(80)), session(8, [[20, 10]], o(84)), session(15, [[20, 10]], o(76))]);
+  assert.deepEqual(points.map((p) => p.values.volume), [600, 640, 560]);
+  near(points[0].values.e1rm, 80);
+  // Later changes of bodyweight leave earlier trainings alone.
+  const more = one([session(1, [[20, 10]], o(80)), session(22, [[20, 10]], o(100))]);
+  assert.equal(more.points[0].values.volume, 600);
+});
+
+test('missing bodyweight: last known before, else first after, else unknown', () => {
+  const list = [session(1, []), session(2, [], { bodyweight: 80 }), session(3, []), session(4, [], { bodyweight: 82 }), session(5, [])];
+  assert.deepEqual([...S.bodyweights([...list].reverse()).values()].map((b) => [b.value, b.own]),
+    [[80, false], [80, true], [80, false], [82, true], [82, false]]);
+  const unknown = one([session(1, [[20, 8]], { loadType: 'assisted' }), session(2, [[15, 8]], { loadType: 'assisted' })]);
+  assert.deepEqual(unknown.metrics, ['reps', 'weight']);
+  assert.equal(unknown.records.weight.value, -15);
+});
+
+test('loads: external, added and assisted, never negative', () => {
+  assert.equal(S.effectiveLoad('external', 50, null), 50);
+  assert.equal(S.effectiveLoad('bodyweight', 5, 80), 85);
+  assert.equal(S.effectiveLoad('assisted', 20, 80), 60);
+  assert.equal(S.effectiveLoad('assisted', 90, 80), 0);
+  assert.equal(S.effectiveLoad('assisted', 20, null), null);
+  near(S.estimate1RM(100, 1), 100);
+  near(S.estimate1RM(90, 10), 120);
+});
+
+test('only done work sets count, the best set is the strongest', () => {
+  assert.deepEqual(S.exerciseStats([session(1, [[50, 5]], { type: 'warmup' }), session(2, [[50, 5]], { done: false }), session(3, [[50, 0]])]), []);
+  const point = one([session(1, [[50, 6], [45, 12], [50, 5]])]).points[0];
+  assert.deepEqual([point.best.weight, point.best.value], [45, 12]);
+  assert.equal(point.values.weight, 50);
+  assert.equal(point.values.volume, 300 + 540 + 250);
+});
+
+test('records mark real improvements, not the first training or a tie', () => {
+  const s = one([session(1, [[50, 10]]), session(8, [[50, 10]]), session(15, [[50, 11]]), session(22, [[55, 6]])]);
+  assert.deepEqual(s.points.map((p) => p.records), [[], [], ['e1rm', 'volume'], ['weight']]);
+  assert.equal(s.records.weight.startedAt, s.points[3].startedAt);
+  assert.equal(s.records.volume.value, 550);
+});
+
+test('trend looks back 4 trainings; stagnation needs 4 without a new best', () => {
+  const run = (...reps) => one(reps.map((r, i) => session(1 + i * 7, [[30, r]])));
+  assert.equal(run(10).trend, null);
+  assert.deepEqual(run(15, 15, 18).trend, { percent: 7, direction: 1 }); // 45 -> 48
+  assert.equal(run(1, 10, 10, 10, 10, 10).trend.direction, 0);
+  assert.equal(run(10, 9, 10, 8, 10).stagnating, true);
+  assert.equal(run(10, 9, 10, 8).stagnating, false);
+  assert.equal(run(10, 9, 11, 8, 10).stagnating, false);
+});
+
+test('progress, overview, order and seconds', () => {
+  const sessions = [session(1, [[50, 10]]), session(15, [[60, 10]]), session(16, [[0, 30], [0, 45]], { id: 'plank', loadType: 'bodyweight', metric: 'seconds' })];
+  const stats = S.exerciseStats(sessions);
+  assert.deepEqual(stats.map((e) => e.id), ['plank', 'x']);
+  assert.deepEqual(stats[0].points[0].values, { seconds: 45, total: 75 });
+  assert.deepEqual(S.progressSinceStart(stats[1]), { days: 14, weight: 10, percent: 20 });
+  assert.equal(S.progressSinceStart(stats[0]), null);
+  assert.deepEqual(S.overview(sessions, stats, Date.UTC(2030, 1, 5)), { sessions: 3, recent: 2, records: 0 });
+  assert.deepEqual(S.overview([], [], 0), { sessions: 0, recent: 0, records: 0 });
+});
+
+test('parseBodyweight: empty is allowed, typos are not', () => {
+  assert.equal(parseBodyweight(' '), null);
+  assert.equal(parseBodyweight('80,5'), 80.5);
+  for (const bad of ['8', '805', 'x', '-80']) assert.equal(parseBodyweight(bad), undefined);
+});

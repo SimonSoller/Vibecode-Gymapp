@@ -1,5 +1,5 @@
 // Training tab without an active workout.
-import { createSession, estimateMinutes, formatNumber, lastBodyweight, parseNumber, readyToIncrease } from '../logic.js';
+import { createSession, estimateMinutes, formatNumber, lastBodyweight, parseBodyweight, readyToIncrease } from '../logic.js';
 import { h, showError } from './dom.js';
 import { importPlan, loadDemoPlan } from './data.js';
 
@@ -28,10 +28,9 @@ export function renderHome(app) {
   const ready = readyToIncrease(plan, routineId, sessions);
 
   function start() {
-    const text = bodyweight.trim();
-    const weight = text === '' ? null : parseNumber(text);
-    if (text !== '' && weight === null) {
-      showError('Körpergewicht ist keine gültige Zahl.');
+    const weight = parseBodyweight(bodyweight);
+    if (weight === undefined) {
+      showError('Das Körpergewicht muss zwischen 30 und 300 kg liegen.');
       return;
     }
     app.startWorkout(createSession(plan, routineId, sessions, {
@@ -64,7 +63,8 @@ export function renderHome(app) {
           value: bodyweight,
           placeholder: 'optional',
           oninput: (e) => { ui.bodyweight = e.target.value; app.render(); },
-        }))),
+        })),
+      h('small', null, 'Wird mit diesem Training gespeichert und fließt in die Auswertung ein.')),
     ready.length > 0 && h('section', { class: 'card ready', 'data-key': 'ready' },
       h('h2', null, 'Steigerung steht an'),
       h('ul', null, ready.map((name) => h('li', null, name)))),

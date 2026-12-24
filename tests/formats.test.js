@@ -176,3 +176,16 @@ test('validatePlan: sets is a count, the older list form still works', () => {
   for (const sets of [3, [{ targetRir: [1, 2] }, {}, {}]]) assert.deepEqual(plan(sets).plan.exercises[0].sets, [{}, {}, {}]);
   for (const sets of [0, 21, 1.5, '3', [], null, undefined]) assert.equal(plan(sets).ok, false);
 });
+
+test('validateHistory takes sessions only, and a history file cannot be restored as a backup', () => {
+  const input = backup();
+  const result = F.validateHistory(input);
+  assert.deepEqual(result, { ok: true, sessions: F.validateBackup(input).data.sessions });
+  assert.ok(result.sessions.length > 0);
+  const file = { type: 'workout-tracker-history', schemaVersion: 1, sessions: input.sessions };
+  assert.deepEqual(F.validateHistory(file), result);
+  assert.equal(F.validateBackup(file).ok, false);
+  for (const bad of [null, [], {}, { ...file, sessions: [{}] }, { ...file, sessions: undefined }]) {
+    assert.equal(F.validateHistory(bad).ok, false);
+  }
+});
