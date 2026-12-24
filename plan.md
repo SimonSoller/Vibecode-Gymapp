@@ -64,6 +64,7 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 
 ### Verlauf
 - Liste vergangener Trainings mit Details.
+- Jedes Training zeigt eine Zusammenfassung (nach dem Beenden direkt sichtbar): Gesamtvolumen, Veränderung zum letzten Training derselben Routine, neue Bestleistungen und je Übung den besten Satz mit Vergleich zum vorigen Mal. Spätere Trainings ändern sie nicht.
 - Sätze, Körpergewicht und Trainings nachträglich korrigieren oder löschen.
 
 ### Daten
@@ -71,6 +72,7 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 - Sicherungsdatei erstellen und wiederherstellen. Vor dem Überschreiben wird nachgefragt.
 - Fehlende Trainings aus einer Datei oder der Sicherung eines anderen Geräts hinzufügen, ohne Plan oder vorhandene Trainings zu ändern (Typ `workout-tracker-history`, sonst aufgebaut wie eine Sicherung).
 - CSV-Export der Historie für eigene Auswertungen.
+- Alle Trainings auf einmal löschen, nach zweimaligem Bestätigen. Plan und ein laufendes Training bleiben erhalten.
 
 ## 4. Progression
 

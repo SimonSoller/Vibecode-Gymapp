@@ -1,6 +1,8 @@
 // Finished sessions: list, detail and corrections.
 import { countDoneSets, formatNumber, formatSet, parseBodyweight } from '../logic.js';
+import { sessionSummary } from '../stats.js';
 import { h, dialog } from './dom.js';
+import { formatValue, METRIC_NAMES, signed } from './stats.js';
 import { rirChips, setFields, setName } from './workout.js';
 
 const dateFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -14,6 +16,36 @@ function summary(session) {
   parts.push(done === 1 ? '1 Satz' : `${done} Sätze`);
   if (session.bodyweight !== null) parts.push(`${formatNumber(session.bodyweight)} kg`);
   return parts.join(' · ');
+}
+
+function changeText({ first, percent }) {
+  if (first) return 'Neu';
+  if (percent === null) return null;
+  if (percent === 0) return '→ gleich';
+  return `${percent > 0 ? '↗' : '↘'} ${signed(percent)} %`;
+}
+
+function summaryCard(sessions, id) {
+  const result = sessionSummary(sessions, id);
+  if (!result) return null;
+  const { exercises, volume, percent } = result;
+  const records = exercises.filter((e) => e.records.length);
+  const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, value), h('span', null, label));
+  return h('section', { class: 'card summary', 'data-key': 'recap' },
+    h('h2', null, 'Zusammenfassung'),
+    h('div', { class: 'tiles' },
+      volume !== null && tile(formatValue('volume', volume), 'Volumen'),
+      percent !== null && tile(`${signed(percent)} %`, 'Volumen zum letzten Mal'),
+      tile(records.length, records.length === 1 ? 'neue Bestleistung' : 'neue Bestleistungen')),
+    records.length > 0 && [
+      h('h3', null, 'Neue Bestleistungen'),
+      h('ul', null, records.map((e) => h('li', null,
+        `★ ${e.name}: ${e.records.map((m) => `${METRIC_NAMES[m]} ${formatValue(m, e.values[m], e.loadType)}`).join(', ')}`))),
+    ],
+    h('h3', null, 'Übungen'),
+    h('ul', null, exercises.map((e) => h('li', null,
+      h('div', { class: 'stat-head' }, h('strong', null, e.name), h('span', { class: 'record' }, changeText(e))),
+      h('span', { class: 'muted' }, formatSet(e, { ...e.best, rir: null }))))));
 }
 
 async function removeSession(app, session) {
@@ -58,6 +90,7 @@ function renderDetail(app, session) {
     h('h1', { 'data-key': 'title' }, session.routineName),
     h('p', { class: 'muted', 'data-key': 'meta' },
       `${dateFormat.format(new Date(session.startedAt))} · ${summary(session)}`),
+    summaryCard(app.state.sessions, session.id),
     h('section', { class: 'card', 'data-key': 'bodyweight' },
       h('label', { class: 'field' },
         h('span', null, 'Körpergewicht an diesem Tag (kg)'),

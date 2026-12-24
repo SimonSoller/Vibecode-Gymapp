@@ -137,6 +137,47 @@ export function exerciseStats(sessions) {
   return result.reverse().sort((a, b) => Date.parse(b.points.at(-1).startedAt) - Date.parse(a.points.at(-1).startedAt));
 }
 
+/** One training compared with those before it, or null if it has no evaluated exercise. */
+export function sessionSummary(sessions, sessionId) {
+  const sorted = oldestFirst(sessions);
+  const index = sorted.findIndex((s) => s.id === sessionId);
+  if (index < 0) return null;
+  const session = sorted[index];
+  // Later trainings must not change records, bodyweight or the metric.
+  const earlier = sorted.slice(0, index);
+  const stats = exerciseStats([...earlier, session]);
+  const byId = new Map(stats.map((e) => [e.id, e]));
+  const ids = new Set(session.blocks.flatMap((b) => b.slots).map((slot) => slot.entry.exerciseId));
+  const exercises = [...ids].flatMap((id) => {
+    const exercise = byId.get(id);
+    const point = exercise?.points.at(-1);
+    if (point?.sessionId !== sessionId) return [];
+    const { name, loadType, metric, metrics, points } = exercise;
+    const main = metrics[0];
+    const before = points.at(-2)?.values[main];
+    return [{
+      id, name, loadType, metric, best: point.best, records: point.records, values: point.values,
+      first: points.length === 1,
+      percent: before && main !== 'reps' ? Math.round((point.values[main] / before - 1) * 100) : null,
+    }];
+  });
+  if (!exercises.length) return null;
+  // Null if no exercise of that training has a known volume.
+  const volumeOf = (id) => {
+    const known = stats.flatMap((e) => e.points).filter((p) => p.sessionId === id)
+      .map((p) => p.values.volume).filter((v) => v !== undefined && v !== null);
+    return known.length ? sum(known) : null;
+  };
+  const volume = volumeOf(sessionId);
+  const last = earlier.findLast((s) => s.routineId === session.routineId && s.routineName === session.routineName);
+  const lastVolume = last ? volumeOf(last.id) : null;
+  return {
+    exercises,
+    volume,
+    percent: volume !== null && lastVolume ? Math.round((volume / lastVolume - 1) * 100) : null,
+  };
+}
+
 /** Change from the first to the latest training, or null if there is only one. */
 export function progressSinceStart({ points, metrics }) {
   if (points.length < 2) return null;

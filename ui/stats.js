@@ -4,15 +4,15 @@ import { exerciseStats, overview, progressSinceStart } from '../stats.js';
 import { lineChart, sparkline } from './chart.js';
 import { h } from './dom.js';
 
-const METRIC_NAMES = {
+export const METRIC_NAMES = {
   e1rm: 'Maximalkraft', weight: 'Gewicht', volume: 'Volumen', reps: 'Wiederholungen', seconds: 'Längster Satz', total: 'Gesamtzeit',
 };
 const dateFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const date = (iso) => dateFormat.format(new Date(iso));
 const grouped = (n) => Math.round(n).toLocaleString('de-DE');
-const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${formatNumber(Math.abs(n))}`;
+export const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${formatNumber(Math.abs(n))}`;
 
-function formatValue(metric, value, loadType) {
+export function formatValue(metric, value, loadType) {
   if (metric === 'e1rm') return `${formatNumber(Math.round(value * 10) / 10)} kg`;
   if (metric === 'weight') return formatWeight(loadType, Math.abs(value));
   if (metric === 'volume') return `${grouped(value)} kg`;

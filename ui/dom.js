@@ -78,20 +78,24 @@ function syncValue(prev, next) {
 export function dialog({ title, text, items, ok = 'OK', cancel = 'Abbrechen', danger = false }) {
   return new Promise((resolve) => {
     let result = false;
+    const confirm = h('button', {
+      type: 'button',
+      class: `btn ${danger ? 'danger' : 'primary'}`,
+      disabled: danger,
+      onclick: () => { result = true; el.close(); },
+    }, ok);
     const el = h('dialog', { 'aria-labelledby': 'dialog-title' },
       h('h2', { id: 'dialog-title' }, title),
       text && h('p', null, text),
       items && h('ul', null, items.map((item) => h('li', null, item))),
       h('div', { class: 'dialog-actions' },
         cancel && h('button', { type: 'button', class: 'btn', onclick: () => el.close() }, cancel),
-        h('button', {
-          type: 'button',
-          class: `btn ${danger ? 'danger' : 'primary'}`,
-          onclick: () => { result = true; el.close(); },
-        }, ok)));
+        confirm));
     el.addEventListener('close', () => { el.remove(); resolve(result); });
     document.body.append(el);
     el.showModal();
+    // The second tap of a double tap on the button that opened this dialog must not confirm it.
+    if (danger) setTimeout(() => { confirm.disabled = false; }, 700);
   });
 }
 

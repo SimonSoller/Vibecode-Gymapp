@@ -90,3 +90,44 @@ test('parseBodyweight: empty is allowed, typos are not', () => {
   assert.equal(parseBodyweight('80,5'), 80.5);
   for (const bad of ['8', '805', 'x', '-80']) assert.equal(parseBodyweight(bad), undefined);
 });
+
+test('session summary: records, change and order, unaffected by later trainings', () => {
+  const day = (n, ...list) => {
+    const made = list.map(([id, sets, options]) => session(n, sets, { id, ...options }));
+    return { ...made[0], routineId: 'a', routineName: 'A', blocks: made.flatMap((s) => s.blocks) };
+  };
+  const first = day(1, ['x', [[50, 10]]], ['y', [[20, 10]]]);
+  const second = day(8, ['y', [[20, 10]]], ['x', [[55, 10]]], ['z', [[10, 10]]]);
+  const later = day(15, ['x', [[100, 10]]]);
+  const result = S.sessionSummary([later, second, first], 's8');
+  assert.deepEqual(result, S.sessionSummary([first, second], 's8'));
+  assert.deepEqual(result.exercises.map((e) => [e.id, e.first, e.percent, e.records]), [
+    ['y', false, 0, []], ['x', false, 10, ['e1rm', 'weight', 'volume']], ['z', true, null, []],
+  ]);
+  assert.equal(result.exercises[1].best.weight, 55);
+  assert.equal(result.exercises[1].values.weight, 55);
+  assert.equal(result.volume, 200 + 550 + 100);
+  assert.equal(result.percent, 21); // 700 -> 850
+});
+
+test('session summary compares volume with the same routine only', () => {
+  const of = (n, weight, routineId, routineName) => ({ ...session(n, [[weight, 10]]), routineId, routineName });
+  const list = [of(1, 50, 'a', 'A'), of(2, 80, 'b', 'A'), of(3, 90, 'a', 'B'), of(4, 60, 'a', 'A')];
+  assert.equal(S.sessionSummary(list, 's4').percent, 20);
+  assert.equal(S.sessionSummary(list, 's3').percent, null);
+  assert.equal(S.sessionSummary([of(1, 0, 'a', 'A'), of(2, 50, 'a', 'A')], 's2').percent, null);
+});
+
+test('session summary: unknown values and empty trainings', () => {
+  const assisted = { loadType: 'assisted' };
+  const unknown = [session(1, [[20, 8]], assisted), session(2, [[15, 8]], assisted)];
+  const result = S.sessionSummary(unknown, 's2');
+  assert.equal(result.volume, null);
+  assert.equal(result.exercises[0].percent, null); // repetitions are the main metric
+  const hold = session(3, [[0, 30]], { id: 'plank', metric: 'seconds' });
+  const mixed = { ...hold, blocks: [...hold.blocks, ...session(3, [[50, 10]]).blocks] };
+  assert.equal(S.sessionSummary([mixed], 's3').volume, 500);
+  assert.equal(S.sessionSummary([session(1, [[0, 10]]), session(2, [[50, 10]])], 's2').exercises[0].percent, null);
+  assert.equal(S.sessionSummary([session(1, [[50, 5]], { done: false })], 's1'), null);
+  assert.equal(S.sessionSummary(unknown, 'missing'), null);
+});

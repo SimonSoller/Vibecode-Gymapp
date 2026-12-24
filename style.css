@@ -251,6 +251,8 @@ dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 8p
 dt { color: var(--muted); }
 dd { display: flex; flex-direction: column; margin: 0; text-align: right; }
 .since { margin: 10px 0 0; }
+.summary h3 { margin: 12px 0 4px; font-size: 1rem; }
+.summary li + li { margin-top: 6px; }
 
 /* Bottom bar */
 #bottom { position: relative; flex: none; z-index: 3; }
