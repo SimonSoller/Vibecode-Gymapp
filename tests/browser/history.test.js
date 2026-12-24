@@ -1,0 +1,212 @@
+// Evaluation and history of finished trainings, with numbers worked out by hand.
+import assert from 'node:assert/strict';
+import { appTest, daysAgo, onBoth, training } from './helpers.js';
+
+// Friday 20.03.2026 is "today". Kniebeuge, work sets:
+//   08.02.: 20×10, 20×10, 10×5   Epley 20 × (1 + 10/30) = 26.67 kg, volume 450 kg
+//   06.03.: 30×10, 30×8    Epley 40 kg,                     volume 300 + 240 = 540 kg
+//   13.03.: 32.5×8, 32.5×6 Epley 32.5 × (1 + 8/30) = 41.17, volume 260 + 195 = 455 kg
+// Liegestütz once on 06.03. with 12 and 11 repetitions at 80 kg: 65 % of the body = 52 kg,
+//   Epley 52 × (1 + 12/30) = 72.8 kg, volume 52 × 23 = 1196 kg.
+const sessions = () => [
+  training({ id: 's0', date: daysAgo(40), done: { 'demo-kniebeuge': [[20, 10], [20, 10], [10, 5]] } }),
+  training({ id: 's1', date: daysAgo(14), bodyweight: 80, done: { 'demo-kniebeuge': [[30, 10], [30, 8]], 'demo-liegestuetz': [[0, 12], [0, 11]] } }),
+  training({ id: 's2', date: daysAgo(7), done: { 'demo-kniebeuge': [[32.5, 8], [32.5, 6]] } }),
+];
+
+const stats = async (app, list = sessions()) => {
+  await app.seed({ sessions: list });
+  await app.tab('Auswertung');
+};
+const openStats = async (app, name) => {
+  await app.button(new RegExp(`^${name} `)).click();
+  await app.heading(name).waitFor();
+};
+const text = (locator) => locator.innerText().then((t) => t.replace(/\s+/g, ' '));
+
+onBoth('the list and the detail of an exercise show the computed numbers', async (app) => {
+  const { page } = app;
+  await stats(app);
+  const overview = await text(app.main());
+  assert.match(overview, /3 Trainings 2 in 4 Wochen 1 Bestleistung zuletzt/);
+  assert.match(await text(app.button(/^Kniebeuge /)), /^Kniebeuge 32,5 kg × 8 vor 7 Tagen ↗ \+54 %$/);
+  assert.match(await text(app.button(/^Liegestütz /)), /^Liegestütz - × 12 vor 2 Wochen Neu$/);
+
+  await openStats(app, 'Kniebeuge');
+  await page.getByText('3 Trainings · zuletzt vor 7 Tagen').waitFor();
+  const detail = await text(app.main());
+  assert.match(detail, /41,2 kg 13\.03\.2026/);
+  assert.match(detail, /Maximalkraft 41,2 kg 13\.03\.2026 Gewicht 32,5 kg 13\.03\.2026 Volumen 540 kg 06\.03\.2026/);
+  assert.match(detail, /Seit Beginn: \+12,5 kg · \+54 % Maximalkraft in 5 Wochen/);
+  assert.match(await page.getByRole('link', { name: 'Video suchen' }).getAttribute('href'), /youtube\.com.*Kniebeuge/);
+  assert.match(await page.getByRole('link', { name: 'MuscleWiki' }).getAttribute('href'), /^https:\/\/musclewiki\.com/);
+
+  const metrics = page.getByRole('group', { name: 'Kurve wählen' });
+  await app.click('Gewicht', metrics);
+  await page.getByRole('img', { name: /^Gewicht von 08\.02\.2026 bis 13\.03\.2026/ }).waitFor();
+  assert.match(await text(app.main()), /32,5 kg 13\.03\.2026/);
+  await app.click('Volumen', metrics);
+  assert.match(await text(app.main()), /455 kg 13\.03\.2026/);
+  const chart = page.getByRole('img', { name: /^Volumen von/ });
+  await chart.scrollIntoViewIfNeeded();
+  const box = await chart.boundingBox();
+  await chart.click({ position: { x: box.width * 0.15, y: box.height / 2 } });
+  await page.getByText('450 kg', { exact: true }).first().waitFor();
+  assert.match(await text(app.main()), /450 kg 08\.02\.2026/);
+
+  await app.click('‹ Auswertung');
+  await openStats(app, 'Liegestütz');
+  const push = await text(app.main());
+  assert.match(push, /Maximalkraft 72,8 kg 06\.03\.2026/);
+  assert.match(push, /Volumen 1\.196 kg 06\.03\.2026/);
+  assert.match(push, /06\.03\.2026 - × 12 - × 11 .*Körpergewicht 80 kg/);
+});
+
+appTest('muscle card: periods, figure, list and untrained muscles', async (app) => {
+  const { page } = app;
+  await stats(app);
+  // Four weeks, four weeks of history: Quadrizeps 4 sets / 4, Brust 2 / 4, secondary muscles half.
+  const figure = page.getByRole('img', { name: /^Körperfigur/ });
+  assert.equal(await figure.getAttribute('aria-label'), 'Körperfigur, Sätze pro Woche je Muskel, 4 Wochen: '
+    + 'Quadrizeps 1, Brust 0,5, Gesäß 0,5, Vordere Schulter 0,3, Trizeps 0,3.');
+  // The twelve days of training before that: 3 sets in 12/7 weeks.
+  await page.getByRole('img', { name: 'Arbeitssätze pro Woche, 4 Wochen: Rücken 0, Brust 0,5, Rumpf 0, Schultern 0,3, Arme 0,3, Beine 1. '
+    + 'Davor: Rücken 0, Brust 0, Rumpf 0, Schultern 0, Arme 0, Beine 1,8.' }).waitFor();
+
+  const tap = async (x, y) => {
+    const box = await figure.boundingBox();
+    await figure.click({ position: { x: box.width * x, y: box.height * y } });
+  };
+  await tap(0.19, 0.53); // front of the left thigh
+  await page.getByText('Quadrizeps: 1 Satz pro Woche, zuletzt vor 7 Tagen. Durch Kniebeuge.').waitFor();
+  await tap(0.19, 0.53);
+  await page.getByText('Quadrizeps: 1 Satz').waitFor({ state: 'detached' });
+  await app.click('Latissimus');
+  await page.getByText('Latissimus: in diesem Zeitraum nicht trainiert.').waitFor();
+
+  await app.unfold('Im Detail');
+  await app.click('Brust 0,5');
+  await page.getByText('Brust: 0,5 Sätze pro Woche, zuletzt vor 2 Wochen. Durch Liegestütz.').waitFor();
+
+  const periods = page.getByRole('group', { name: 'Zeitraum wählen' });
+  await app.click('Gesamt', periods);
+  // All 40 days: 7 sets of Kniebeuge and 2 of Liegestütz in 40/7 weeks.
+  assert.match(await figure.getAttribute('aria-label'), /Gesamt: Quadrizeps 1,2, Gesäß 0,6, Brust 0,4, /);
+  assert.equal(await page.getByRole('img', { name: /Davor:/ }).count(), 0);
+  await app.click('3 Monate', periods);
+  assert.equal(await app.button('3 Monate', periods).getAttribute('aria-pressed'), 'true');
+  assert.match(await figure.getAttribute('aria-label'), /3 Monate: Quadrizeps 1,2, /);
+});
+
+appTest('an own muscle choice is kept and can go back to automatic', async (app) => {
+  const { page } = app;
+  await stats(app);
+  await openStats(app, 'Kniebeuge');
+  await page.getByText('Quadrizeps · mit: Gesäß', { exact: true }).waitFor();
+  await app.click('Ändern');
+  await app.click('Waden: aus');
+  await app.click('Gesäß: mittrainiert');
+  await page.getByText('Quadrizeps, Waden', { exact: true }).waitFor();
+  await app.click('Waden: Hauptmuskel');
+  await page.getByText('Quadrizeps · mit: Waden', { exact: true }).waitFor();
+  assert.equal(await app.button('Automatisch').getAttribute('aria-pressed'), 'false');
+  await app.reload();
+  await app.tab('Auswertung');
+  await openStats(app, 'Kniebeuge');
+  await page.getByText('Quadrizeps · mit: Waden', { exact: true }).waitFor();
+  await app.click('‹ Auswertung');
+  assert.match(await page.getByRole('img', { name: /^Körperfigur/ }).getAttribute('aria-label'), /Waden 0,5/);
+  await openStats(app, 'Kniebeuge');
+  await app.click('Ändern');
+  await app.click('Automatisch');
+  await page.getByText('Quadrizeps · mit: Gesäß', { exact: true }).waitFor();
+});
+
+onBoth('a past training can be corrected, and the evaluation follows', async (app) => {
+  const { page } = app;
+  await app.seed({ sessions: sessions() });
+  await app.tab('Verlauf');
+  const list = await page.getByRole('listitem').allInnerTexts();
+  assert.deepEqual(list.map((t) => t.replace(/\s+/g, ' ').trim()), [
+    'Fr., 13.03.2026 · Ganzkörper (kurz) 10:00 Uhr · 45 min · 2 Sätze',
+    'Fr., 06.03.2026 · Ganzkörper (kurz) 10:00 Uhr · 45 min · 4 Sätze · 80 kg',
+    'So., 08.02.2026 · Ganzkörper (kurz) 10:00 Uhr · 45 min · 3 Sätze',
+  ]);
+  await app.button(/13\.03\.2026/).click();
+  await page.getByRole('heading', { name: 'Zusammenfassung' }).waitFor();
+  await app.button(/^Satz 1 bearbeiten: 32,5 kg × 8/).click();
+  await app.field('Gewicht (kg)').fill('36');
+  await app.click('Wiederholungen erhöhen');
+  await app.click('RIR 0');
+  await app.button(/^Satz 1 schließen: 36 kg × 9 @ 0 RIR/).waitFor();
+  const bodyweight = app.field('Körpergewicht an diesem Tag (kg)');
+  await bodyweight.fill('81,5');
+  await app.reload();
+  await app.tab('Verlauf');
+  await app.button(/13\.03\.2026/).click();
+  await app.button(/^Satz 1 bearbeiten: 36 kg × 9 @ 0 RIR/).waitFor();
+  assert.equal(await bodyweight.inputValue(), '81,5');
+  await app.tab('Auswertung');
+  // 36 × (1 + 9/30) = 46.8
+  await openStats(app, 'Kniebeuge');
+  assert.match(await text(app.main()), /Maximalkraft 46,8 kg 13\.03\.2026/);
+});
+
+appTest('sets and trainings can be deleted after asking', async (app) => {
+  const { page } = app;
+  await app.seed({ sessions: sessions() });
+  await app.tab('Verlauf');
+  await app.button(/13\.03\.2026/).click();
+  const removeFirst = async () => {
+    await app.button(/^Satz 1 bearbeiten/).click();
+    await app.click('Satz löschen');
+  };
+  await removeFirst();
+  const ask = page.getByRole('dialog', { name: 'Satz löschen?' });
+  await ask.getByText('Kniebeuge, Satz 1').waitFor();
+  assert.ok(await app.button('Löschen', ask).isDisabled());
+  await app.answer('Abbrechen');
+  await app.click('Satz löschen');
+  await app.answer('Löschen');
+  await app.button(/^Satz 1 bearbeiten: 32,5 kg × 6/).waitFor();
+  assert.equal(await app.button(/^Satz 2/).count(), 0);
+  await removeFirst(); // the last set takes the training with it
+  await page.getByRole('dialog', { name: 'Training löschen?' }).waitFor();
+  await app.answer('Löschen');
+  await app.heading('Verlauf').waitFor();
+  assert.equal(await page.getByRole('listitem').count(), 2);
+  await app.button(/06\.03\.2026/).click();
+  await app.click('Training löschen');
+  await app.answer('Löschen');
+  await app.heading('Verlauf').waitFor();
+  await app.reload();
+  await app.tab('Verlauf');
+  assert.equal(await page.getByRole('listitem').count(), 1);
+});
+
+appTest('deleting all trainings needs two confirmations and keeps plan and running workout', async (app) => {
+  const { page } = app;
+  await app.seed({ sessions: sessions() });
+  await app.start('Ganzkörper (kurz)');
+  await app.check('Kniebeuge', 'Satz 1');
+  await app.tab('Daten');
+  await app.click('Alle Trainings löschen');
+  await page.getByText('3 Trainings werden gelöscht.').waitFor();
+  await app.answer('Weiter');
+  await page.getByRole('dialog', { name: 'Wirklich endgültig löschen?' }).waitFor();
+  await app.answer('Abbrechen');
+  await app.tab('Verlauf');
+  assert.equal(await page.getByRole('listitem').count(), 3);
+  await app.tab('Daten');
+  await app.click('Alle Trainings löschen');
+  await app.answer('Weiter');
+  await app.answer('Endgültig löschen');
+  await page.getByRole('status').filter({ hasText: 'Alle Trainings gelöscht' }).waitFor();
+  await app.reload();
+  await app.tab('Verlauf');
+  await page.getByText('Noch keine abgeschlossenen Trainings.').waitFor();
+  await app.tab('Auswertung');
+  await page.getByText('Nach deinem ersten abgeschlossenen Training').waitFor();
+  await app.tab('Training');
+  await page.getByText('1/7 Sätze').waitFor();
+});
