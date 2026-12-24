@@ -175,6 +175,8 @@ appTest('invalid numbers are explained and keep the old value; steppers stop at 
   await disabled(app, 'Arbeitssätze erhöhen');
   await field.fill('1');
   await disabled(app, 'Arbeitssätze verringern');
+  await app.field('Aufwärmsätze').fill('0');
+  await disabled(app, 'Aufwärmsätze verringern');
   await app.field('Aufwärmsätze').fill('6');
   await error(app, 'Bitte eine ganze Zahl von 0 bis 5 eingeben.');
   await app.field('Aufwärmsätze').fill('5');

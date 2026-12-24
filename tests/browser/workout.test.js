@@ -217,6 +217,17 @@ appTest('buttons and typing change sets; later sets and warm-ups follow; focus a
   assert.equal(await page.getByRole('heading', { name: PLANK }).count(), 1);
 });
 
+appTest('a half-typed weight does not pick up other sets', async (app) => {
+  await app.seed({ sessions: [training({ id: 'w1', date: daysAgo(7), done: { 'demo-kniebeuge': [[100, 8], [10, 8], [10, 8]] } })] });
+  await app.start('Ganzkörper (lang)');
+  await open(app, KNEE, 'Satz 1');
+  const weight = app.field('Gewicht (kg)', app.exercise(KNEE));
+  await weight.click(); // selects the whole value
+  await weight.pressSequentially('105'); // passes through 10, the weight of the later sets
+  assert.deepEqual((await app.sets(KNEE)).filter((s) => s.startsWith('Satz')).map((s) => s.split(' ×')[0]),
+    ['Satz 1: 105 kg', 'Satz 2: 10 kg', 'Satz 3: 10 kg']);
+});
+
 appTest('alternative, adding and removing sets, note', async (app) => {
   const { page } = app;
   await startShort(app);

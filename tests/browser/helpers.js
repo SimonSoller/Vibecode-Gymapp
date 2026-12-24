@@ -93,6 +93,29 @@ export async function startServer(root = ROOT) {
 
 // ---------- Browser ----------
 
+// The app ignores taps on a page that has only just appeared (a guard against double taps). A person is
+// never that fast, a test is: every click() therefore waits first. Double clicks and page.mouse do not.
+const GUARD_MS = 350;
+
+/** Resolves once a tap counts again. The wait itself runs outside the page, whose clock may stand still. */
+async function tapsCount(page) {
+  const left = await page.evaluate((guard) => guard - (performance.now() - (window.__test?.movedAt ?? -Infinity)), GUARD_MS + 20);
+  if (left > 0) await new Promise((done) => setTimeout(done, left));
+}
+
+let patched = false;
+function patchClicks(page) {
+  if (patched) return;
+  patched = true;
+  const locator = Object.getPrototypeOf(page.locator('html'));
+  const { click } = locator;
+  locator.click = async function guardedClick(options) {
+    await this.waitFor({ state: 'visible', timeout: options?.timeout });
+    await tapsCount(this.page());
+    return click.call(this, options);
+  };
+}
+
 let shared = null; // one server and browser per test file
 
 async function environment() {
@@ -115,11 +138,24 @@ if (playwright) {
 
 // Runs in the page before the app.
 function instrument() {
-  const log = { csp: [], navigations: [], shared: [], vibrations: [], pops: 0, toggles: 0, writes: 0 };
+  const log = { csp: [], navigations: [], shared: [], vibrations: [], pops: 0, toggles: 0, writes: 0, movedAt: -Infinity };
   window.__test = log;
   document.addEventListener('securitypolicyviolation', (e) => log.csp.push(`${e.violatedDirective} ${e.blockedURI}`));
   window.addEventListener('popstate', () => { log.pops += 1; });
   document.addEventListener('toggle', () => { log.toggles += 1; }, true);
+  // When another screen last appeared: a new history entry, the back gesture or another main heading.
+  const moved = () => { log.movedAt = performance.now(); };
+  window.addEventListener('popstate', moved, true);
+  for (const name of ['pushState', 'replaceState']) {
+    const original = history[name].bind(history);
+    history[name] = (...args) => { original(...args); moved(); };
+  }
+  let title = null;
+  new MutationObserver(() => {
+    const now = document.querySelector('main h1')?.textContent ?? null;
+    if (now !== title) moved();
+    title = now;
+  }).observe(document, { subtree: true, childList: true, characterData: true });
   // Requests to leave for another app; the event fires synchronously within the call that asks.
   window.navigation?.addEventListener('navigate', (e) => {
     if (e.destination.url.startsWith('shortcuts:')) log.navigations.push(e.destination.url);
@@ -162,6 +198,7 @@ export async function openProfile({ device = ANDROID, serviceWorker = false, clo
   context.setDefaultTimeout(8000);
   await context.addInitScript(instrument);
   const page = await context.newPage();
+  patchClicks(page);
   const errors = [];
   page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
   page.on('console', (message) => {
@@ -213,6 +250,11 @@ export function onBoth(name, options, fn) {
 export class App {
   constructor(page, context, server, device) {
     Object.assign(this, { page, context, server, device });
+  }
+
+  /** For gestures other than click(): waits until the app takes taps again. */
+  tapsCount() {
+    return tapsCount(this.page);
   }
 
   async load() {
