@@ -6,7 +6,7 @@ import { elapsedText, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
 import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
-import { syncWakeLock } from './ui/timer.js';
+import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
 import { BUILD } from './version.js';
 
 const main = document.getElementById('main');
@@ -167,6 +167,7 @@ function afterWorkout() {
   state.ui.open = null;
   state.ui.next = null;
   state.ui.entries.clear();
+  stopRest();
   app.render({ top: true });
   syncWakeLock(false);
 }
@@ -206,6 +207,7 @@ async function registerServiceWorker() {
 async function start() {
   document.documentElement.dataset.accent = BUILD % 4;
   document.querySelector('#error button').onclick = hideError;
+  document.querySelector('#rest button').onclick = stopRest;
   window.addEventListener('unhandledrejection', (e) => showError('Unerwarteter Fehler.', e.reason));
   window.addEventListener('error', (e) => showError('Unerwarteter Fehler.', e.error));
   try {
@@ -231,6 +233,8 @@ async function start() {
     const clock = document.getElementById('elapsed');
     if (clock && state.active) clock.textContent = elapsedText(state.active.session);
   }, 1000);
+  updateRest();
+  setInterval(updateRest, 250);
   document.addEventListener('click', () => {
     syncWakeLock(!!state.active);
   }, true);

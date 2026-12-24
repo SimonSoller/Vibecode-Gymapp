@@ -4,7 +4,7 @@ import {
   getHistory, nextWeight, parseNumber, targetRir,
 } from '../logic.js';
 import { h, dialog } from './dom.js';
-import { startIosTimer } from './timer.js';
+import { startRest, stopRest } from './timer.js';
 
 const RIR = [[0, '0'], [1, '1'], [2, '2+']];
 export const WEIGHT_LABEL = {
@@ -96,13 +96,15 @@ function toggleDone(app, pos) {
   if (samePos(ui.open, pos)) ui.open = null;
   ui.next = set.done ? nextAfter(app, pos) : pos;
   changed(app);
-  if (set.done) app.reveal('.set.next');
   const { done, total } = countDoneSets(active.session);
   // No rest after warmups or after the last set of the workout.
   // Must run directly in the tap: iOS ignores app switches requested later, e.g. after saving.
   if (set.done && set.type === 'work' && entry.restSeconds > 0 && done < total) {
-    startIosTimer(entry.restSeconds);
+    startRest(entry.restSeconds);
+  } else {
+    stopRest();
   }
+  if (set.done) app.reveal('.set.next');
 }
 
 function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {

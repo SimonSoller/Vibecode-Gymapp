@@ -1,12 +1,12 @@
 # Konzept & Architektur: Workout-Tracker (PWA)
 
-Leichtgewichtige, offline-fähige Web-App zum Protokollieren von Krafttraining auf dem iPhone, mit Pausentimer, „Vorher“-Werten und Progressionsempfehlungen.
+Leichtgewichtige, offline-fähige Web-App zum Protokollieren von Krafttraining auf iPhone und Android, mit Pausentimer, „Vorher“-Werten und Progressionsempfehlungen.
 
 **Status:** Die erste Version (Phase 1) ist gebaut und in Chromium getestet, der Test auf dem iPhone steht noch aus. Der persönliche Trainingsplan folgt später und liegt nicht in diesem Repo.
 
 ## 1. Grundsätze
 
-- **Nutzung:** eine Person, ein Gerät (iPhone), als App auf dem Home-Bildschirm.
+- **Nutzung:** eine Person, iPhone oder Android oder beide parallel, als App auf dem Home-Bildschirm.
 - **Offline:** nach dem ersten Laden vollständig ohne Netz nutzbar.
 - **Privat:** kein Server, kein Konto, kein Tracking, kein Cloud-Sync.
 - **Generisch:** Die App enthält keine persönlichen Daten, nur einen erfundenen Demo-Plan.
@@ -17,8 +17,8 @@ Leichtgewichtige, offline-fähige Web-App zum Protokollieren von Krafttraining a
 | Teil | Speicherort | Weg dorthin |
 |---|---|---|
 | App (Code, Demo-Plan) | öffentliches GitHub-Repo, GitHub Pages | einmal laden, danach offline |
-| Plan (Übungen, Sätze, Pausen, Gewichtsstufen) | nur auf dem iPhone | Import einer `plan.json` |
-| Daten (Trainings, Körpergewicht, Notizen) | nur auf dem iPhone | Eingabe in der App |
+| Plan (Übungen, Sätze, Pausen, Gewichtsstufen) | nur auf dem Gerät | Import einer `plan.json` je Gerät |
+| Daten (Trainings, Körpergewicht, Notizen) | nur auf dem Gerät | Eingabe in der App |
 
 - Plan und Historie sind unabhängig. Übungen haben eine feste ID, daher bleibt die Historie bei einem Planwechsel erhalten.
 - Eine Content Security Policy erlaubt nur Verbindungen zur eigenen Adresse.
@@ -26,7 +26,7 @@ Leichtgewichtige, offline-fähige Web-App zum Protokollieren von Krafttraining a
 
 ### Datensicherung
 
-Es gibt keine OneDrive-Anbindung und keine automatische Sicherung. Das iPhone hält die einzige aktuelle Kopie: Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind die Daten weg.
+Es gibt keine OneDrive-Anbindung und keine automatische Sicherung. Jedes Gerät hält nur seine eigene Kopie: Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind die Daten weg.
 
 Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit Plan und Daten), die sich über das Teilen-Menü an beliebiger Stelle ablegen und wieder einlesen lässt, zum Beispiel beim Gerätewechsel. Die App erinnert nicht daran.
 
@@ -50,14 +50,15 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 - Jede Eingabe wird sofort gespeichert.
 
 ### Pausentimer
-- Läuft über den Timer des iPhones, denn eine Web-App kann dort weder vibrieren noch sich bei gesperrtem Bildschirm melden.
+- **iPhone:** läuft über den Timer des Systems, denn eine Web-App kann dort weder vibrieren noch sich bei gesperrtem Bildschirm melden.
 - Beim Abhaken eines Arbeitssatzes startet die App den Kurzbefehl „Pausentimer“ und übergibt die Pause der Übung in Sekunden. Nach dem letzten Satz startet kein Timer.
 - Den Kurzbefehl legt man einmal selbst an, die Anleitung und ein Testknopf stehen unter „Daten“. Ohne ihn meldet iOS nach jedem Satz einen Fehler.
 - iOS wechselt dabei zur Kurzbefehle-App. Einen laufenden Timer kann die App nicht anhalten.
-- Im Training bleibt der Bildschirm per Wake Lock an, soweit iOS es unterstützt.
+- **Android und andere:** Countdown über der Tab-Leiste, am Ende Vibration und Hinweis. Das klappt nur bei geöffneter App und eingeschaltetem Bildschirm.
+- Im Training bleibt der Bildschirm per Wake Lock an, soweit das System es unterstützt.
 
 ### Auswertung
-- Übersicht aller je gemachten Übungen, auch solcher, die nicht mehr im Plan stehen: bester Satz des letzten Trainings, Trend gegenüber dem Stand vor bis zu 4 Trainings, Mini-Kurve. „Stagniert“ heißt: 4 Trainings ohne neue Bestleistung.
+- Übersicht aller je gemachten Übungen, auch solcher, die nicht mehr im Plan stehen: bester Satz des letzten Trainings, Trend gegenüber dem Stand vor bis zu 4 Trainings, Mini-Kurve. „Stagniert“ heißt: seit dem Training mit der ersten aktuellen Bestleistung mindestens 4 weitere Trainings der Übung, das letzte davon mindestens 28 Tage später, ohne neue Bestleistung (Gleichstand zählt nicht als neue).
 - Details je Übung: Kurve für geschätzte Maximalkraft, Gewicht oder Volumen, Bestleistungen, Fortschritt seit Beginn und alle Trainings.
 - Ohne jeden Körpergewichtseintrag gibt es bei Übungen mit Körpergewicht oder Unterstützung nur Gewicht und Wiederholungen, keinen Trend.
 
@@ -68,7 +69,7 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 ### Daten
 - Plan importieren, mit Prüfung und verständlicher Fehlermeldung.
 - Sicherungsdatei erstellen und wiederherstellen. Vor dem Überschreiben wird nachgefragt.
-- Ältere Trainings aus einer Datei hinzufügen, ohne Plan oder vorhandene Trainings zu ändern (Typ `workout-tracker-history`, sonst aufgebaut wie eine Sicherung).
+- Fehlende Trainings aus einer Datei oder der Sicherung eines anderen Geräts hinzufügen, ohne Plan oder vorhandene Trainings zu ändern (Typ `workout-tracker-history`, sonst aufgebaut wie eine Sicherung).
 - CSV-Export der Historie für eigene Auswertungen.
 
 ## 4. Progression
@@ -199,5 +200,5 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 ## 8. Nicht vorgesehen
 
 - OneDrive- oder andere Cloud-Anbindung
-- Eigener Pausentimer mit Ton oder Push-Nachrichten
+- Pausentimer über Push-Nachrichten
 - Benutzerkonten, mehrere Nutzer, Synchronisation zwischen Geräten
