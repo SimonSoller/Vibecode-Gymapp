@@ -159,7 +159,11 @@ const app = {
       if (tab.dataset.tab === state.tab) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     }
-    if (top) main.scrollTop = 0;
+    // Views ask for the top where they replace the screen: the second tap of a double tap must not land on it.
+    if (top) {
+      main.scrollTop = 0;
+      nav.moved();
+    }
   },
 
   reveal(selector) {

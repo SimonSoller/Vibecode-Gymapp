@@ -240,3 +240,11 @@ test('for a moment after the view changed, a second tap counts as part of the fi
   nav.tab('stats'); // already on the list: nothing changes
   assert.ok(!nav.justMoved(4000));
 });
+
+test('a screen replaced without navigating, as by starting a workout, swallows the second tap too', () => {
+  let time = 1000;
+  const { nav } = setup(() => time);
+  nav.moved();
+  assert.ok(nav.justMoved(1100));
+  assert.ok(!nav.justMoved(1350));
+});

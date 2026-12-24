@@ -78,7 +78,7 @@ export function readEntry(data) {
  * the back gesture for an open dialog and returns whether there was one, now() is the clock of event times.
  */
 export function createNav({ history, get, set, known, scroll, render, dismiss = () => false, now = () => performance.now() }) {
-  let movedAt = -Infinity; // when a navigation last changed the view
+  let movedAt = -Infinity; // when another screen last appeared under the finger
   let leaving = null; // the view history.back() is on its way to; it is asynchronous
   let pos = 0; // of the current entry
   let staying = false; // on the way back to the entry that was left while a dialog was open
@@ -125,7 +125,10 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
   return {
     leave,
 
-    /** Whether a tap at this time follows a change of view too closely to be meant for the new one. */
+    /** For a screen replaced without navigating: a workout started or discarded, data restored. */
+    moved: () => { movedAt = now(); },
+
+    /** Whether a tap at this time follows a change of screen too closely to be meant for the new one. */
     justMoved: (time) => time - movedAt < SETTLE_MS,
 
     /** One level up. */
