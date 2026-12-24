@@ -120,6 +120,16 @@ test('library: odd history still gives valid exercises', () => {
     ['n'.repeat(99), [3600, 3600], 1, 20]);
 });
 
+test('library: a large weight step needs to occur twice', () => {
+  const step = (...weights) =>
+    P.library(null, [session(1, [entry('m', {}, weights.map((w) => [w, 8]))])])[0].exercise.weightStep;
+  assert.equal(step(20, 40), 2.5);
+  assert.equal(step(30, 40, 45), 5);
+  assert.equal(step(32, 40, 48, 56), 8);
+  assert.equal(step(10, 20, 30), 10);
+  assert.equal(step(14, 21, 28), 7);
+});
+
 test('findByName ignores case, spacing and Unicode form', () => {
   const known = P.library(P.createPlan(make('Seitheben am Kabel für die Schulter')), []);
   assert.equal(P.findByName(known, '  SEITHEBEN  am kabel fu\u0308r die schulter ').exercise, known[0].exercise);

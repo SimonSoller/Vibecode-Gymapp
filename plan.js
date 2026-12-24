@@ -66,7 +66,10 @@ function normalized(exercise) {
   return result.ok ? { ...result.plan.exercises[0], warmup: blanks(warmup) } : null;
 }
 
-/** Most frequent gap between neighbouring weights; the smallest one wins a tie. */
+/**
+ * Most frequent gap between neighbouring weights; the smallest one wins a tie. A gap above 5 kg only
+ * counts if it occurs twice, as a few scattered weights say little about the step.
+ */
 function usualStep(weights) {
   const sorted = [...new Set(weights)].sort((a, b) => a - b);
   const counts = new Map();
@@ -74,7 +77,7 @@ function usualStep(weights) {
     const gap = Math.round((sorted[i] - sorted[i - 1]) * 1000) / 1000;
     if (gap >= 0.5 && gap <= LIMITS.weightStep) counts.set(gap, (counts.get(gap) ?? 0) + 1);
   }
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 2.5;
+  return [...counts].filter(([gap, n]) => gap <= 5 || n >= 2).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 2.5;
 }
 
 const workSets = (entry) => entry.sets.filter((s) => s.type === 'work' && s.done);
