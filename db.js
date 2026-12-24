@@ -115,6 +115,10 @@ export async function deleteSession(id) {
   await run('sessions', 'readwrite', (tx) => { tx.objectStore('sessions').delete(id); });
 }
 
+export async function clearSessions() {
+  await run('sessions', 'readwrite', (tx) => { tx.objectStore('sessions').clear(); });
+}
+
 export async function finishActive(session) {
   const copy = structuredClone(session);
   await run(['kv', 'sessions'], 'readwrite', (tx) => {

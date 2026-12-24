@@ -139,6 +139,16 @@ const app = {
     app.render({ top: true });
   },
 
+  /** Returns false if saving failed. The plan and a running workout stay. */
+  async deleteAllSessions() {
+    await lastWrite;
+    if (!await write(db.clearSessions())) return false;
+    state.sessions = [];
+    Object.assign(state.ui, { historyId: null, editing: null, statsId: null, statsPoint: null });
+    app.render();
+    return true;
+  },
+
   async savePlan(plan) {
     if (!await write(db.savePlan(plan))) return;
     state.plan = plan;

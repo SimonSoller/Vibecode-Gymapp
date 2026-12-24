@@ -131,6 +131,24 @@ function importSessions(app) {
   });
 }
 
+async function deleteAllSessions(app) {
+  const count = app.state.sessions.length;
+  const first = await dialog({
+    title: 'Alle Trainings löschen?',
+    text: `${count === 1 ? '1 Training wird' : `${count} Trainings werden`} gelöscht. Dein Plan und ein laufendes Training bleiben erhalten. Erstelle vorher am besten eine Sicherung.`,
+    ok: 'Weiter',
+    danger: true,
+  });
+  if (!first) return;
+  const second = await dialog({
+    title: 'Wirklich endgültig löschen?',
+    text: 'Das lässt sich nicht rückgängig machen.',
+    ok: 'Endgültig löschen',
+    danger: true,
+  });
+  if (second && await app.deleteAllSessions()) toast('Alle Trainings gelöscht');
+}
+
 export function renderData(app) {
   const { plan, sessions, active } = app.state;
   const button = (label, onclick, props) => h('button', { type: 'button', class: 'btn wide', onclick, ...props }, label);
@@ -163,6 +181,9 @@ export function renderData(app) {
           h('li', null, 'Hier testen.')),
       ] : h('p', { class: 'muted' }, 'Nach jedem Arbeitssatz läuft die Pause unten in der App, am Ende vibriert das Gerät. Lass die App dabei offen: Im Hintergrund oder bei gesperrtem Bildschirm vibriert es nicht.'),
       button('Timer testen (10 s)', () => startRest(10))),
+    h('section', { class: 'card', 'data-key': 'delete' },
+      h('h2', null, 'Löschen'),
+      button('Alle Trainings löschen', () => deleteAllSessions(app), { class: 'btn danger-quiet wide', disabled: sessions.length === 0 })),
     h('p', { class: 'muted', 'data-key': 'note' },
       'Alle Daten liegen nur auf diesem Gerät. Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind sie weg. Nur eine Sicherungsdatei schützt davor.'),
     h('p', { class: 'muted version', 'data-key': 'version' }, `Version ${BUILD}`),
