@@ -44,11 +44,11 @@ export const setName = (entry, i) => {
 const slotAt = (app, pos) => app.state.active.session.blocks[pos.b].slots[pos.s];
 const firstOpen = (slot) => slot.entry.sets.findIndex((s) => !s.done);
 
-// The set shown expanded: the one the user picked, otherwise the first open one.
-function currentSet(app) {
+// The highlighted set: the one following the last check, otherwise the first open one.
+function nextSet(app) {
   const { blocks } = app.state.active.session;
-  const pick = app.state.ui.current;
-  if (pick && blocks[pick.b]?.slots[pick.s]?.entry.sets[pick.i]) return pick;
+  const { next } = app.state.ui;
+  if (next && blocks[next.b]?.slots[next.s]?.entry.sets[next.i]?.done === false) return next;
   for (let b = 0; b < blocks.length; b += 1) {
     const { slots } = blocks[b];
     // Within a superset, go round by round.
@@ -89,6 +89,9 @@ function changed(app) {
   app.render();
 }
 
+const samePos = (a, b) => !!a && !!b && a.b === b.b && a.s === b.s && a.i === b.i;
+const sameLoad = (a, b) => a.weight === b.weight && a.value === b.value;
+
 const restLabel = (entry, i) => `${entry.exerciseName}, ${setName(entry, i)}`;
 
 function toggleDone(app, pos) {
@@ -96,8 +99,9 @@ function toggleDone(app, pos) {
   const set = entry.sets[pos.i];
   const { active, ui } = app.state;
   set.done = !set.done;
+  if (samePos(ui.open, pos)) ui.open = null;
   if (set.done) {
-    ui.current = nextAfter(app, pos);
+    ui.next = nextAfter(app, pos);
     if (set.type === 'work' && entry.restSeconds > 0) {
       active.rest = {
         endAt: Date.now() + entry.restSeconds * 1000,
@@ -108,12 +112,12 @@ function toggleDone(app, pos) {
       active.rest = null;
     }
   } else {
-    ui.current = pos;
+    ui.next = pos;
     if (active.rest?.label === restLabel(entry, pos.i)) active.rest = null;
   }
   changed(app);
   app.updateTimer();
-  if (set.done) app.reveal('.set.current');
+  if (set.done) app.reveal('.set.next');
 }
 
 function stepper({ label, text, inputmode, minus, plus, onfocus, oninput, key }) {
@@ -203,59 +207,62 @@ export function rirChips(set, onChange) {
     }, text)));
 }
 
-function renderSet(app, entry, pos, isCurrent) {
+// Takes over the suggestions for this set and the later open ones of the exercise.
+function applySuggestions(app, pos) {
+  const { entry } = slotAt(app, pos);
+  for (const set of entry.sets.slice(pos.i)) {
+    if (!set.done && set.suggestion) Object.assign(set, set.suggestion);
+  }
+  changed(app);
+}
+
+// Sets are plain rows; tapping one opens the fields to change it.
+function renderSet(app, entry, pos, isNext) {
+  const { ui } = app.state;
   const set = entry.sets[pos.i];
   const name = setName(entry, pos.i);
   const warmup = set.type === 'warmup';
-  const badge = warmup ? 'W' : name.replace('Satz ', '');
-  const previous = set.previous && `Vorher: ${formatSet(entry, set.previous)}`;
-  const key = `set-${pos.i}`;
-  const classes = `set${set.done ? ' done' : ''}${warmup ? ' warmup' : ''}`;
-
-  if (!isCurrent) {
-    return h('li', { class: `${classes} compact`, 'data-key': key },
-      h('button', {
-        type: 'button',
-        class: 'set-summary',
-        'aria-label': `${name} öffnen`,
-        'aria-expanded': 'false',
-        onclick: () => { app.state.ui.current = pos; app.render(); },
-      },
-      h('span', { class: 'badge' }, badge),
-      h('span', { class: 'set-text' },
-        h('span', null, formatSet(entry, set)),
-        previous && !set.done && h('small', null, previous))),
-      h('button', {
-        type: 'button',
-        class: 'btn check',
-        'aria-label': set.done ? `${name} wieder öffnen` : `${name} abhaken`,
-        'aria-pressed': String(set.done),
-        onclick: () => toggleDone(app, pos),
-      }, '✓'));
+  const open = samePos(ui.open, pos);
+  const suggested = !set.done && set.suggestion && !sameLoad(set, set.suggestion) && formatSet(entry, set.suggestion);
+  const edited = set.previous && !sameLoad(set, set.previous);
+  let info = null;
+  if (!open && !set.done) {
+    if (edited) info = `Vorher: ${formatSet(entry, set.previous)}`;
+    else if (suggested) info = `Vorschlag: ${suggested}`;
   }
-
-  const exercise = app.exercise(entry.exerciseId);
-  const fields = setFields({
-    entry, set, exercise, linked: () => linkedSets(entry, pos.i), onChange: () => changed(app),
-  });
-  return h('li', { class: `${classes} current`, 'data-key': key },
-    h('div', { class: 'set-head' },
-      h('span', { class: 'badge' }, badge),
-      h('strong', null, name),
-      h('span', { class: 'muted' }, warmup ? 'zählt nicht für die Steigerung' : targetText(entry, set))),
-    previous && h('p', { class: 'previous' }, previous),
-    !warmup && set.action && h('p', { class: 'hint' }, hint(entry, set.action)),
-    fields,
-    h('div', { class: 'set-actions' },
-      !warmup && rirChips(set, () => changed(app)),
-      h('button', {
-        type: 'button',
-        class: 'btn primary done-button',
-        'data-key': 'done',
-        'aria-label': set.done ? `${name} wieder öffnen` : `${name} abhaken`,
-        'aria-pressed': String(set.done),
-        onclick: () => toggleDone(app, pos),
-      }, set.done ? 'Zurücknehmen' : '✓ Fertig')));
+  return h('li', {
+    class: `set${set.done ? ' done' : ''}${warmup ? ' warmup' : ''}${isNext ? ' next' : ''}${open ? ' open' : ''}`,
+    'data-key': `set-${pos.i}`,
+  },
+  h('div', { class: 'set-row', 'data-key': 'row' },
+    h('button', {
+      type: 'button',
+      class: 'set-summary',
+      'aria-label': `${name} ${open ? 'schließen' : 'ändern'}: ${formatSet(entry, set)}${info ? `, ${info}` : ''}`,
+      'aria-expanded': String(open),
+      onclick: () => { ui.open = open ? null : pos; app.render(); },
+    },
+    h('span', { class: 'badge' }, warmup ? 'W' : name.replace('Satz ', '')),
+    h('span', { class: 'set-text' },
+      h('span', null, formatSet(entry, set)),
+      info && h('small', null, info))),
+    h('button', {
+      type: 'button',
+      class: 'btn check',
+      'aria-label': set.done ? `${name} wieder öffnen` : `${name} abhaken`,
+      'aria-pressed': String(set.done),
+      onclick: () => toggleDone(app, pos),
+    }, '✓')),
+  open && h('div', { class: 'set-fields', 'data-key': 'fields' },
+    h('p', { class: 'muted' }, warmup ? 'Zählt nicht für die Steigerung' : targetText(entry, set)),
+    set.previous && h('p', { class: 'muted' }, `Vorher: ${formatSet(entry, set.previous)}`),
+    suggested && h('button', {
+      type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', onclick: () => applySuggestions(app, pos),
+    }, h('span', null, `Vorschlag übernehmen: ${suggested}`), h('small', null, hint(entry, set.action))),
+    setFields({
+      entry, set, exercise: app.exercise(entry.exerciseId), linked: () => linkedSets(entry, pos.i), onChange: () => changed(app),
+    }),
+    !warmup && rirChips(set, () => changed(app))));
 }
 
 function switchAlternative(app, pos, exerciseId) {
@@ -265,7 +272,8 @@ function switchAlternative(app, pos, exerciseId) {
   cache.set(`${pos.b}.${pos.s}.${slot.entry.exerciseId}`, slot.entry);
   slot.entry = cache.get(`${pos.b}.${pos.s}.${exerciseId}`)
     || createEntry(app.exercise(exerciseId), slot.setCount, app.state.sessions);
-  if (app.state.ui.current?.b === pos.b && app.state.ui.current.s === pos.s) app.state.ui.current = null;
+  const { open } = app.state.ui;
+  if (open?.b === pos.b && open.s === pos.s) app.state.ui.open = null;
   changed(app);
 }
 
@@ -282,9 +290,9 @@ function addSet(app, pos) {
     done: false,
     targetRir: last?.targetRir ?? null,
     action: null,
+    suggestion: null,
     previous: newest?.sets[work.length] ?? null,
   });
-  app.state.ui.current = { ...pos, i: entry.sets.length - 1 };
   changed(app);
 }
 
@@ -299,11 +307,12 @@ function removeSet(app, pos) {
   const i = removableSet(entry);
   if (i < 0) return;
   entry.sets.splice(i, 1);
-  app.state.ui.current = null;
+  app.state.ui.open = null;
+  app.state.ui.next = null;
   changed(app);
 }
 
-function renderSlot(app, b, s, current) {
+function renderSlot(app, b, s, next) {
   const slot = app.state.active.session.blocks[b].slots[s];
   const { entry } = slot;
   const pos = { b, s };
@@ -323,8 +332,7 @@ function renderSlot(app, b, s, current) {
       onclick: () => switchAlternative(app, pos, option),
     }, app.exercise(option).name))),
     h('ul', { class: 'sets', 'data-key': `sets-${entry.exerciseId}` },
-      entry.sets.map((_, i) => renderSet(app, entry, { b, s, i },
-        current?.b === b && current.s === s && current.i === i))),
+      entry.sets.map((_, i) => renderSet(app, entry, { b, s, i }, samePos(next, { b, s, i })))),
     h('div', { class: 'row', 'data-key': 'count' },
       h('button', {
         type: 'button', class: 'btn quiet', disabled: removableSet(entry) < 0, onclick: () => removeSet(app, pos),
@@ -384,7 +392,7 @@ export const elapsedText = (session) => formatClock(Math.max(0, Math.floor((Date
 export function renderWorkout(app) {
   const { session } = app.state.active;
   const { done, total } = countDoneSets(session);
-  const current = currentSet(app);
+  const next = nextSet(app);
   return [
     h('header', { class: 'workout-head', 'data-key': 'head' },
       h('div', null,
@@ -397,7 +405,7 @@ export function renderWorkout(app) {
       const superset = block.slots.length > 1;
       return h('article', { class: `card block${superset ? ' superset' : ''}`, 'data-key': `block-${b}` },
         superset && h('p', { class: 'superset-label', 'data-key': 'label' }, 'Supersatz · im Wechsel'),
-        block.slots.map((_, s) => renderSlot(app, b, s, current)));
+        block.slots.map((_, s) => renderSlot(app, b, s, next)));
     }),
     h('button', { type: 'button', class: 'btn danger-quiet wide', 'data-key': 'discard', onclick: () => discard(app) },
       'Training verwerfen'),

@@ -120,12 +120,18 @@ export function createEntry(exercise, setCount, sessions) {
   const targets = exercise.sets.slice(-count);
   const warmup = exercise.warmup.map((w) => ({
     type: 'warmup', weight: w.weight, value: w.reps, rir: null, done: false,
-    targetRir: null, action: null, previous: null,
+    targetRir: null, action: null, suggestion: null, previous: null,
   }));
-  const work = suggestSets(exercise, getHistory(sessions, exercise.id), setCount).map((s, i) => ({
-    type: 'work', weight: s.weight, value: s.value, rir: null, done: false,
-    targetRir: copyPair(targets[i].targetRir), action: s.action, previous: s.previous,
-  }));
+  const history = getHistory(sessions, exercise.id);
+  const work = suggestSets(exercise, history, setCount).map((s, i) => {
+    const suggestion = { weight: s.weight, value: s.value };
+    // Sets start with what was done last time; the suggestion is only offered.
+    const { weight, value } = history.find((e) => e.sets[i])?.sets[i] ?? history[0]?.sets.at(-1) ?? suggestion;
+    return {
+      type: 'work', weight, value, rir: null, done: false,
+      targetRir: copyPair(targets[i].targetRir), action: s.action, suggestion, previous: s.previous,
+    };
+  });
   const last = sortedByStart(sessions).flatMap(entriesOf).find((e) => e.exerciseId === exercise.id);
   return {
     exerciseId: exercise.id,

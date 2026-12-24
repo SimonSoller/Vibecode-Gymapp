@@ -233,3 +233,26 @@ test('parse and format', () => {
   assert.equal(L.formatClock(3725), '1:02:05');
   assert.equal(L.formatClock(0), '0:00');
 });
+
+test('createEntry: sets show last time\'s values and only offer the suggestion', () => {
+  const exercise = {
+    id: 'x', name: 'X', loadType: 'external', metric: 'reps', progression: 'classic', range: [8, 12], restSeconds: 60,
+    startWeight: 20, weightStep: 5, weights: null, warmup: [], sets: [{ targetRir: null }, { targetRir: null }, { targetRir: null }], note: '',
+  };
+  const past = (id, day, sets) => ({
+    id, startedAt: `2030-01-0${day}T10:00:00.000Z`,
+    blocks: [{ slots: [{ entry: { exerciseId: 'x', plannedSets: sets.length, note: '',
+      sets: sets.map(([weight, value]) => ({ type: 'work', weight, value, rir: 1, done: true })) } }] }],
+  });
+  const shown = (sessions) => L.createEntry(exercise, null, sessions).sets.map((s) => [s.weight, s.value]);
+  const offered = (sessions) => L.createEntry(exercise, null, sessions).sets.map((s) => [s.suggestion.weight, s.suggestion.value]);
+
+  assert.deepEqual(shown([]), [[20, 8], [20, 8], [20, 8]]);
+  const full = past('a', 1, [[30, 12], [30, 12], [30, 12]]);
+  assert.deepEqual(shown([full]), [[30, 12], [30, 12], [30, 12]]);
+  assert.deepEqual(offered([full]), [[35, 8], [35, 8], [35, 8]]);
+  // A set missing last time falls back to the newest workout that had it, else to the last set done.
+  const short = past('b', 2, [[35, 9]]);
+  assert.deepEqual(shown([full, short]), [[35, 9], [30, 12], [30, 12]]);
+  assert.deepEqual(shown([short]), [[35, 9], [35, 9], [35, 9]]);
+});

@@ -11,7 +11,8 @@ const main = document.getElementById('main');
 const freshUi = () => ({
   routineId: null,
   bodyweight: null,
-  current: null, // expanded set of the active workout
+  open: null, // set of the active workout whose fields are shown
+  next: null, // set to do next after the last one checked
   entries: new Map(), // entries of alternatives switched away from
   historyId: null,
   editing: null,
@@ -81,7 +82,8 @@ const app = {
 
   async startWorkout(session) {
     state.active = { session, rest: null };
-    state.ui.current = null;
+    state.ui.open = null;
+    state.ui.next = null;
     state.ui.entries.clear();
     state.ui.bodyweight = null;
     app.persist();
@@ -155,7 +157,8 @@ const app = {
 };
 
 function afterWorkout() {
-  state.ui.current = null;
+  state.ui.open = null;
+  state.ui.next = null;
   state.ui.entries.clear();
   app.render({ top: true });
   app.updateTimer();
