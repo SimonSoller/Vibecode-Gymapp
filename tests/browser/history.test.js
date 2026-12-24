@@ -98,6 +98,38 @@ appTest('muscle card: periods, figure, list and untrained muscles', async (app) 
   assert.match(await figure.getAttribute('aria-label'), /3 Monate: Quadrizeps 1,2, /);
 });
 
+appTest('the figure is coloured relative to the most trained muscle of the period', async (app) => {
+  const { page } = app;
+  await stats(app);
+  const figure = page.getByRole('img', { name: /^Körperfigur/ });
+  // Fill of a muscle next to the accent colour, as the browser computes both.
+  const colours = (muscle) => figure.locator(`[data-muscle="${muscle}"]`).first().evaluate((path) => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.color = 'var(--accent)';
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    return { fill: getComputedStyle(path).fill, accent };
+  });
+  // Four weeks: Quadrizeps 1 set per week is the most.
+  const most = await colours('Quadrizeps');
+  assert.equal(most.fill, most.accent);
+  const half = await colours('Brust');
+  assert.notEqual(half.fill, half.accent);
+  await page.getByText('bis 1 Satz pro Woche').waitFor();
+  await app.click('Gesamt', page.getByRole('group', { name: 'Zeitraum wählen' }));
+  await page.getByText('bis 1,2 Sätze pro Woche').waitFor();
+  assert.equal(await page.getByText('bis 1 Satz pro Woche').count(), 0);
+});
+
+appTest('a period without trainings has no legend for the figure', async (app) => {
+  const { page } = app;
+  await stats(app, sessions().slice(0, 1)); // 40 days ago
+  await page.getByText('In diesem Zeitraum hast du nicht trainiert.').waitFor();
+  assert.equal(await page.getByText(/bis .* pro Woche/).count(), 0);
+  await app.click('Gesamt', page.getByRole('group', { name: 'Zeitraum wählen' }));
+  await page.getByText(/bis .* pro Woche/).waitFor();
+});
+
 appTest('an own muscle choice is kept and can go back to automatic', async (app) => {
   const { page } = app;
   await stats(app);
