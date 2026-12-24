@@ -88,7 +88,7 @@ function renderDetail(app, session) {
   return [
     h('button', {
       type: 'button', class: 'btn quiet back', 'data-key': 'back',
-      onclick: () => { ui.historyId = null; ui.editing = null; app.render({ top: true }); },
+      onclick: () => app.nav.leave(),
     }, '‹ Verlauf'),
     h('h1', { 'data-key': 'title' }, session.routineName),
     h('p', { class: 'muted', 'data-key': 'meta' },
@@ -163,7 +163,7 @@ export function renderHistory(app) {
       : h('ul', { class: 'sessions', 'data-key': 'list' }, sessions.map((session) => h('li', { 'data-key': session.id },
         h('button', {
           type: 'button', class: 'card session',
-          onclick: () => { ui.historyId = session.id; app.render({ top: true }); },
+          onclick: () => app.nav.open({ historyId: session.id }),
         },
         h('strong', null, `${dateFormat.format(new Date(session.startedAt))} · ${session.routineName}`),
         h('span', { class: 'muted' }, summary(session)))))),
