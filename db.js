@@ -93,6 +93,12 @@ export const saveActive = (active) => writeKey('active', active);
 export const getMuscles = () => readKey('muscles');
 export const saveMuscles = (muscles) => writeKey('muscles', muscles);
 
+// About this device only, so neither is part of a backup.
+export const getLastBackup = () => readKey('lastBackup');
+export const saveLastBackup = (iso) => writeKey('lastBackup', iso);
+export const getBackupSnooze = () => readKey('backupSnoozedUntil');
+export const saveBackupSnooze = (iso) => writeKey('backupSnoozedUntil', iso);
+
 export async function clearActive() {
   await run('kv', 'readwrite', (tx) => { tx.objectStore('kv').delete('active'); });
 }

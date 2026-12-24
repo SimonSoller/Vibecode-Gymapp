@@ -75,20 +75,25 @@ function syncValue(prev, next) {
   prev.value = value;
 }
 
-export function dialog({ title, text, items, ok = 'OK', cancel = 'Abbrechen', danger = false }) {
+/** `content` are further nodes, `actions` buttons that keep the dialog open. `ok: null` leaves only `cancel`. */
+export function dialog({ title, text, items, content, actions = [], ok = 'OK', cancel = 'Abbrechen', danger = false }) {
   return new Promise((resolve) => {
     let result = false;
-    const confirm = h('button', {
+    const confirm = ok && h('button', {
       type: 'button',
       class: `btn ${danger ? 'danger' : 'primary'}`,
       disabled: danger,
       onclick: () => { result = true; el.close(); },
     }, ok);
     const el = h('dialog', { 'aria-labelledby': 'dialog-title' },
-      h('h2', { id: 'dialog-title' }, title),
+      // Focused first, so that a long dialog opens at its top.
+      h('h2', { id: 'dialog-title', tabindex: '-1', autofocus: !!content }, title),
       text && h('p', null, text),
       items && h('ul', null, items.map((item) => h('li', null, item))),
+      content,
       h('div', { class: 'dialog-actions' },
+        actions.map(({ label, primary, onclick }) =>
+          h('button', { type: 'button', class: `btn${primary ? ' primary' : ''}`, onclick }, label)),
         cancel && h('button', { type: 'button', class: 'btn', onclick: () => el.close() }, cancel),
         confirm));
     el.addEventListener('close', () => { el.remove(); resolve(result); });

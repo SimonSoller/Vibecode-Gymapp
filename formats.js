@@ -92,19 +92,16 @@ function readPlan(raw) {
         `${at}, weights`, 'muss aufsteigende, positive Zahlen bis 2000 enthalten.');
     }
 
-    const warmup = list(e.warmup ?? [], `${at}, warmup`, 0, 10).map((source2, j) => {
-      const where = `${at}, Aufwärmsatz ${j + 1}`;
-      const w = object(source2, where);
-      if (!w) return null;
-      check(isNumber(w.weight, 0, 2000), `${where}, weight`, 'muss eine Zahl von 0 bis 2000 sein.');
-      check(isInt(w.reps, 1, 3600), `${where}, reps`, 'muss eine ganze Zahl von 1 bis 3600 sein.');
-      return { weight: w.weight, reps: w.reps };
-    });
-    // A number of sets; older plans hold a list with one item per set.
-    const setCount = Array.isArray(e.sets) && e.sets.every(isObject) ? e.sets.length : e.sets;
-    const sets = check(isInt(setCount, 1, 20), `${at}, sets`, 'muss eine ganze Zahl von 1 bis 20 sein.')
-      ? Array.from({ length: setCount }, () => ({}))
+    // Numbers of sets; older plans hold a list with one item per set.
+    const length = (v) => (Array.isArray(v) && v.every(isObject) ? v.length : v);
+    const items = (n) => Array.from({ length: n }, () => ({}));
+    const warmupCount = length(e.warmup ?? 0);
+    // Older lists could be longer than the number allowed now.
+    const warmup = check(isInt(warmupCount, 0, Array.isArray(e.warmup) ? 10 : 5), `${at}, warmup`, 'muss eine ganze Zahl von 0 bis 5 sein.')
+      ? items(warmupCount)
       : [];
+    const setCount = length(e.sets);
+    const sets = check(isInt(setCount, 1, 20), `${at}, sets`, 'muss eine ganze Zahl von 1 bis 20 sein.') ? items(setCount) : [];
     const note = e.note ?? '';
     check(isText(note, 1000), `${at}, note`, 'muss ein Text mit höchstens 1000 Zeichen sein.');
 

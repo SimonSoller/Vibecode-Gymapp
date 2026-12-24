@@ -1,13 +1,15 @@
-// Plan import, backup, restore, CSV export and rest timer setup.
+// Plan import, backup, restore, exports and rest timer setup.
+import { aiReport, aiReportFilename } from '../aireport.js';
 import {
   backupFilename, createBackup, csvFilename, sessionsToCsv, validateBackup, validateHistory, validatePlan,
 } from '../formats.js';
 import { h, dialog, showError, toast } from './dom.js';
 import { shareFile } from './share.js';
 import { BUILD } from '../version.js';
-import { isIos, SHORTCUT_NAME, startRest } from './timer.js';
+import { createShortcut, isIos, SHORTCUT_NAME, startRest } from './timer.js';
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const dateFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 // Must be called directly from a tap, otherwise iOS does not open the file picker.
 function pickFile(accept, onText) {
@@ -87,7 +89,45 @@ async function createBackupFile(app) {
   const { plan, sessions, active, muscles } = app.state;
   const backup = createBackup({ plan, sessions, active, muscles }, new Date().toISOString());
   const result = await shareFile(backupFilename(new Date()), JSON.stringify(backup, null, 2), 'application/json');
+  if (result === 'cancelled') return;
+  app.backedUp();
   if (result === 'downloaded') toast('Sicherung heruntergeladen');
+}
+
+/** Must be called directly from a tap. */
+export const backUp = (app) => createBackupFile(app).catch((e) => showError('Sicherung fehlgeschlagen.', e));
+
+const guide = () => dialog({
+  title: 'Pausentimer einrichten',
+  content: [
+    h('ol', null,
+      h('li', null, 'Tippe unten auf „Kurzbefehl anlegen“. Die App „Kurzbefehle“ öffnet einen leeren Kurzbefehl.'),
+      h('li', null, 'Such die Aktion „Timer starten“ und füge sie hinzu.'),
+      h('li', null, 'Tippe in der Aktion auf die Zahl und wähle „Kurzbefehleingabe“.'),
+      h('li', null, 'Tippe auf „Minuten“ und wähle „Sekunden“.'),
+      h('li', null, `Tippe oben auf den Namen, benenne den Kurzbefehl genau „${SHORTCUT_NAME}“ und tippe auf „Fertig“.`),
+      h('li', null, 'Komm hierher zurück und tippe auf „Timer testen“. Fragt das iPhone um Erlaubnis, wähle „Erlauben“.')),
+    h('h3', null, 'Klappt es nicht?'),
+    h('ul', null,
+      h('li', null, `„Kurzbefehl nicht gefunden“: Der Name stimmt nicht genau, er muss „${SHORTCUT_NAME}“ lauten.`),
+      h('li', null, 'Der Timer läuft viel zu lang: Die Einheit steht noch auf „Minuten“.'),
+      h('li', null, 'Kein Ton: In der App „Uhr“ unter „Timer“ einen Ton wählen und die Lautstärke prüfen.'),
+      h('li', null, 'Zurück zur App: Tippe oben links auf den Namen der App.')),
+  ],
+  actions: [
+    { label: 'Kurzbefehl anlegen', primary: true, onclick: createShortcut },
+    { label: 'Timer testen', onclick: () => startRest(10) },
+  ],
+  ok: null,
+  cancel: 'Schließen',
+});
+
+// Like the backup, shared without awaiting anything first. It does not count as one.
+async function shareForAi(app) {
+  const { plan, sessions, muscles } = app.state;
+  const now = new Date();
+  const result = await shareFile(aiReportFilename(now), aiReport({ plan, sessions, muscles }, now), 'text/plain');
+  if (result === 'downloaded') toast('Datei heruntergeladen');
 }
 
 async function exportCsv(app) {
@@ -162,25 +202,30 @@ export function renderData(app) {
       button('Demo-Plan laden', () => loadDemoPlan(app), { disabled: !!active })),
     h('section', { class: 'card', 'data-key': 'backup' },
       h('h2', null, 'Sicherung'),
-      button('Sicherung erstellen', () => createBackupFile(app).catch((e) => showError('Sicherung fehlgeschlagen.', e))),
+      h('p', { class: 'muted' }, app.state.lastBackup
+        ? `Letzte Sicherung: ${dateFormat.format(new Date(app.state.lastBackup))}`
+        : 'Noch keine Sicherung'),
+      button('Sicherung erstellen', () => backUp(app)),
       button('Sicherung wiederherstellen', () => restoreBackup(app)),
       button('CSV exportieren', () => exportCsv(app).catch((e) => showError('CSV-Export fehlgeschlagen.', e)),
         { disabled: sessions.length === 0 })),
+    h('section', { class: 'card', 'data-key': 'ai' },
+      h('h2', null, 'KI-Auswertung'),
+      h('p', { class: 'muted' }, 'Schickt deinen Plan und deine Trainings der letzten 3 Monate mit einer fertigen Frage an eine KI deiner Wahl, zum Beispiel Claude.'),
+      button('Für KI teilen', () => shareForAi(app).catch((e) => showError('Teilen fehlgeschlagen.', e)),
+        { disabled: sessions.length === 0 }),
+      h('small', null, 'Enthält auch Körpergewicht und Notizen. Verschickt wird erst, wenn du eine App auswählst.')),
     h('section', { class: 'card', 'data-key': 'history' },
       h('h2', null, 'Trainings hinzufügen'),
       h('p', { class: 'muted' }, 'Übernimmt fehlende Trainings aus der Sicherung eines anderen Geräts. Plan und vorhandene Trainings bleiben unverändert.'),
       button('Trainings importieren', () => importSessions(app))),
     h('section', { class: 'card', 'data-key': 'timer' },
       h('h2', null, 'Pausentimer'),
-      isIos ? [
-        h('p', { class: 'muted' }, 'Nach jedem Arbeitssatz startet der Timer des iPhones. Dafür brauchst du einmalig einen Kurzbefehl:'),
-        h('ol', null,
-          h('li', null, `In der App „Kurzbefehle“ einen neuen Kurzbefehl „${SHORTCUT_NAME}“ anlegen.`),
-          h('li', null, 'Die Aktion „Timer starten“ hinzufügen.'),
-          h('li', null, 'Als Dauer „Kurzbefehleingabe“ und als Einheit „Sekunden“ wählen.'),
-          h('li', null, 'Hier testen.')),
-      ] : h('p', { class: 'muted' }, 'Nach jedem Arbeitssatz läuft die Pause unten in der App, am Ende vibriert das Gerät. Lass die App dabei offen: Im Hintergrund oder bei gesperrtem Bildschirm vibriert es nicht.'),
-      button('Timer testen (10 s)', () => startRest(10))),
+      h('p', { class: 'muted' }, isIos
+        ? 'Nach jedem Arbeitssatz startet der Timer des iPhones. Dafür brauchst du einmalig einen Kurzbefehl.'
+        : 'Nach jedem Arbeitssatz läuft die Pause unten in der App, am Ende vibriert das Gerät. Lass die App dabei offen: Im Hintergrund oder bei gesperrtem Bildschirm vibriert es nicht.'),
+      button('Timer testen (10 s)', () => startRest(10)),
+      isIos && button('Anleitung zum Einrichten', guide)),
     h('section', { class: 'card', 'data-key': 'delete' },
       h('h2', null, 'Löschen'),
       button('Alle Trainings löschen', () => deleteAllSessions(app), { class: 'btn danger-quiet wide', disabled: sessions.length === 0 })),

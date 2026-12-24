@@ -1,9 +1,11 @@
 // The active workout.
 import {
-  countDoneSets, createEntry, finishSession, formatClock, formatNumber, formatSet,
+  countDoneSets, createEntry, finishSession, followWarmup, formatClock, formatNumber, formatSet,
   getHistory, nextWeight, parseNumber, targetRir,
 } from '../logic.js';
+import { recordFinder } from '../stats.js';
 import { h, dialog } from './dom.js';
+import { formatValue, METRIC_NAMES } from './stats.js';
 import { startRest, stopRest } from './timer.js';
 
 const RIR = [[0, '0'], [1, '1'], [2, '2+']];
@@ -31,6 +33,11 @@ function targetText(entry, i) {
   const [lo, hi] = entry.range;
   return `Ziel ${lo === hi ? lo : `${lo}–${hi}`} ${entry.metric === 'seconds' ? 's' : 'Wdh'} · RIR ${targetRir(entry, i)}`;
 }
+
+// Warm-ups of a workout started before they were computed have no suggestion.
+const warmupText = (set) => (set.suggestion
+  ? 'Vorschlag aus deinem Arbeitsgewicht, zählt nicht für die Steigerung'
+  : 'Zählt nicht für die Steigerung');
 
 export const setName = (entry, i) => {
   if (entry.sets[i].type === 'warmup') return 'Aufwärmsatz';
@@ -196,17 +203,36 @@ export function rirChips(set, onChange) {
     }, text)));
 }
 
-// Takes over the suggestions for this set and the later open ones of the exercise.
-function applySuggestions(app, pos) {
+// Saves a change made to the set at `pos`; the warm-up follows the working weight.
+function setChanged(app, pos) {
   const { entry } = slotAt(app, pos);
-  for (const set of entry.sets.slice(pos.i)) {
-    if (!set.done && set.suggestion) Object.assign(set, set.suggestion);
+  if (entry.sets[pos.i].type === 'work') {
+    followWarmup(entry, app.exercise(entry.exerciseId), app.state.sessions, app.state.active.session.bodyweight);
   }
   changed(app);
 }
 
+// Takes over the suggestions for this set and the later open ones of the same type.
+function applySuggestions(app, pos) {
+  const { entry } = slotAt(app, pos);
+  for (const set of entry.sets.slice(pos.i)) {
+    if (set.type === entry.sets[pos.i].type && !set.done && set.suggestion) {
+      Object.assign(set, { weight: set.suggestion.weight, value: set.suggestion.value });
+    }
+  }
+  setChanged(app, pos);
+}
+
+// Kept while the finished sessions stay the same, so that old bests are not computed on every tap.
+let finder = { sessions: null };
+function bestOf(app, exerciseId) {
+  const { sessions, active } = app.state;
+  if (finder.sessions !== sessions) finder = { sessions, find: recordFinder(sessions) };
+  return finder.find(active.session, exerciseId);
+}
+
 // Sets are plain rows; tapping one opens the fields to change it.
-function renderSet(app, entry, pos, isNext) {
+function renderSet(app, entry, pos, isNext, best) {
   const { ui } = app.state;
   const set = entry.sets[pos.i];
   const name = setName(entry, pos.i);
@@ -214,6 +240,7 @@ function renderSet(app, entry, pos, isNext) {
   const open = samePos(ui.open, pos);
   const suggested = !set.done && set.suggestion && !sameLoad(set, set.suggestion) && formatSet(entry, set.suggestion);
   const edited = set.previous && !sameLoad(set, set.previous);
+  const records = best?.set === set ? best.records : null;
   // Once a set is done, its logged RIR is part of the set text.
   const target = !set.done && !warmup && `RIR ${targetRir(entry, pos.i)}`;
   let info = null;
@@ -229,7 +256,7 @@ function renderSet(app, entry, pos, isNext) {
     h('button', {
       type: 'button',
       class: 'set-summary',
-      'aria-label': `${name} ${open ? 'schließen' : 'ändern'}: ${formatSet(entry, set)}${target ? `, Ziel ${target}` : ''}${info ? `, ${info}` : ''}`,
+      'aria-label': `${name} ${open ? 'schließen' : 'ändern'}: ${formatSet(entry, set)}${target ? `, Ziel ${target}` : ''}${info ? `, ${info}` : ''}${records ? ', neuer Bestwert' : ''}`,
       'aria-expanded': String(open),
       onclick: () => { ui.open = open ? null : pos; app.render(); },
     },
@@ -237,7 +264,8 @@ function renderSet(app, entry, pos, isNext) {
     h('span', { class: 'set-text' },
       h('span', null, formatSet(entry, set)),
       info && h('small', null, info)),
-    target && h('span', { class: 'target-rir' }, target)),
+    target && h('span', { class: 'target-rir' }, target),
+    records && h('span', { class: 'record-tag' }, '★ Bestwert')),
     h('button', {
       type: 'button',
       class: 'btn check',
@@ -246,13 +274,15 @@ function renderSet(app, entry, pos, isNext) {
       onclick: () => toggleDone(app, pos),
     }, '✓')),
   open && h('div', { class: 'set-fields', 'data-key': 'fields' },
-    h('p', { class: 'muted' }, warmup ? 'Zählt nicht für die Steigerung' : targetText(entry, pos.i)),
+    h('p', { class: 'muted' }, warmup ? warmupText(set) : targetText(entry, pos.i)),
+    records && h('p', { class: 'record', 'data-key': 'record' }, `★ Neuer Bestwert: ${records
+      .map(({ metric, value }) => `${METRIC_NAMES[metric]} ${formatValue(metric, value, entry.loadType)}`).join(', ')}`),
     set.previous && h('p', { class: 'muted' }, `Vorher: ${formatSet(entry, set.previous)}`),
     suggested && h('button', {
       type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', onclick: () => applySuggestions(app, pos),
-    }, h('span', null, `Vorschlag übernehmen: ${suggested}`), h('small', null, hint(entry, set.action))),
+    }, h('span', null, `Vorschlag übernehmen: ${suggested}`), !warmup && h('small', null, hint(entry, set.action))),
     setFields({
-      entry, set, exercise: app.exercise(entry.exerciseId), linked: () => linkedSets(entry, pos.i), onChange: () => changed(app),
+      entry, set, exercise: app.exercise(entry.exerciseId), linked: () => linkedSets(entry, pos.i), onChange: () => setChanged(app, pos),
     }),
     !warmup && rirChips(set, () => changed(app))));
 }
@@ -263,7 +293,7 @@ function switchAlternative(app, pos, exerciseId) {
   const cache = app.state.ui.entries;
   cache.set(`${pos.b}.${pos.s}.${slot.entry.exerciseId}`, slot.entry);
   slot.entry = cache.get(`${pos.b}.${pos.s}.${exerciseId}`)
-    || createEntry(app.exercise(exerciseId), slot.setCount, app.state.sessions);
+    || createEntry(app.exercise(exerciseId), slot.setCount, app.state.sessions, app.state.active.session.bodyweight);
   const { open } = app.state.ui;
   if (open?.b === pos.b && open.s === pos.s) app.state.ui.open = null;
   changed(app);
@@ -310,6 +340,7 @@ function renderSlot(app, b, s, next) {
   const locked = entry.sets.some((set) => set.done);
   const options = slot.options.filter((id) => app.exercise(id));
   const id = `note-${b}-${s}`;
+  const best = bestOf(app, entry.exerciseId);
   return h('section', { class: 'exercise', 'data-key': `slot-${s}` },
     h('h2', null, entry.exerciseName),
     h('p', { class: 'muted' }, `Pause ${formatClock(entry.restSeconds)}`),
@@ -323,7 +354,7 @@ function renderSlot(app, b, s, next) {
       onclick: () => switchAlternative(app, pos, option),
     }, app.exercise(option).name))),
     h('ul', { class: 'sets', 'data-key': `sets-${entry.exerciseId}` },
-      entry.sets.map((_, i) => renderSet(app, entry, { b, s, i }, samePos(next, { b, s, i })))),
+      entry.sets.map((_, i) => renderSet(app, entry, { b, s, i }, samePos(next, { b, s, i }), best))),
     h('div', { class: 'row', 'data-key': 'count' },
       h('button', {
         type: 'button', class: 'btn quiet', disabled: removableSet(entry) < 0, onclick: () => removeSet(app, pos),

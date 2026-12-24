@@ -1,4 +1,5 @@
 // Pure training logic: no DOM, storage, clock or randomness.
+import { bodyweightShare, effectiveLoad } from './stats.js';
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const time = (iso) => Date.parse(iso) || 0;
@@ -120,12 +121,87 @@ export function targetRir(entry, i) {
   return entry.sets.findLastIndex((s) => s.type === 'work') === i ? '0' : '0–1';
 }
 
-export function createEntry(exercise, setCount, sessions) {
+// Warm-up sets as [share of the working load, repetitions].
+const WARMUPS = {
+  1: [[0.6, 5]],
+  2: [[0.5, 5], [0.75, 3]],
+  3: [[0.4, 8], [0.6, 5], [0.8, 3]],
+};
+const ASSUMED_BODYWEIGHT = 75; // only the suggestion depends on it
+const DEFAULT_STEP = 2.5;
+
+// From 40 to 85 % with repetitions falling from 8 to 2.
+const ramp = (count) => Array.from({ length: count }, (_, i) => {
+  const t = i / (count - 1);
+  return [0.4 + 0.45 * t, Math.round(8 - 6 * t)];
+});
+
+const nearest = (list, target) => list.reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a));
+
+/**
+ * `count` warm-up sets {weight, value} leading up to `workWeight`. Percentages refer to the load really
+ * moved; the result is again added weight or assistance. `used` lists weights ever used with the exercise.
+ */
+export function suggestWarmup(exercise, count, workWeight, { bodyweight = null, used = [] } = {}) {
+  const { loadType, metric, range, weights } = exercise;
+  const step = exercise.weightStep || DEFAULT_STEP;
+  const work = workWeight > 0 && Number.isFinite(workWeight) ? workWeight : 0;
+  const body = bodyweight > 0 ? bodyweight : ASSUMED_BODYWEIGHT;
+  const share = bodyweightShare(exercise.name);
+  const workLoad = effectiveLoad(loadType, work, body, share);
+  const heavier = (a, b) => (loadType === 'assisted' ? a < b : a > b);
+  // Warm-ups stay at least one step below the working weight, if there is such a step.
+  let limit = nextWeight({ ...exercise, weightStep: step }, work, -1);
+  if (loadType === 'external' && limit <= 0) limit = work;
+
+  const round = (target) => {
+    if (weights?.length) return nearest(weights, target);
+    const near = used.filter((w) => Math.abs(w - target) <= step + 1e-6);
+    if (near.length) return nearest(near, target);
+    const multiple = round3(Math.round(target / step) * step);
+    // An external weight of nothing is no warm-up.
+    return loadType === 'external' && !multiple && target > 0 ? step : multiple;
+  };
+
+  let before = null;
+  return (WARMUPS[count] ?? ramp(count)).map(([percent, reps]) => {
+    const load = percent * workLoad;
+    let weight = load;
+    if (loadType === 'bodyweight') weight = Math.max(0, load - body * share);
+    else if (loadType === 'assisted') weight = Math.max(0, body * share - load);
+    weight = round(weight);
+    if (heavier(weight, limit)) weight = limit;
+    if (before !== null && heavier(before, weight)) weight = before;
+    before = weight;
+    return { weight, value: metric === 'seconds' ? Math.max(1, Math.round(range[0] / 2)) : reps };
+  });
+}
+
+function warmupFor(exercise, count, workWeight, sessions, bodyweight) {
+  const used = sessions.flatMap(entriesOf)
+    .filter((e) => e.exerciseId === exercise.id && e.loadType === exercise.loadType)
+    .flatMap((e) => e.sets.filter((s) => s.done).map((s) => s.weight));
+  return suggestWarmup(exercise, count, workWeight, { bodyweight: bodyweight ?? lastBodyweight(sessions), used });
+}
+
+/**
+ * Brings the warm-up sets in line with the first work set, as long as nothing is done. Sets changed by
+ * hand, recognisable by differing from their suggestion, keep their values; then none of them follows.
+ */
+export function followWarmup(entry, exercise, sessions, bodyweight) {
+  const warmups = entry.sets.filter((s) => s.type === 'warmup');
+  const first = entry.sets.find((s) => s.type === 'work');
+  if (!exercise || !first || entry.sets.some((s) => s.done) || !warmups.every((s) => s.suggestion)) return;
+  const untouched = warmups.every((s) => s.weight === s.suggestion.weight && s.value === s.suggestion.value);
+  const next = warmupFor(exercise, warmups.length, first.weight, sessions, bodyweight);
+  warmups.forEach((set, i) => {
+    set.suggestion = next[i];
+    if (untouched) Object.assign(set, next[i]);
+  });
+}
+
+export function createEntry(exercise, setCount, sessions, bodyweight = null) {
   const count = plannedCount(exercise, setCount);
-  const warmup = exercise.warmup.map((w) => ({
-    type: 'warmup', weight: w.weight, value: w.reps, rir: null, done: false,
-    action: null, suggestion: null, previous: null,
-  }));
   const history = getHistory(sessions, exercise.id);
   const work = suggestSets(exercise, history, setCount).map((s, i) => {
     const suggestion = { weight: s.weight, value: s.value };
@@ -136,6 +212,10 @@ export function createEntry(exercise, setCount, sessions) {
       action: s.action, suggestion, previous: s.previous,
     };
   });
+  const warmup = warmupFor(exercise, exercise.warmup.length, work[0].weight, sessions, bodyweight)
+    .map((suggestion) => ({
+      type: 'warmup', ...suggestion, rir: null, done: false, action: null, suggestion, previous: null,
+    }));
   const last = sortedByStart(sessions).flatMap(entriesOf).find((e) => e.exerciseId === exercise.id);
   return {
     exerciseId: exercise.id,
@@ -168,7 +248,7 @@ export function createSession(plan, routineId, sessions, { id, now, bodyweight }
       slots: block.slots.map((slot) => ({
         options: [slot.exerciseId, ...slot.alternatives],
         setCount: slot.setCount,
-        entry: createEntry(findExercise(plan, slot.exerciseId), slot.setCount, sessions),
+        entry: createEntry(findExercise(plan, slot.exerciseId), slot.setCount, sessions, bodyweight),
       })),
     })),
   };
@@ -219,6 +299,17 @@ export function finishSession(session, nowISO) {
 
 export function lastBodyweight(sessions) {
   return sortedByStart(sessions).find((s) => s.bodyweight != null)?.bodyweight ?? null;
+}
+
+const DAY = 86400000;
+
+/** Number of workouts finished since the last backup if it is time to remind of one, else 0. */
+export function backupDue(sessions, lastBackup, snoozedUntil, nowMs) {
+  if (snoozedUntil && nowMs < time(snoozedUntil)) return 0;
+  const last = lastBackup ? time(lastBackup) : null;
+  const count = sessions.filter((s) => last === null || time(s.endedAt ?? s.startedAt) > last).length;
+  const due = last === null ? count >= 3 : count >= 5 || (count > 0 && nowMs - last >= 30 * DAY);
+  return due ? count : 0;
 }
 
 export function countDoneSets(session) {

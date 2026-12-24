@@ -49,12 +49,25 @@ export function effectiveLoad(loadType, weight, bodyweight, share = 1) {
 /** Epley formula; a single repetition is the maximum itself. */
 export const estimate1RM = (load, reps) => (reps <= 1 ? load : load * (1 + reps / 30));
 
+// The work sets that are evaluated.
+const counting = (entries) => entries.flatMap((e) => e.sets).filter((s) => s.type === 'work' && s.done && s.value > 0);
+
+function entriesById(session) {
+  const entries = new Map();
+  for (const { entry } of session.blocks.flatMap((b) => b.slots)) {
+    entries.set(entry.exerciseId, [...(entries.get(entry.exerciseId) ?? []), entry]);
+  }
+  return entries;
+}
+
+const beats = (value, best) => value > best + EPS;
+
 // In all values larger is better, so assistance counts as negative weight.
 const signedWeight = (loadType, weight) => (loadType === 'assisted' ? 0 - weight : weight);
 
 function toPoint(session, entries, bodyweight, share) {
   const { loadType, metric, exerciseName } = entries[0];
-  const sets = entries.flatMap((e) => e.sets).filter((s) => s.type === 'work' && s.done && s.value > 0).map((s) => {
+  const sets = counting(entries).map((s) => {
     const load = effectiveLoad(loadType, s.weight, bodyweight.value, share);
     return { ...s, load, e1rm: load === null ? null : estimate1RM(load, s.value), signed: signedWeight(loadType, s.weight) };
   });
@@ -118,11 +131,7 @@ export function exerciseStats(sessions) {
     .map(({ entry }) => [entry.exerciseId, bodyweightShare(entry.exerciseName)]));
   const byId = new Map();
   for (const session of sorted) {
-    const entries = new Map();
-    for (const { entry } of session.blocks.flatMap((b) => b.slots)) {
-      entries.set(entry.exerciseId, [...(entries.get(entry.exerciseId) ?? []), entry]);
-    }
-    for (const [id, list] of entries) {
+    for (const [id, list] of entriesById(session)) {
       const point = toPoint(session, list, weights.get(session.id), shares.get(id));
       if (!point) continue;
       if (!byId.has(id)) byId.set(id, []);
@@ -138,7 +147,7 @@ export function exerciseStats(sessions) {
     for (const point of points) {
       point.records = [];
       for (const m of metrics) {
-        if (best[m] && point.values[m] <= best[m].value + EPS) continue;
+        if (best[m] && !beats(point.values[m], best[m].value)) continue;
         if (best[m]) point.records.push(m);
         best[m] = { value: point.values[m], startedAt: point.startedAt };
       }
@@ -157,6 +166,54 @@ export function exerciseStats(sessions) {
     };
   });
   return result.reverse().sort((a, b) => Date.parse(b.points.at(-1).startedAt) - Date.parse(a.points.at(-1).startedAt));
+}
+
+// The value of one set per metric. Volume and total time grow with every set, so no single set holds them.
+const SET_VALUE = { e1rm: (s) => s.e1rm, weight: (s) => s.signed, reps: (s) => s.value, seconds: (s) => s.value };
+
+/**
+ * For a running workout: returns (session, exerciseId) => the set that holds a new best as
+ * {set, records: [{metric, value}]}, or null. It judges like exerciseStats, so it agrees with the summary.
+ * The earlier bests are computed once per exercise; `sessions` must not change meanwhile.
+ */
+export function recordFinder(sessions) {
+  const sorted = oldestFirst(sessions);
+  const known = sorted.findLast((s) => s.bodyweight !== null)?.bodyweight ?? null;
+  const cache = new Map();
+
+  function earlier(session, id, metric, share) {
+    const key = JSON.stringify([id, metric, share, session.bodyweight]);
+    if (!cache.has(key)) {
+      const weights = bodyweights([...sorted, session]);
+      const points = sorted.map((s) => {
+        const list = entriesById(s).get(id);
+        return list && toPoint(s, list, weights.get(s.id), share);
+      }).filter((p) => p?.metric === metric);
+      cache.set(key, points.length ? metricsOf(points).filter((m) => SET_VALUE[m])
+        .map((m) => [m, max(points.map((p) => p.values[m]))]) : []);
+    }
+    return cache.get(key);
+  }
+
+  return (session, id) => {
+    const entries = entriesById(session).get(id);
+    if (!entries) return null;
+    const share = bodyweightShare(entries.at(-1).exerciseName);
+    const point = toPoint(session, entries, { value: session.bodyweight ?? known }, share);
+    if (!point) return null;
+    const bests = earlier(session, id, point.metric, share);
+    const lead = bests.find(([m, best]) => point.sets.some((s) => beats(SET_VALUE[m](s), best)));
+    if (!lead) return null;
+    // Only the strongest set is marked, the first one of equals.
+    const value = SET_VALUE[lead[0]];
+    const index = point.sets.reduce((a, s, i) => (beats(value(s), value(point.sets[a])) ? i : a), 0);
+    const held = point.sets[index];
+    return {
+      set: counting(entries)[index],
+      records: bests.filter(([m, best]) => beats(SET_VALUE[m](held), best))
+        .map(([metric]) => ({ metric, value: SET_VALUE[metric](held) })),
+    };
+  };
 }
 
 /** One training compared with those before it, or null if it has no evaluated exercise. */

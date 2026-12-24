@@ -28,7 +28,9 @@ Leichtgewichtige, offline-fähige Web-App zum Protokollieren von Krafttraining a
 
 Es gibt keine OneDrive-Anbindung und keine automatische Sicherung. Jedes Gerät hält nur seine eigene Kopie: Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind die Daten weg.
 
-Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit Plan und Daten), die sich über das Teilen-Menü an beliebiger Stelle ablegen und wieder einlesen lässt, zum Beispiel beim Gerätewechsel. Die App erinnert nicht daran.
+Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit Plan und Daten), die sich über das Teilen-Menü an beliebiger Stelle ablegen und wieder einlesen lässt, zum Beispiel beim Gerätewechsel.
+
+Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training“ (unter dem Startknopf, nie während eines Trainings): ab 5 Trainings seit der letzten Sicherung, ab einem Training, wenn diese mindestens 30 Tage alt ist, und ohne jede Sicherung ab 3 Trainings. „Jetzt sichern“ öffnet direkt das Teilen-Menü, „Später“ blendet die Karte für 7 Tage aus. Als Sicherung zählt, was wirklich geteilt oder heruntergeladen wurde, und eine Wiederherstellung. Die beiden Zeitpunkte liegen nur im Speicher des Geräts (`lastBackup`, `backupSnoozedUntil`) und sind nicht Teil der Sicherung.
 
 ## 3. Funktionen der ersten Version
 
@@ -43,7 +45,8 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 - Jeder Satz zeigt die Werte vom letzten Mal; sind sie unverändert, genügt ein Tipp auf den Haken.
 - Antippen eines Satzes öffnet die Felder zum Ändern, samt „Vorher“-Wert (z. B. `10 kg × 11 @ 1 RIR`). Von selbst öffnet sich nichts.
 - Die Steigerungsempfehlung steht als Vorschlag am Satz und lässt sich mit einem Tipp übernehmen.
-- Aufwärmsätze sind markiert und zählen nicht für Progression oder Auswertung.
+- Aufwärmsätze sind markiert und zählen nicht für Progression oder Auswertung. Gewicht und Wiederholungen schlägt die App vor (siehe „Aufwärmsätze“).
+- Ein abgehakter Arbeitssatz, der einen neuen Bestwert bedeutet, bekommt sofort die Marke „★ Bestwert“; der geöffnete Satz nennt den Wert. Es gilt dieselbe Rechnung wie in der Zusammenfassung, ohne Volumen und Gesamtzeit, die mit jedem Satz wachsen. Je Übung trägt nur der beste Satz die Marke (bei Gleichstand der erste), beim allerersten Training keiner. Sie wird bei jeder Anzeige neu berechnet und nicht gespeichert.
 - Übungen können in beliebiger Reihenfolge erledigt werden, falls ein Gerät besetzt ist.
 - Umschalten auf im Plan hinterlegte Alternativen. Jede Alternative hat eine eigene Historie.
 - Notizfeld pro Übung.
@@ -52,7 +55,7 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 ### Pausentimer
 - **iPhone:** läuft über den Timer des Systems, denn eine Web-App kann dort weder vibrieren noch sich bei gesperrtem Bildschirm melden.
 - Beim Abhaken eines Arbeitssatzes startet die App den Kurzbefehl „Pausentimer“ und übergibt die Pause der Übung in Sekunden. Nach dem letzten Satz startet kein Timer.
-- Den Kurzbefehl legt man einmal selbst an, die Anleitung und ein Testknopf stehen unter „Daten“. Ohne ihn meldet iOS nach jedem Satz einen Fehler.
+- Den Kurzbefehl legt man einmal selbst an. Unter „Daten“ stehen ein Testknopf und „Anleitung zum Einrichten“: sechs Schritte, Hilfe bei Fehlern und ein Knopf, der einen leeren Kurzbefehl öffnet (`shortcuts://create-shortcut`). Ohne den Kurzbefehl meldet iOS nach jedem Satz einen Fehler.
 - iOS wechselt dabei zur Kurzbefehle-App. Einen laufenden Timer kann die App nicht anhalten.
 - **Android und andere:** Countdown über der Tab-Leiste, am Ende Vibration und Hinweis. Das klappt nur bei geöffneter App und eingeschaltetem Bildschirm.
 - Im Training bleibt der Bildschirm per Wake Lock an, soweit das System es unterstützt.
@@ -81,7 +84,8 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 
 ### Daten
 - Plan importieren, mit Prüfung und verständlicher Fehlermeldung.
-- Sicherungsdatei erstellen und wiederherstellen. Vor dem Überschreiben wird nachgefragt.
+- Sicherungsdatei erstellen und wiederherstellen. Vor dem Überschreiben wird nachgefragt. Die Karte nennt das Datum der letzten Sicherung.
+- „Für KI teilen“: eine Textdatei `training-fuer-ki-JJJJ-MM-TT.txt` für eine KI nach Wahl (siehe „Text für eine KI“). Ohne abgeschlossenes Training nicht möglich, zählt nicht als Sicherung.
 - Fehlende Trainings aus einer Datei oder der Sicherung eines anderen Geräts hinzufügen, ohne Plan oder vorhandene Trainings zu ändern (Typ `workout-tracker-history`, sonst aufgebaut wie eine Sicherung).
 - CSV-Export der Historie für eigene Auswertungen.
 - Alle Trainings auf einmal löschen, nach zweimaligem Bestätigen. Plan und ein laufendes Training bleiben erhalten.
@@ -128,6 +132,23 @@ Bei einer umbenannten Übung gilt für alle Trainings der neueste Name, damit di
 
 Das Körpergewicht wird pro Training gespeichert und aus dem letzten Training vorausgefüllt. Jedes Training rechnet mit seinem eigenen Wert, spätere Änderungen des Körpergewichts verfälschen ältere Trainings also nicht. Fehlt der Eintrag, gilt der letzte davor, sonst der erste danach.
 
+### Aufwärmsätze
+
+Der Plan nennt nur die Anzahl (0 bis 5). Gewicht und Wiederholungen berechnet die App beim Start aus dem ersten Arbeitssatz von heute.
+
+| Anzahl | Anteil der Last × Wiederholungen |
+|---|---|
+| 1 | 60 % × 5 |
+| 2 | 50 % × 5, 75 % × 3 |
+| 3 | 40 % × 8, 60 % × 5, 80 % × 3 |
+| 4 oder 5 | gleichmäßig von 40 bis 85 %, von 8 auf 2 Wiederholungen |
+
+- Bei Sekunden statt Wiederholungen gilt die Hälfte der unteren Bereichsgrenze.
+- Der Anteil bezieht sich auf die wirklich bewegte Last (siehe „Lastarten“). Ergebnis ist wieder das Zusatzgewicht (mindestens 0) oder die Unterstützung. Es zählt das Körpergewicht des Trainings, sonst das zuletzt bekannte, sonst werden 75 kg angenommen.
+- Gerundet wird auf Gewichte, die es gibt: aus `weights` das nächste; sonst ein schon einmal bei dieser Übung benutztes, falls eines höchstens eine Stufe entfernt ist; sonst das nächste Vielfache von `weightStep` (ohne Angabe 2,5).
+- Ein Aufwärmsatz ist nie schwerer als der erste Arbeitssatz, wenn möglich mindestens eine Stufe leichter, und die Sätze werden nie leichter.
+- Ändert sich das Gewicht des ersten Arbeitssatzes, bevor ein Satz der Übung erledigt ist, ziehen die Aufwärmsätze nach, außer einer wurde von Hand geändert. Dann wird der neue Wert nur vorgeschlagen.
+
 ## 5. Datenformate
 
 ### Plan (`plan.json`)
@@ -149,7 +170,7 @@ Beispiel mit erfundenen Werten:
       "restSeconds": 120,
       "startWeight": 20,
       "weightStep": 5,
-      "warmup": [{ "weight": 10, "reps": 5 }],
+      "warmup": 1,
       "sets": 2,
       "note": ""
     }
@@ -169,6 +190,7 @@ Beispiel mit erfundenen Werten:
 - Ein Block mit mehreren `slots` ist ein Supersatz.
 - `metric` ist `reps` oder `seconds`.
 - Statt `weightStep` ist `weights` mit einer Liste möglich.
+- `warmup` ist die Anzahl der Aufwärmsätze (0 bis 5). Ältere Pläne mit einer Liste bleiben lesbar, es zählt nur ihre Länge.
 - `sets` ist die Anzahl der Arbeitssätze. Der Ziel-RIR steht nicht im Plan, sondern ist fest: 0 im letzten Arbeitssatz, 0–1 in allen davor.
 - Ein Slot kann `setCount` angeben, damit eine kurze Routine weniger Sätze nutzt.
 
@@ -186,6 +208,10 @@ Nur die selbst geänderten Übungen werden gespeichert, je Übungs-ID. Muskeln s
 
 Die Sicherung enthält das als `muscles`. Ältere Sicherungen ohne dieses Feld lassen die Zuordnung auf dem Gerät unverändert; „Trainings importieren“ übernimmt sie nie.
 
+### Text für eine KI
+
+Deutscher Klartext, gebaut in `aireport.js`: eine fertige Frage, Erklärungen zum Lesen der Daten, eine Übersicht je Übung (gesamte Zeit), Arbeitssätze pro Woche je Muskel (4 Wochen und 3 Monate), die Trainings der letzten 91 Tage (sind es weniger als 5, die letzten 10), der Plan als importierbares JSON und eine Beschreibung seines Formats. Ein laufendes Training fehlt. Körpergewicht und Notizen sind enthalten; das Gerät verlässt die Datei erst, wenn man im Teilen-Menü eine App wählt (ohne Teilen-Menü wird sie heruntergeladen).
+
 ### CSV-Export
 
 UTF-8 mit BOM, Semikolon als Trenner, Dezimalkomma (deutsches Excel), eine Zeile pro Satz, Datum im Dateinamen:
@@ -200,8 +226,8 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 
 ## 6. Technik
 
-- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `stats.js`, `muscles.js`, `links.js`, `formats.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
-- `logic.js` (Progression), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen), `formats.js` (Plan-Prüfung, Sicherung, CSV) und `nav.js` (Zurück-Navigation) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
+- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `stats.js`, `muscles.js`, `links.js`, `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
+- `logic.js` (Progression), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen), `formats.js` (Plan-Prüfung, Sicherung, CSV), `aireport.js` (Text für eine KI) und `nav.js` (Zurück-Navigation) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
 - **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.
 - **Service Worker** für den Offline-Betrieb. Ein Update unterbricht nie ein geöffnetes Training; es wird auf der Startseite angeboten oder beim nächsten vollständigen Neustart der App aktiv.
 - `version.js` enthält die Versionsnummer. Sie steigt mit jeder Veröffentlichung, steht unten auf „Daten“ und wechselt die Akzentfarbe (Blau, Gelb, Violett, Grün), damit ein Update sofort auffällt.

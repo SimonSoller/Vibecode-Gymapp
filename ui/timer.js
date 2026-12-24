@@ -11,6 +11,11 @@ const REST_KEY = 'restEndsAt'; // in localStorage, so the countdown survives And
 const KEEP_MS = 60000; // how long the end of a rest stays visible
 let alerted = false;
 
+/** Opens the Shortcuts app with a new, empty shortcut (URL scheme documented by Apple). */
+export function createShortcut() {
+  window.location.href = 'shortcuts://create-shortcut';
+}
+
 // Call this directly from a tap: iOS ignores app switches requested later.
 export function startRest(seconds) {
   if (isIos) {

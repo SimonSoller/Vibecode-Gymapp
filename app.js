@@ -34,6 +34,8 @@ const state = {
   sessions: [],
   active: null,
   muscles: {}, // own muscle choice per exercise id
+  lastBackup: null, // ISO time
+  backupSnoozedUntil: null,
   tab: 'training',
   updateWaiting: null,
   ui: freshUi(),
@@ -51,10 +53,10 @@ function write(promise) {
 }
 
 async function load() {
-  const [plan, sessions, active, muscles] = await Promise.all([
-    db.getPlan(), db.getSessions(), db.getActive(), db.getMuscles(),
+  const [plan, sessions, active, muscles, lastBackup, backupSnoozedUntil] = await Promise.all([
+    db.getPlan(), db.getSessions(), db.getActive(), db.getMuscles(), db.getLastBackup(), db.getBackupSnooze(),
   ]);
-  Object.assign(state, { plan, sessions, active: active || null, muscles: muscles || {} });
+  Object.assign(state, { plan, sessions, active: active || null, muscles: muscles || {}, lastBackup, backupSnoozedUntil });
 }
 
 const currentView = () => ({ tab: state.tab, historyId: state.ui.historyId, statsId: state.ui.statsId });
@@ -153,6 +155,7 @@ const app = {
   },
 
   saveSession(session) {
+    state.sessions = [...state.sessions]; // lets a running workout notice the correction
     write(db.saveSession(session));
   },
 
@@ -209,9 +212,24 @@ const app = {
     app.render();
   },
 
+  /** The data on this device is now also in a backup file. */
+  backedUp() {
+    state.lastBackup = new Date().toISOString();
+    write(db.saveLastBackup(state.lastBackup));
+    app.render();
+  },
+
+  snoozeBackup() {
+    state.backupSnoozedUntil = new Date(Date.now() + 7 * 86400000).toISOString();
+    write(db.saveBackupSnooze(state.backupSnoozedUntil));
+    app.render();
+  },
+
   async replaceAll(data) {
     await lastWrite;
     if (!await write(db.replaceAll(data))) return;
+    // What was restored exists as a file.
+    await write(db.saveLastBackup(new Date().toISOString()));
     await load();
     state.ui = freshUi();
     nav.sync();
