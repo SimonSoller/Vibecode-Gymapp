@@ -139,6 +139,10 @@ function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, on
     }, '+'));
 }
 
+// The sets that follow while a weight is typed, per set. Decided when the field gets the focus, and kept
+// across the re-render each keystroke causes, so that a half-typed number cannot pick up others.
+const followers = new WeakMap();
+
 // Weight, value and RIR controls; also used to edit finished sessions.
 export function setFields({ entry, set, exercise, linked, onChange }) {
   const assisted = entry.loadType === 'assisted';
@@ -152,9 +156,8 @@ export function setFields({ entry, set, exercise, linked, onChange }) {
   const weightButton = (dir) => {
     const next = stepped(dir);
     if (next === set.weight) return null;
-    return () => { setWeight(set, linked(), next); onChange(); };
+    return () => { followers.delete(set); setWeight(set, linked(), next); onChange(); };
   };
-  let typing = null;
   return [
     stepper({
       key: 'weight',
@@ -164,14 +167,13 @@ export function setFields({ entry, set, exercise, linked, onChange }) {
       inputmode: 'decimal',
       minus: weightButton(-1),
       plus: weightButton(1),
-      // Decide once which sets follow, so half-typed numbers cannot pick up others.
-      onfocus: () => { typing = linked(); },
+      onfocus: () => { followers.set(set, linked()); },
       oninput: (e) => {
         const value = parseNumber(e.target.value);
         e.target.setAttribute('aria-invalid', String(value === null));
         if (value === null) return;
-        typing ||= linked();
-        setWeight(set, typing, Math.round(value * 100) / 100);
+        if (!followers.has(set)) followers.set(set, linked());
+        setWeight(set, followers.get(set), Math.round(value * 100) / 100);
         onChange();
       },
     }),
