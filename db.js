@@ -84,7 +84,6 @@ async function writeKey(key, value) {
   await run('kv', 'readwrite', (tx) => { tx.objectStore('kv').put(copy, key); });
 }
 
-
 export const getPlan = () => readKey('plan');
 export const savePlan = (plan) => writeKey('plan', plan);
 export const getActive = () => readKey('active');

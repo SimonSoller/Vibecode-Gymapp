@@ -69,6 +69,17 @@ function write(promise) {
   return lastWrite;
 }
 
+// Set while the running workout is being finished, discarded or replaced: saving it then would bring it back.
+let ending = false;
+
+/** A write that ends the running workout. */
+async function writeEnd(promise) {
+  ending = true;
+  const saved = await write(promise);
+  ending = false; // the caller drops the workout before any event can save it again
+  return saved;
+}
+
 async function load() {
   const [plan, sessions, active, muscles, lastBackup, backupSnoozedUntil] = await Promise.all([
     db.getPlan(), db.getSessions(), db.getActive(), db.getMuscles(), db.getLastBackup(), db.getBackupSnooze(),
@@ -172,7 +183,7 @@ const app = {
   },
 
   persist() {
-    if (state.active) write(db.saveActive(state.active));
+    if (state.active && !ending) write(db.saveActive(state.active));
   },
 
   async startWorkout(session) {
@@ -189,7 +200,7 @@ const app = {
 
   async finishWorkout(session) {
     await lastWrite;
-    if (!await write(db.finishActive(session))) return;
+    if (!await writeEnd(db.finishActive(session))) return;
     state.active = null;
     state.sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)]
       .sort(newestFirst);
@@ -199,7 +210,7 @@ const app = {
 
   async discardWorkout() {
     await lastWrite;
-    if (!await write(db.clearActive())) return;
+    if (!await writeEnd(db.clearActive())) return;
     state.active = null;
     afterWorkout();
     app.render({ top: true });
@@ -286,10 +297,12 @@ const app = {
   /** Returns false if saving failed. */
   async replaceAll(data) {
     await lastWrite;
-    if (!await write(db.replaceAll(data))) return false;
+    if (!await writeEnd(db.replaceAll(data))) return false;
+    ending = true; // until the restored workout has taken the place of the old one
     // What was restored exists as a file.
     await write(db.saveLastBackup(new Date().toISOString()));
     await load();
+    ending = false;
     state.ui = freshUi();
     stopRest(); // the workout it belonged to is gone
     nav.sync();
