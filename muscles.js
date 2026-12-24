@@ -61,7 +61,7 @@ const RULES = [
 /** {primary, secondary}, or null if unknown. An override of the exercise wins over its name. */
 export function musclesOf(exerciseId, name, overrides = {}) {
   if (Object.hasOwn(overrides, exerciseId)) return overrides[exerciseId];
-  const lower = name.toLowerCase();
+  const lower = name.normalize().toLowerCase();
   const [, primary, secondary = []] = RULES.find(([pattern]) => pattern.test(lower)) ?? [];
   return primary ? { primary: [...primary], secondary: [...secondary] } : null;
 }

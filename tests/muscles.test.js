@@ -151,3 +151,9 @@ test('the figure shows exactly the muscles of muscles.js', () => {
   const used = new Set(SIDES.flatMap((side) => bodyParts(side)).map((p) => p.muscle).filter(Boolean));
   assert.deepEqual([...used].sort(), [...MUSCLES].sort());
 });
+
+test('decomposed umlauts are recognised like composed ones', () => {
+  const name = 'Rückenstrecker';
+  assert.deepEqual(musclesOf('x', name.normalize('NFD')), musclesOf('x', name));
+  assert.ok(musclesOf('x', name.normalize('NFD')));
+});
