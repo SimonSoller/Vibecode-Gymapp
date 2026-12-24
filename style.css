@@ -107,6 +107,7 @@ button:disabled { opacity: .35; cursor: default; }
 }
 .ready { border-color: var(--accent); }
 .ready ul { list-style: disc; padding-left: 20px; }
+.backup-reminder { margin-top: 12px; }
 
 input[type="text"], textarea {
   width: 100%;
@@ -163,6 +164,7 @@ main > .workout-head {
 .set-fields .rir .btn { flex: 1; }
 .suggestion { display: flex; flex-direction: column; align-items: center; width: 100%; margin: 4px 0 8px; border-color: var(--accent); color: var(--accent); }
 .set-summary {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -178,6 +180,19 @@ main > .workout-head {
 .current > .set-summary { width: 100%; margin-bottom: 8px; }
 .set-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .target-rir { flex: none; color: var(--muted); font-size: .875rem; }
+/* Sits on the upper edge of the row, so that it moves nothing. */
+.record-tag {
+  position: absolute;
+  top: -7px;
+  right: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--accent);
+  font-size: .75rem;
+  line-height: 1.1;
+}
 .edit { color: var(--muted); font-size: .875rem; }
 .badge {
   flex: none;
@@ -382,8 +397,21 @@ dialog {
 }
 dialog::backdrop { background: rgb(0 0 0 / .7); }
 dialog ul { list-style: disc; padding-left: 20px; margin-bottom: 8px; }
-.dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.dialog-actions .btn { flex: 1; }
+dialog ol { margin: 0 0 12px; padding-left: 20px; }
+dialog li { margin-bottom: 6px; }
+dialog h3 { margin: 0 0 6px; font-size: 1rem; }
+/* The buttons stay in reach while a long dialog scrolls. */
+.dialog-actions {
+  position: sticky;
+  bottom: -16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px -16px -16px;
+  padding: 12px 16px 16px;
+  background: var(--card);
+}
+.dialog-actions .btn { flex: 1 1 auto; }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

@@ -171,3 +171,80 @@ test('session summary: unknown values and empty trainings', () => {
   assert.equal(S.sessionSummary([session(1, [[50, 5]], { done: false })], 's1'), null);
   assert.equal(S.sessionSummary(unknown, 'missing'), null);
 });
+
+const running = (day, sets, o) => {
+  const made = session(day, sets, o);
+  made.id = 'running';
+  return made;
+};
+const found = (history, current) => S.recordFinder(history)(current, 'x');
+
+test('recordFinder: only the strongest set of those beating the old best', () => {
+  const history = [session(1, [[50, 10]])];
+  const current = running(8, [[50, 11], [56, 10], [56, 10], [40, 30]]);
+  const [a, , , d] = current.blocks[0].slots[0].entry.sets;
+  assert.equal(found(history, current).set, d); // estimated maximum 80 kg
+  d.done = false;
+  const next = found(history, current);
+  assert.equal(next.set, current.blocks[0].slots[0].entry.sets[1]); // the first of two equal ones
+  assert.deepEqual(next.records.map((r) => r.metric), ['e1rm', 'weight']);
+  near(next.records[0].value, 56 * (1 + 10 / 30));
+  for (const set of current.blocks[0].slots[0].entry.sets.slice(1)) set.done = false;
+  assert.equal(found(history, current).set, a);
+  a.value = 10;
+  assert.equal(found(history, current), null); // equalled, not beaten
+});
+
+test('recordFinder: no first time, warm-ups or unticked sets; less assistance and longer are better', () => {
+  assert.equal(found([], running(1, [[50, 10]])), null);
+  const history = [session(1, [[50, 10]])];
+  assert.equal(found(history, running(8, [[90, 10]], { type: 'warmup' })), null);
+  assert.equal(found(history, running(8, [[90, 10]], { done: false })), null);
+  const assisted = { loadType: 'assisted', bodyweight: 80 };
+  const help = found([session(1, [[30, 8]], assisted)], running(8, [[25, 8]], assisted));
+  assert.deepEqual(help.records.map((r) => r.metric), ['e1rm', 'weight']);
+  assert.equal(help.records[1].value, -25);
+  const hold = { metric: 'seconds', loadType: 'bodyweight' };
+  assert.deepEqual(found([session(1, [[0, 40]], hold)], running(8, [[0, 45]], hold)).records, [{ metric: 'seconds', value: 45 }]);
+  // More time in total is no record of a set.
+  assert.equal(found([session(1, [[0, 40]], hold)], running(8, [[0, 40], [0, 40]], hold)), null);
+});
+
+test('recordFinder agrees with the summary of the finished workout', () => {
+  let seed = 7;
+  const random = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  const pick = (list) => list[random(list.length)];
+  let stars = 0;
+  for (let run = 0; run < 400; run += 1) {
+    const ids = ['a', 'b', 'c'];
+    const kind = Object.fromEntries(ids.map((id) => [id, {
+      loadType: pick(['external', 'bodyweight', 'assisted']), metric: pick(['reps', 'reps', 'seconds']),
+      name: pick(['Presse', 'Hyperextension', 'Liegestütz']),
+    }]));
+    const weightless = random(3) === 0;
+    const workout = (day) => ({
+      id: `s${day}`, startedAt: new Date(Date.UTC(2030, 0, day)).toISOString(), routineId: 'r', routineName: 'R',
+      bodyweight: weightless || random(3) === 0 ? null : 60 + random(5) * 5,
+      blocks: ids.filter(() => random(4) > 0).map((id) => ({ slots: [{ entry: {
+        exerciseId: id, exerciseName: random(9) === 0 ? 'Crunch' : kind[id].name, loadType: kind[id].loadType,
+        metric: random(12) === 0 ? 'seconds' : kind[id].metric,
+        sets: Array.from({ length: 1 + random(3) }, () => ({
+          type: random(5) === 0 ? 'warmup' : 'work', weight: random(6) * 5, value: random(5) * 3, rir: null, done: random(5) > 0,
+        })),
+      } }] })),
+    });
+    const history = Array.from({ length: random(5) }, (_, i) => workout(i + 1));
+    const current = workout(20);
+    const find = S.recordFinder(history);
+    const done = structuredClone(current);
+    for (const { slots } of done.blocks) for (const { entry } of slots) entry.sets = entry.sets.filter((s) => s.done);
+    done.blocks = done.blocks.filter((b) => b.slots[0].entry.sets.length);
+    const summary = S.sessionSummary([...history, done], done.id);
+    const expected = (summary?.exercises ?? [])
+      .filter((e) => e.records.some((m) => m !== 'volume' && m !== 'total')).map((e) => e.id).sort();
+    const starred = ids.filter((id) => find(current, id));
+    stars += starred.length;
+    assert.deepEqual(starred, expected, `run ${run}`);
+  }
+  assert.ok(stars > 50, String(stars));
+});

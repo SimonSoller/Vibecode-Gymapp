@@ -36,6 +36,18 @@ test('validatePlan fills defaults, copies and ignores unknown fields', () => {
   assert.deepEqual(F.validatePlan(p).plan, p);
 });
 
+test('validatePlan: warm-up is a number of sets, older lists count by their length', () => {
+  const read = (warmup) => {
+    const input = raw();
+    input.exercises[0].warmup = warmup;
+    return F.validatePlan(input).plan.exercises[0].warmup;
+  };
+  assert.deepEqual(read(0), []);
+  assert.deepEqual(read(3), [{}, {}, {}]);
+  assert.deepEqual(read([{ weight: 10, reps: 8 }, { weight: 15, reps: 5 }]), [{}, {}]);
+  assert.equal(read(Array.from({ length: 7 }, () => ({}))).length, 7);
+});
+
 test('validatePlan rejects malformed input with located German messages', () => {
   for (const bad of [null, undefined, [], 5, 'x', {}, { exercises: {}, routines: null }]) {
     const result = F.validatePlan(bad);
@@ -59,7 +71,10 @@ test('validatePlan rejects malformed input with located German messages', () => 
     (p) => { p.exercises[2].weights = [0, 10]; },
     (p) => { p.exercises[2].weights = '10'; },
     (p) => { p.exercises[0].note = 'x'.repeat(1001); },
-    (p) => { p.exercises[0].warmup = [{ weight: -1, reps: 5 }]; },
+    (p) => { p.exercises[0].warmup = 6; },
+    (p) => { p.exercises[0].warmup = -1; },
+    (p) => { p.exercises[0].warmup = 1.5; },
+    (p) => { p.exercises[0].warmup = [null]; },
     (p) => { p.routines[1].id = p.routines[0].id; },
     (p) => { p.routines[0].blocks = []; },
     (p) => { p.routines[0].blocks[0].slots[0].exerciseId = 'weg'; },

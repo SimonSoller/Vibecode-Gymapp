@@ -140,12 +140,12 @@ test('getHistory: newest first regardless of input order, only done work sets', 
 });
 
 test('createEntry: warmups first, fixed target RIR, note carried over', () => {
-  const e = ex({ warmup: [{ weight: 10, reps: 5 }], note: 'Plan' });
+  const e = ex({ warmup: [{}], note: 'Plan' });
   const fresh = L.createEntry(e, 2, []);
   assert.equal(fresh.plannedSets, 2);
   assert.equal(fresh.note, 'Plan');
   assert.deepEqual(fresh.sets.map((s, i) => [s.type, s.weight, s.value, L.targetRir(fresh, i), s.action, s.rir, s.done]), [
-    ['warmup', 10, 5, null, null, null, false],
+    ['warmup', 12.5, 5, null, null, null, false],
     ['work', 20, 8, '0–1', 'start', null, false],
     ['work', 20, 8, '0', 'start', null, false],
   ]);
@@ -154,6 +154,125 @@ test('createEntry: warmups first, fixed target RIR, note carried over', () => {
   const empty = session('c', 3, [entry('x', [work(8)])]);
   assert.equal(L.createEntry(e, null, [mid, old]).note, 'neu');
   assert.equal(L.createEntry(e, null, [old, empty, mid]).note, 'Plan');
+});
+
+const warm = (props, count, weight, options) => L.suggestWarmup(ex(props), count, weight, options)
+  .map((s) => [s.weight, s.value]);
+
+test('suggestWarmup: examples', () => {
+  const used = [32, 41, 50, 59, 68, 77];
+  assert.deepEqual(warm({ weightStep: 5 }, 2, 100, { used }), [[50, 5], [77, 3]]);
+  assert.deepEqual(warm({ loadType: 'assisted', weightStep: 5 }, 1, 30, { bodyweight: 80 }), [[50, 5]]);
+  assert.deepEqual(warm({ loadType: 'assisted', weightStep: 5 }, 1, 30), [[50, 5]]); // 75 kg assumed
+  assert.deepEqual(warm({ weightStep: 5 }, 1, 60), [[35, 5]]);
+  assert.deepEqual(warm({ weightStep: 1.25 }, 1, 10), [[6.25, 5]]);
+});
+
+test('suggestWarmup: schemes, seconds, bodyweight share', () => {
+  assert.deepEqual(warm({}, 0, 100), []);
+  assert.deepEqual(warm({}, 3, 100), [[40, 8], [60, 5], [80, 3]]);
+  assert.deepEqual(warm({}, 4, 100), [[40, 8], [55, 6], [70, 4], [85, 2]]);
+  assert.deepEqual(warm({}, 5, 100).map(([, reps]) => reps), [8, 7, 5, 4, 2]);
+  assert.deepEqual(warm({ metric: 'seconds', range: [30, 60] }, 2, 40), [[20, 15], [30, 15]]);
+  // Added weight: 60 % of 80 + 40 kg is less than the body alone.
+  assert.deepEqual(warm({ loadType: 'bodyweight' }, 1, 40, { bodyweight: 80 }), [[0, 5]]);
+  assert.deepEqual(warm({ loadType: 'bodyweight' }, 1, 100, { bodyweight: 80 }), [[27.5, 5]]);
+  // A hyperextension moves 60 % of the body only.
+  assert.deepEqual(warm({ name: 'Hyperextension', loadType: 'bodyweight' }, 1, 40, { bodyweight: 80 }), [[5, 5]]);
+});
+
+test('suggestWarmup: weights that exist, below the working weight, never falling', () => {
+  assert.deepEqual(warm({ weights: [10, 12.5, 15, 20, 25, 30] }, 2, 25), [[12.5, 5], [20, 3]]);
+  assert.deepEqual(warm({ weights: [20, 30] }, 2, 20), [[20, 5], [20, 3]]);
+  assert.deepEqual(warm({ weightStep: 5 }, 3, 10).map(([w]) => w), [5, 5, 5]);
+  assert.deepEqual(warm({ weightStep: null }, 1, 100), [[60, 5]]);
+  // Too far from the target to count.
+  assert.deepEqual(warm({ weightStep: 5 }, 1, 100, { used: [52] }), [[60, 5]]);
+  assert.deepEqual(warm({ weightStep: 5 }, 1, 100, { used: [57] }), [[57, 5]]);
+});
+
+test('suggestWarmup: always count sets of numbers, never negative or too heavy', () => {
+  for (const loadType of ['external', 'bodyweight', 'assisted']) {
+    for (const extra of [{}, { weightStep: null }, { weights: [0, 5, 10] }]) {
+      for (const work of [0, 1, 2.5, 3.75, 57, 200, Number.NaN, undefined]) {
+        for (let count = 0; count <= 5; count += 1) {
+          const sets = L.suggestWarmup(ex({ loadType, ...extra }), count, work, { bodyweight: 60, used: [0, 4, 62] });
+          assert.equal(sets.length, count);
+          const signed = sets.map((s) => (loadType === 'assisted' ? -s.weight : s.weight));
+          const top = work > 0 ? work : 0;
+          sets.forEach((s, i) => {
+            assert.ok(Number.isFinite(s.weight) && s.weight >= 0 && Number.isFinite(s.value) && s.value > 0);
+            if (i) assert.ok(signed[i] >= signed[i - 1]);
+            // A list cannot offer less assistance than it holds.
+            if (!extra.weights) assert.ok(signed[i] <= (loadType === 'assisted' ? -top : top));
+          });
+        }
+      }
+    }
+  }
+});
+
+test('createEntry: warm-up from today\'s first work set, used weights and bodyweight', () => {
+  const e = ex({ warmup: [{}, {}], weightStep: 5 });
+  const past = [session('a', 1, [entry('x', [{ ...work(5), weight: 52, type: 'warmup' },
+    { ...work(9), weight: 100 }, { ...work(9), weight: 77 }], { loadType: 'external' })])];
+  const sets = L.createEntry(e, null, past).sets.filter((s) => s.type === 'warmup');
+  assert.deepEqual(sets.map((s) => [s.weight, s.value]), [[52, 5], [77, 3]]);
+  assert.deepEqual(sets.map((s) => s.suggestion), [{ weight: 52, value: 5 }, { weight: 77, value: 3 }]);
+
+  const assisted = ex({ loadType: 'assisted', startWeight: 30, weightStep: 5, warmup: [{}] });
+  const earlier = [session('b', 1, [], { bodyweight: 100 })];
+  const first = (sessions, bodyweight) => L.createEntry(assisted, null, sessions, bodyweight).sets[0].weight;
+  assert.equal(first([], null), 50);
+  assert.equal(first(earlier, null), 60);
+  assert.equal(first(earlier, 80), 50);
+});
+
+test('followWarmup: follows the working weight until a set is done or changed by hand', () => {
+  const e = ex({ warmup: [{}, {}], startWeight: 100 });
+  const item = L.createEntry(e, null, []);
+  const loads = () => item.sets.slice(0, 2).map((s) => s.weight);
+  const to = (weight) => {
+    for (const set of item.sets.slice(2)) set.weight = weight;
+    L.followWarmup(item, e, [], null);
+    return loads();
+  };
+  assert.deepEqual(loads(), [50, 75]);
+  assert.deepEqual(to(60), [30, 45]);
+  item.sets[0].weight = 20;
+  assert.deepEqual(to(80), [20, 45]);
+  assert.deepEqual(item.sets[0].suggestion, { weight: 40, value: 5 });
+  item.sets[0].weight = 40;
+  item.sets[1].weight = 60;
+  assert.deepEqual(to(40), [20, 30]);
+  item.sets[0].done = true;
+  assert.deepEqual(to(100), [20, 30]);
+  // Without a suggestion (a workout started before) nothing moves.
+  item.sets[0].done = false;
+  item.sets[0].suggestion = null;
+  assert.deepEqual(to(100), [20, 30]);
+});
+
+test('backupDue: after five workouts, after 30 days, or three without any backup', () => {
+  const list = (days) => days.map((d) => {
+    const s = session(`s${d}`, 1, []);
+    const endedAt = new Date(Date.UTC(2030, 0, d, 18)).toISOString();
+    return { ...s, startedAt: endedAt, endedAt };
+  });
+  const now = Date.parse('2030-02-20T12:00:00.000Z');
+  const last = '2030-02-01T00:00:00.000Z';
+  const due = (days, backup, snooze = null, at = now) => L.backupDue(list(days), backup, snooze, at);
+  const feb = (...days) => days.map((d) => d + 31); // January has 31 days
+  assert.equal(due([], null), 0);
+  assert.equal(due([1, 2], null), 0);
+  assert.equal(due([1, 2, 3], null), 3);
+  assert.equal(due([1, 2, ...feb(2, 3, 4, 5)], last), 0);
+  assert.equal(due([1, 2, ...feb(2, 3, 4, 5, 6)], last), 5);
+  assert.equal(due(feb(2), last, null, Date.parse('2030-03-03T00:00:00.000Z')), 1);
+  assert.equal(due(feb(2), last, null, Date.parse('2030-03-02T00:00:00.000Z')), 0);
+  assert.equal(due([1], last, null, Date.parse('2030-12-01T00:00:00.000Z')), 0);
+  assert.equal(due([1, 2, 3], null, '2030-02-21T00:00:00.000Z'), 0);
+  assert.equal(due([1, 2, 3], null, '2030-02-19T00:00:00.000Z'), 3);
 });
 
 test('createSession and readyToIncrease with the demo plan', () => {

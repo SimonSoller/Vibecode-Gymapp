@@ -1,7 +1,21 @@
 // Training tab without an active workout.
-import { createSession, estimateMinutes, formatNumber, lastBodyweight, parseBodyweight, readyToIncrease } from '../logic.js';
+import {
+  backupDue, createSession, estimateMinutes, formatNumber, lastBodyweight, parseBodyweight, readyToIncrease,
+} from '../logic.js';
 import { h, showError } from './dom.js';
-import { importPlan, loadDemoPlan } from './data.js';
+import { backUp, importPlan, loadDemoPlan } from './data.js';
+
+function backupReminder(app) {
+  const { sessions, lastBackup, backupSnoozedUntil } = app.state;
+  const count = backupDue(sessions, lastBackup, backupSnoozedUntil, Date.now());
+  const trainings = count === 1 ? '1 Training' : `${count} Trainings`;
+  return count > 0 && h('section', { class: 'card backup-reminder', 'data-key': 'backup-reminder' },
+    h('h2', null, lastBackup ? `${trainings} seit der letzten Sicherung` : `${trainings}, noch keine Sicherung`),
+    h('p', { class: 'muted' }, 'Deine Daten liegen nur auf diesem Gerät.'),
+    h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'btn', onclick: () => backUp(app) }, 'Jetzt sichern'),
+      h('button', { type: 'button', class: 'btn quiet', onclick: () => app.snoozeBackup() }, 'Später')));
+}
 
 export function renderHome(app) {
   const { plan, sessions, ui } = app.state;
@@ -18,6 +32,7 @@ export function renderHome(app) {
         h('p', null, 'Noch kein Trainingsplan vorhanden. Importiere deine plan.json oder probiere die App mit dem Demo-Plan aus.'),
         h('button', { type: 'button', class: 'btn primary wide', onclick: () => importPlan(app) }, 'Plan importieren'),
         h('button', { type: 'button', class: 'btn wide', onclick: () => loadDemoPlan(app) }, 'Demo-Plan laden')),
+      backupReminder(app),
     ];
   }
 
@@ -69,5 +84,6 @@ export function renderHome(app) {
       h('h2', null, 'Steigerung steht an'),
       h('ul', null, ready.map((name) => h('li', null, name)))),
     h('button', { type: 'button', class: 'btn primary wide big', 'data-key': 'start', onclick: start }, 'Training starten'),
+    backupReminder(app),
   ];
 }

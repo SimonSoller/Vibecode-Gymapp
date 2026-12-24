@@ -1,5 +1,6 @@
 plan.json
 *.csv
 workout-backup-*.json
+training-fuer-ki-*.txt
 node_modules
 .DS_Store

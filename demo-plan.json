@@ -14,7 +14,7 @@
       "sets": 3,
       "note": "Fersen bleiben am Boden.",
       "weightStep": 2.5,
-      "warmup": [{"weight":10,"reps":8},{"weight":15,"reps":5}]
+      "warmup": 2
     },
     {
       "id": "demo-beinpresse",
@@ -28,7 +28,7 @@
       "sets": 3,
       "note": "",
       "weightStep": 5,
-      "warmup": [{"weight":20,"reps":8}]
+      "warmup": 1
     },
     {
       "id": "demo-rudern",

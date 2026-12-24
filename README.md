@@ -19,7 +19,9 @@ Offline-fähiger Workout-Tracker für iPhone und Android: Sätze protokollieren,
 
 Jedes Gerät hat eigene Daten, einen automatischen Abgleich gibt es nicht. Zum Übernehmen neuer Trainings auf dem einen Gerät **Daten → Sicherung erstellen**, die Datei auf das andere bringen und dort **Daten → Trainings importieren**. Korrekturen, Löschungen und der Plan werden dabei nicht übertragen.
 
-Wird das Symbol gelöscht, sind auch die Daten weg. Unter **Daten → Sicherung erstellen** lässt sich jederzeit eine Sicherungsdatei ablegen.
+Wird das Symbol gelöscht, sind auch die Daten weg. Unter **Daten → Sicherung erstellen** lässt sich jederzeit eine Sicherungsdatei ablegen; die App erinnert von Zeit zu Zeit daran.
+
+Für Tipps zum Training lässt sich unter **Daten → Für KI teilen** eine Textdatei mit Plan und Trainings an eine KI der Wahl schicken.
 
 ## Entwicklung
 
