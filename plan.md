@@ -44,7 +44,8 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Eingabe von Gewicht, Wiederholungen (oder Sekunden) und RIR (`0`, `1`, `2+`) über große Tasten.
 - Jeder Satz zeigt die Werte vom letzten Mal; sind sie unverändert, genügt ein Tipp auf den Haken.
 - Antippen eines Satzes öffnet die Felder zum Ändern, samt „Vorher“-Wert (z. B. `10 kg × 11 @ 1 RIR`). Von selbst öffnet sich nichts.
-- Die Steigerungsempfehlung steht als Vorschlag am Satz und lässt sich mit einem Tipp übernehmen.
+- Die Empfehlung steht als Vorschlag am Satz und lässt sich mit einem Tipp übernehmen. Beim ersten Mal ohne Gewicht steht am ersten offenen Satz „Erstes Mal: Gewicht schätzen“.
+- Nach einer Pause steht unter der Übung, wie lange sie her ist und was das bedeutet („Zuletzt vor 40 Tagen: erst einmal wiederholen“, ab 60 Tagen in Monaten).
 - Aufwärmsätze sind markiert und zählen nicht für Progression oder Auswertung. Gewicht und Wiederholungen schlägt die App vor (siehe „Aufwärmsätze“).
 - Ein abgehakter Arbeitssatz, der einen neuen Bestwert bedeutet, bekommt sofort die Marke „★ Bestwert“; der geöffnete Satz nennt den Wert. Es gilt dieselbe Rechnung wie in der Zusammenfassung, ohne Volumen und Gesamtzeit, die mit jedem Satz wachsen. Je Übung trägt nur der beste Satz die Marke (bei Gleichstand der erste), beim allerersten Training keiner. Sie wird bei jeder Anzeige neu berechnet und nicht gespeichert.
 - Übungen können in beliebiger Reihenfolge erledigt werden, falls ein Gerät besetzt ist.
@@ -107,21 +108,32 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 
 ## 4. Progression
 
-Doppelte Progression: erst Wiederholungen, dann Gewicht. Ein Satz endet an der Obergrenze, auch wenn noch Wiederholungen möglich wären.
+Doppelte Progression: erst Wiederholungen, dann Gewicht. Vorgeschlagene Wiederholungen sind ein Minimum: Ein Satz endet beim Ziel-RIR (0 im letzten Arbeitssatz, 0–1 davor), auch über den Vorschlag und über den Bereich hinaus.
 
-| Ergebnis des letzten Trainings | Empfehlung |
+Jeder Satz zielt einen Schritt weiter als derselbe Satz beim letzten Mal:
+
+| Letztes Mal | Vorschlag |
 |---|---|
-| Obergrenze erreicht | nächste Gewichtsstufe |
-| im Zielbereich, RIR 2+ | gleiches Gewicht, deutlich mehr Wiederholungen |
-| im Zielbereich, RIR 0–1 | gleiches Gewicht, +1 Wiederholung |
-| einmal unter dem Zielbereich | gleiches Gewicht wiederholen |
-| zweimal in Folge unter dem Zielbereich | eine Gewichtsstufe zurück |
+| unter dem Bereich | gleiches Gewicht, +1 (bei RIR 2+ +2), höchstens bis zur Untergrenze |
+| im Bereich, RIR 0, 1 oder ohne | gleiches Gewicht, +1, höchstens bis zur Obergrenze |
+| im Bereich, RIR 2+ | gleiches Gewicht, +2, höchstens bis zur Obergrenze |
+| Obergrenze erreicht | schwereres Gewicht, wenn dort genug Wiederholungen möglich sind |
+| Obergrenze erreicht, Gewicht noch zu schwer | gleiches Gewicht, +1 (bei RIR 2+ +2), bis 5 über der Obergrenze |
+| Obergrenze erreicht, keine schwerere Stufe | halten |
 
-- **Klassisch:** Das Gewicht steigt für alle Sätze, sobald alle Arbeitssätze die Obergrenze erreichen.
-- **Dynamisch:** Jeder Satz wird einzeln bewertet und gesteigert.
+Bei Sekunden gelten +5 und +10. Sekunden lassen sich nicht auf ein anderes Gewicht umrechnen: An der Obergrenze geht es immer eine Stufe schwerer mit der Untergrenze weiter.
+
+- **Stärke eines Satzes:** bewegte Last × (1 + (Wiederholungen + RIR) / 30), siehe „Lastarten“. Daraus folgen die bei einem anderen Gewicht möglichen Wiederholungen. Gezählt werden höchstens 20, bei Bereichen über 15 bis Obergrenze + 5.
+- **Schwereres Gewicht:** Genug ist die Untergrenze, bei engen Bereichen auch Obergrenze − 3 (bei 5–5 also 2). Bis zu 3 Stufen auf einmal, solange der Satz über dem Bereich bliebe. Vorgeschlagen wird, was beim neuen Gewicht realistisch ist, innerhalb des Bereichs. Ab 5 Wiederholungen über der Obergrenze kommt die nächste Stufe auf jeden Fall.
+- **Klassisch:** Alle Sätze steigen zusammen, wenn der erste die Obergrenze erreicht und die anderen beim neuen Gewicht genug Wiederholungen schaffen (bei Sekunden: alle an der Obergrenze). Sonst steigt nur ein Satz, der über dem Bereich lag, oder ein leichterer hinterer Satz bis zum Gewicht des ersten; die übrigen halten.
+- **Dynamisch:** Jeder Satz für sich.
+- **Leichter:** Nur wenn der erste Arbeitssatz zweimal in Folge mit demselben Gewicht unter dem Bereich lag. Zurück, bis die Untergrenze wieder erreichbar ist, höchstens 3 Stufen, externes Gewicht nie auf 0. Hintere Sätze dürfen unter dem Bereich liegen.
+- **Pause:** Mehr als 28 Tage nach dem letzten Mal wird dieses wiederholt. Ab 56 Tagen etwa 10 % weniger Last, mit den Wiederholungen, die zu 10 % weniger Stärke passen, höchstens so vielen wie beim letzten Mal (bei Sekunden stattdessen 10 % kürzer, auf 5 s gerundet). „Jetzt“ ist der Beginn des Trainings.
+- **Im Training:** Nach einem erledigten Arbeitssatz werden die Vorschläge der späteren offenen Sätze neu berechnet, wenn er mehr als 5 % stärker oder schwächer war als derselbe Satz beim letzten Mal, oder wenn es kein letztes Mal gibt. Spätere Sätze rechnen mit höchstens ±30 %; ein leichteres Gewicht bleibt für die folgenden Sätze. Schwerer wird es, solange der Satz über dem Bereich endete, leichter erst, wenn mehr als 2 Wiederholungen fehlen. Zurücknehmen oder Ändern eines erledigten Satzes rechnet neu. Nicht bei Sekunden.
+- **Erstes Mal:** Startgewicht und Untergrenze. Ist das Startgewicht 0, schätzt man bei `external` und `assisted` das Gewicht selbst; nach dem ersten Satz schlägt die App eines vor.
 - **Gewichtsstufen** stehen im Plan, als feste Schrittweite oder als Liste der verfügbaren Gewichte.
-- Verglichen wird immer mit dem letzten Training, das diese Übung enthielt.
-- Empfehlungen sind Vorschläge und lassen sich jederzeit überschreiben.
+- Verglichen wird mit dem letzten Training, das diese Übung enthielt. Fehlt dort ein Satz, zählt das letzte, das ihn hatte, sonst der letzte Satz.
+- Gewicht und Wiederholungen der Sätze ändern sich nie von selbst, nur die Vorschläge. Von Hand hinzugefügte Sätze haben keinen.
 
 ### Lastarten
 
@@ -143,7 +155,7 @@ Vom Körpergewicht zählt nur der Anteil, den die Übung bewegt, gerundet nach d
 | Nordic Curl | 90 % |
 | alle anderen (Klimmzug, Dips, Wadenheben, Kniebeuge) | 100 % |
 
-Bei einer umbenannten Übung gilt für alle Trainings der neueste Name, damit die Umbenennung nicht wie ein Fortschritt aussieht. Der Anteil wirkt nur in der Auswertung; gespeicherte Daten, Dateiformate und CSV bleiben unverändert.
+Bei einer umbenannten Übung gilt für alle Trainings der neueste Name, damit die Umbenennung nicht wie ein Fortschritt aussieht. Der Anteil wirkt in der Auswertung, bei den Vorschlägen und bei den Aufwärmsätzen; gespeicherte Daten, Dateiformate und CSV bleiben unverändert.
 
 Das Körpergewicht wird pro Training gespeichert und aus dem letzten Training vorausgefüllt. Jedes Training rechnet mit seinem eigenen Wert, spätere Änderungen des Körpergewichts verfälschen ältere Trainings also nicht. Fehlt der Eintrag, gilt der letzte davor, sonst der erste danach.
 
@@ -241,8 +253,8 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 
 ## 6. Technik
 
-- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `plan.js`, `stats.js`, `muscles.js`, `links.js`, `sessions.js`, `types.js` (nur Typbeschreibungen), `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
-- `logic.js` (Progression), `plan.js` (Plan bearbeiten, eigene Übungen), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen), `formats.js` (Plan-Prüfung, Sicherung, CSV), `aireport.js` (Text für eine KI) und `nav.js` (Zurück-Navigation) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
+- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `progression.js`, `plan.js`, `stats.js`, `muscles.js`, `links.js`, `sessions.js`, `types.js` (nur Typbeschreibungen), `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
+- `logic.js` (Trainings, Aufwärmsätze, Anzeige), `progression.js` (Progression), `plan.js` (Plan bearbeiten, eigene Übungen), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen), `formats.js` (Plan-Prüfung, Sicherung, CSV), `aireport.js` (Text für eine KI) und `nav.js` (Zurück-Navigation) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
 - **Mindestversionen:** iOS 15.4 (Safari) und Chrome 98, wegen `structuredClone`, `findLast`, `at`, `Object.hasOwn` und `<dialog>`. Ohne `color-mix` (vor iOS 16.2 und Chrome 111) stuft die Körperfigur die Akzentfarbe über die Deckkraft ab; `overscroll-behavior` (ab iOS 16) ist reiner Komfort. Keine Polyfills.
 - **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.
 - **Service Worker** für den Offline-Betrieb. Ein Update unterbricht nie ein geöffnetes Training; es wird auf der Startseite angeboten oder beim nächsten vollständigen Neustart der App aktiv.

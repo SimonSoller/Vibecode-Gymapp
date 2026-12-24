@@ -10,13 +10,14 @@ Concept, rules of progression and data formats: [plan.md](plan.md) (German). Rea
 
 Pure modules (no DOM, no storage; tested):
 
-- `logic.js` progression, warm-ups, creating and changing workouts, formatting of sets and numbers
+- `progression.js` suggested weights and repetitions, also during the workout; weight steps, history
+- `logic.js` warm-ups, creating and changing workouts, formatting of sets and numbers
 - `plan.js` editing the plan, own exercises, the exercise library
 - `stats.js` evaluation: loads, records, trends, summaries
 - `muscles.js` muscles per exercise name, sets per muscle
 - `formats.js` plan validation, limits, backup and history files, CSV
 - `aireport.js` the text to hand to an AI
-- `sessions.js` small helpers on session lists, caching per list
+- `sessions.js` small helpers on session lists, caching per list, last bodyweight
 - `links.js` links to exercise videos
 - `nav.js` back navigation (history is passed in)
 
