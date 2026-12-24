@@ -3,7 +3,7 @@
 
 const DB_NAME = 'workout-tracker';
 const DB_VERSION = 1;
-const DEFAULT_SETTINGS = { sound: true };
+const DEFAULT_SETTINGS = { restTimer: false };
 
 let connection = null; // Promise<IDBDatabase>, null when it has to be (re)opened
 let queue = Promise.resolve();

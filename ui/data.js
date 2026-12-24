@@ -4,6 +4,7 @@ import {
 } from '../formats.js';
 import { h, dialog, showError, toast } from './dom.js';
 import { shareFile } from './share.js';
+import { SHORTCUT_NAME, startIosTimer } from './timer.js';
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
@@ -131,12 +132,19 @@ export function renderData(app) {
       button('Sicherung wiederherstellen', () => restoreBackup(app)),
       button('CSV exportieren', () => exportCsv(app).catch((e) => showError('CSV-Export fehlgeschlagen.', e)),
         { disabled: sessions.length === 0 })),
-    h('section', { class: 'card', 'data-key': 'settings' },
-      h('h2', null, 'Einstellungen'),
+    h('section', { class: 'card', 'data-key': 'timer' },
+      h('h2', null, 'Pausentimer'),
+      h('p', { class: 'muted' }, 'Startet nach jedem Arbeitssatz den Timer des iPhones. Dafür brauchst du einmalig einen Kurzbefehl:'),
+      h('ol', null,
+        h('li', null, `In der App „Kurzbefehle“ einen neuen Kurzbefehl „${SHORTCUT_NAME}“ anlegen.`),
+        h('li', null, 'Die Aktion „Timer starten“ hinzufügen.'),
+        h('li', null, 'Als Dauer „Kurzbefehleingabe“ und als Einheit „Sekunden“ wählen.'),
+        h('li', null, 'Hier testen und danach einschalten.')),
+      button('Timer testen (10 s)', () => startIosTimer(10)),
       h('button', {
-        type: 'button', class: 'btn wide toggle', role: 'switch', 'aria-checked': String(settings.sound),
-        onclick: () => app.saveSettings({ ...settings, sound: !settings.sound }),
-      }, h('span', null, 'Ton am Pausenende'), h('span', { class: 'state' }, settings.sound ? 'An' : 'Aus'))),
+        type: 'button', class: 'btn wide toggle', role: 'switch', 'aria-checked': String(settings.restTimer),
+        onclick: () => app.saveSettings({ ...settings, restTimer: !settings.restTimer }),
+      }, h('span', null, 'Timer nach jedem Satz'), h('span', { class: 'state' }, settings.restTimer ? 'An' : 'Aus'))),
     h('p', { class: 'muted', 'data-key': 'note' },
       'Alle Daten liegen nur auf diesem Gerät. Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind sie weg. Nur eine Sicherungsdatei schützt davor.'),
   ];

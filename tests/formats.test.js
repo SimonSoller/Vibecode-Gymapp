@@ -9,7 +9,6 @@ const plan = () => F.validatePlan(raw()).plan;
 
 const active = () => ({
   session: createSession(plan(), 'demo-lang', [], { id: 's1', now: '2030-01-01T18:00:00.000Z', bodyweight: 75 }),
-  rest: { endAt: 1000, total: 90, label: 'Pause' },
 });
 const finished = () => {
   const s = active().session;
@@ -17,7 +16,7 @@ const finished = () => {
   return finishSession(s, '2030-01-01T18:58:00.000Z');
 };
 const backup = () => structuredClone(F.createBackup(
-  { plan: plan(), sessions: [finished()], settings: { sound: false }, active: active() }, '2030-01-02T00:00:00.000Z'));
+  { plan: plan(), sessions: [finished()], settings: { restTimer: true }, active: active() }, '2030-01-02T00:00:00.000Z'));
 
 test('validatePlan fills defaults, copies and ignores unknown fields', () => {
   const input = {
@@ -29,7 +28,7 @@ test('validatePlan fills defaults, copies and ignores unknown fields', () => {
   assert.ok(ok);
   assert.deepEqual(p.exercises[0], {
     id: 'a', name: 'A', loadType: 'external', metric: 'reps', progression: 'classic', range: [5, 5],
-    restSeconds: 120, startWeight: 0, weightStep: null, weights: null, warmup: [], sets: [{ targetRir: null }], note: '',
+    restSeconds: 120, startWeight: 0, weightStep: null, weights: null, warmup: [], sets: [{}], note: '',
   });
   assert.deepEqual(p.routines[0].blocks[0].slots[0], { exerciseId: 'a', alternatives: [], setCount: null });
   assert.ok(!('junk' in p));
@@ -84,7 +83,7 @@ test('backup round trip through JSON', () => {
   const { type, schemaVersion, createdAt, ...data } = original;
   assert.deepEqual(result.data, data);
   const empty = F.validateBackup(F.createBackup({ plan: null, sessions: [], settings: { sound: true }, active: null }, 'x'));
-  assert.deepEqual(empty.data, { plan: null, sessions: [], settings: { sound: true }, active: null });
+  assert.deepEqual(empty.data, { plan: null, sessions: [], settings: { restTimer: false }, active: null });
 });
 
 test('validateBackup rejects broken data and never throws', () => {
@@ -109,7 +108,7 @@ test('validateBackup rejects broken data and never throws', () => {
     (b) => { b.plan.routines[0].blocks[0].slots[0].exerciseId = 'weg'; },
     (b) => { b.settings = []; },
     (b) => { b.active = {}; },
-    (b) => { b.active.rest = { endAt: 'x' }; },
+    (b) => { b.settings.restTimer = 'x'; },
   ];
   for (const mutate of mutations) {
     const input = backup();
@@ -167,4 +166,13 @@ test('filenames use the local date', () => {
   const late = new Date(2030, 0, 5, 23, 59);
   assert.equal(F.backupFilename(late), 'workout-backup-2030-01-05.json');
   assert.equal(F.csvFilename(late), 'workout-log-2030-01-05.csv');
+});
+
+test('validatePlan: sets is a count, the older list form still works', () => {
+  const plan = (sets) => F.validatePlan({
+    schemaVersion: 1, name: 'P', exercises: [{ id: 'a', name: 'A', range: [5, 8], sets }],
+    routines: [{ id: 'r', name: 'R', blocks: [{ slots: [{ exerciseId: 'a' }] }] }],
+  });
+  for (const sets of [3, [{ targetRir: [1, 2] }, {}, {}]]) assert.deepEqual(plan(sets).plan.exercises[0].sets, [{}, {}, {}]);
+  for (const sets of [0, 21, 1.5, '3', [], null, undefined]) assert.equal(plan(sets).ok, false);
 });

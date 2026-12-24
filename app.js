@@ -5,7 +5,7 @@ import { renderHome } from './ui/home.js';
 import { elapsedText, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
 import { renderData } from './ui/data.js';
-import { initTimer, syncWakeLock, unlockAudio } from './ui/timer.js';
+import { syncWakeLock } from './ui/timer.js';
 
 const main = document.getElementById('main');
 const freshUi = () => ({
@@ -21,7 +21,7 @@ const freshUi = () => ({
 const state = {
   plan: null,
   sessions: [],
-  settings: { sound: true },
+  settings: { restTimer: false },
   active: null,
   tab: 'training',
   updateWaiting: null,
@@ -48,7 +48,6 @@ async function load() {
 
 const app = {
   state,
-  updateTimer: () => {},
 
   exercise: (id) => state.plan?.exercises.find((e) => e.id === id) || null,
 
@@ -68,7 +67,7 @@ const app = {
       if (tab.dataset.tab === state.tab) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     }
-    if (top) window.scrollTo(0, 0);
+    if (top) main.scrollTop = 0;
   },
 
   reveal(selector) {
@@ -76,12 +75,13 @@ const app = {
     main.querySelector(selector)?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
   },
 
-  persist() {
-    if (state.active) write(db.saveActive(state.active));
+  /** Resolves to whether the workout was saved. */
+  async persist() {
+    return state.active ? write(db.saveActive(state.active)) : false;
   },
 
   async startWorkout(session) {
-    state.active = { session, rest: null };
+    state.active = { session };
     state.ui.open = null;
     state.ui.next = null;
     state.ui.entries.clear();
@@ -134,7 +134,6 @@ const app = {
   saveSettings(settings) {
     state.settings = settings;
     write(db.saveSettings(settings));
-    if (settings.sound) unlockAudio();
     app.render();
   },
 
@@ -144,7 +143,6 @@ const app = {
     await load();
     state.ui = freshUi();
     app.render({ top: true });
-    app.updateTimer();
     syncWakeLock(!!state.active);
   },
 
@@ -161,7 +159,6 @@ function afterWorkout() {
   state.ui.next = null;
   state.ui.entries.clear();
   app.render({ top: true });
-  app.updateTimer();
   syncWakeLock(false);
 }
 
@@ -216,21 +213,21 @@ async function start() {
       app.render({ top: true });
     };
   }
-  app.updateTimer = initTimer(app);
   app.render();
-  app.updateTimer();
   setInterval(() => {
     const clock = document.getElementById('elapsed');
     if (clock && state.active) clock.textContent = elapsedText(state.active.session);
   }, 1000);
   document.addEventListener('click', () => {
-    if (state.settings.sound) unlockAudio();
     syncWakeLock(!!state.active);
   }, true);
   document.addEventListener('visibilitychange', () => {
     syncWakeLock(!!state.active);
-    app.updateTimer();
   });
+  // iOS may leave the page shifted after the keyboard closes.
+  document.addEventListener('focusout', () => setTimeout(() => {
+    if (!document.activeElement?.matches('input, textarea')) window.scrollTo(0, 0);
+  }, 100));
   syncWakeLock(!!state.active);
   registerServiceWorker();
 }
