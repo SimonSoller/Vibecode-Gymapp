@@ -1,0 +1,69 @@
+# Workout tracker
+
+A PWA for one person to log strength training on iPhone and Android: sets, rest timer, last values,
+progression advice, evaluation. Static ES modules served by GitHub Pages: no build step, no dependencies,
+no server. The interface is German, code and comments are English.
+
+Concept, rules of progression and data formats: [plan.md](plan.md) (German). Read the part you change.
+
+## Files
+
+Pure modules (no DOM, no storage; tested):
+
+- `logic.js` progression, warm-ups, creating and changing workouts, formatting of sets and numbers
+- `plan.js` editing the plan, own exercises, the exercise library
+- `stats.js` evaluation: loads, records, trends, summaries
+- `muscles.js` muscles per exercise name, sets per muscle
+- `formats.js` plan validation, limits, backup and history files, CSV
+- `aireport.js` the text to hand to an AI
+- `sessions.js` small helpers on session lists, caching per list
+- `links.js` links to exercise videos
+- `nav.js` back navigation (history is passed in)
+
+Rest:
+
+- `app.js` state, persistence, rendering the tab, service worker
+- `db.js` IndexedDB
+- `types.js` JSDoc typedefs for the data (nothing imports it at runtime)
+- `sw.js` offline cache; `version.js` build number; `scripts/stamp-sw.js`
+- `ui/` views: `home`, `workout`, `stats`, `history`, `data`, `plan` (editor)
+- `ui/` shared: `dom` (h, patch, dialogs), `parts` (set fields, wording), `actions` (import, backup, new
+  plan), `picker`, `chart`, `figure` + `body` (path data), `share`, `timer`
+
+Imports: `app.js` imports views, shared and pure modules. Views import shared and pure modules, never
+another view. Shared `ui/` modules never import views. Pure modules import only pure modules.
+
+## Data
+
+A **plan** has exercises and routines (blocks of slots; several slots are a superset). A **session** has
+blocks of slots, each with one **entry** (exercise name, load type etc. copied from the plan) and its sets.
+The running workout is `{ session }`. History hangs on the exercise id. Shapes: `types.js`.
+
+## Rules that are easy to break
+
+- Every change to a finished session replaces the `state.sessions` array. Statistics, records and lists are
+  cached by its identity and results are shared: do not change them.
+- Every write goes through `write()` in `app.js`, so that a failure is shown.
+- `shareFile`, the file picker and the `shortcuts://` timer links must run directly inside the tap: no
+  `await` before them, or iOS ignores them.
+- The Content Security Policy is strict: no inline script, no inline style, no `style` attribute. Draw
+  variable sizes with SVG attributes or classes.
+- Views return new nodes on every render and `patch()` morphs them into the page. Keep `data-key` stable,
+  and keep state outside of closures that must survive a render (focus and caret do).
+- Every new file of the app goes into the precache list in `sw.js`.
+- Texts shown to the user are German.
+- Real plans and training data never enter the repository. Tests use invented numbers only.
+- Import formats stay backwards compatible: older plans (warm-ups as lists), backups and history files must
+  import.
+- Minimum versions are iOS 15.4 and Chrome 98, without polyfills; see plan.md before using anything newer.
+
+## Working on it
+
+```sh
+npm start    # http://localhost:8080
+npm test     # node:test, no packages needed
+```
+
+After changing app files: `git fetch origin main && npm run stamp`. It raises `BUILD` in `version.js` one
+above the released one and writes the content hash into `sw.js`; without it devices do not get the update,
+and one test fails.

@@ -1,4 +1,4 @@
-// Small DOM helpers: element builder, in-place patching, dialogs and the error banner.
+// Small DOM helpers: element builder, in-place patching, long lists, dialogs and the error banner.
 import { parseNumber } from '../logic.js';
 
 const EVENTS = ['click', 'input', 'change', 'focus', 'blur', 'pointerdown', 'pointermove', 'toggle'];

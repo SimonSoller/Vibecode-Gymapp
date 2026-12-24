@@ -241,7 +241,7 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 
 ## 6. Technik
 
-- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `plan.js`, `stats.js`, `muscles.js`, `links.js`, `sessions.js`, `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
+- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `plan.js`, `stats.js`, `muscles.js`, `links.js`, `sessions.js`, `types.js` (nur Typbeschreibungen), `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
 - `logic.js` (Progression), `plan.js` (Plan bearbeiten, eigene Übungen), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen), `formats.js` (Plan-Prüfung, Sicherung, CSV), `aireport.js` (Text für eine KI) und `nav.js` (Zurück-Navigation) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
 - **Mindestversionen:** iOS 15.4 (Safari) und Chrome 98, wegen `structuredClone`, `findLast`, `at`, `Object.hasOwn` und `<dialog>`. Ohne `color-mix` (vor iOS 16.2 und Chrome 111) stuft die Körperfigur die Akzentfarbe über die Deckkraft ab; `overscroll-behavior` (ab iOS 16) ist reiner Komfort. Keine Polyfills.
 - **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.

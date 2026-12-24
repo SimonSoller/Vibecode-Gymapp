@@ -1,4 +1,4 @@
-// Plan import, backup, restore, exports and rest timer setup.
+// The „Daten“ tab: plan, backup and restore, exports, rest timer setup and deleting.
 import { aiReport, aiReportFilename } from '../aireport.js';
 import { csvFilename, sessionsToCsv, validateBackup, validateHistory } from '../formats.js';
 import { backUp, createOwnPlan, importPlan, loadDemoPlan, parseJson, pickFile, reportErrors } from './actions.js';
