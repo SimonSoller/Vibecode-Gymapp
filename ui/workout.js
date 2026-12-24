@@ -1,7 +1,7 @@
 // The active workout.
 import {
   countDoneSets, createEntry, finishSession, formatClock, formatNumber, formatSet,
-  getHistory, nextWeight, parseNumber,
+  getHistory, nextWeight, parseNumber, targetRir,
 } from '../logic.js';
 import { h, dialog } from './dom.js';
 
@@ -26,13 +26,9 @@ function hint(entry, action) {
   }[action] || '';
 }
 
-const rirTarget = ({ targetRir: [a, b] }) => `RIR ${a === b ? a : `${a}–${b}`}`;
-
-function targetText(entry, set) {
+function targetText(entry, i) {
   const [lo, hi] = entry.range;
-  let text = `Ziel ${lo === hi ? lo : `${lo}–${hi}`} ${entry.metric === 'seconds' ? 's' : 'Wdh'}`;
-  if (set.targetRir) text += ` · ${rirTarget(set)}`;
-  return text;
+  return `Ziel ${lo === hi ? lo : `${lo}–${hi}`} ${entry.metric === 'seconds' ? 's' : 'Wdh'} · RIR ${targetRir(entry, i)}`;
 }
 
 export const setName = (entry, i) => {
@@ -225,7 +221,7 @@ function renderSet(app, entry, pos, isNext) {
   const suggested = !set.done && set.suggestion && !sameLoad(set, set.suggestion) && formatSet(entry, set.suggestion);
   const edited = set.previous && !sameLoad(set, set.previous);
   // Once a set is done, its logged RIR is part of the set text.
-  const target = !set.done && set.targetRir && rirTarget(set);
+  const target = !set.done && !warmup && `RIR ${targetRir(entry, pos.i)}`;
   let info = null;
   if (!open && !set.done) {
     if (edited) info = `Vorher: ${formatSet(entry, set.previous)}`;
@@ -256,7 +252,7 @@ function renderSet(app, entry, pos, isNext) {
       onclick: () => toggleDone(app, pos),
     }, '✓')),
   open && h('div', { class: 'set-fields', 'data-key': 'fields' },
-    h('p', { class: 'muted' }, warmup ? 'Zählt nicht für die Steigerung' : targetText(entry, set)),
+    h('p', { class: 'muted' }, warmup ? 'Zählt nicht für die Steigerung' : targetText(entry, pos.i)),
     set.previous && h('p', { class: 'muted' }, `Vorher: ${formatSet(entry, set.previous)}`),
     suggested && h('button', {
       type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', onclick: () => applySuggestions(app, pos),
@@ -290,7 +286,6 @@ function addSet(app, pos) {
     value: last?.value ?? entry.range[0],
     rir: null,
     done: false,
-    targetRir: last?.targetRir ?? null,
     action: null,
     suggestion: null,
     previous: newest?.sets[work.length] ?? null,

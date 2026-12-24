@@ -114,7 +114,7 @@ Beispiel mit erfundenen Werten:
       "startWeight": 20,
       "weightStep": 5,
       "warmup": [{ "weight": 10, "reps": 5 }],
-      "sets": [{ "targetRir": [0, 1] }, { "targetRir": [0, 0] }],
+      "sets": 2,
       "note": ""
     }
   ],
@@ -133,6 +133,7 @@ Beispiel mit erfundenen Werten:
 - Ein Block mit mehreren `slots` ist ein Supersatz.
 - `metric` ist `reps` oder `seconds`.
 - Statt `weightStep` ist `weights` mit einer Liste möglich.
+- `sets` ist die Anzahl der Arbeitssätze. Der Ziel-RIR steht nicht im Plan, sondern ist fest: 0 im letzten Arbeitssatz, 0–1 in allen davor.
 - Ein Slot kann `setCount` angeben, damit eine kurze Routine weniger Sätze nutzt.
 
 ### Historie

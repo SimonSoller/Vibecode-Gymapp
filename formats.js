@@ -97,12 +97,11 @@ function readPlan(raw) {
       check(isInt(w.reps, 1, 3600), `${where}, reps`, 'muss eine ganze Zahl von 1 bis 3600 sein.');
       return { weight: w.weight, reps: w.reps };
     });
-    const sets = list(e.sets, `${at}, sets`, 1, 20).map((source2, j) => {
-      const where = `${at}, Satz ${j + 1}`;
-      const s = object(source2, where);
-      if (!s) return null;
-      return { targetRir: s.targetRir == null ? null : pair(s.targetRir, `${where}, targetRir`, 0, 10) };
-    });
+    // A number of sets; older plans hold a list with one item per set.
+    const setCount = Array.isArray(e.sets) && e.sets.every(isObject) ? e.sets.length : e.sets;
+    const sets = check(isInt(setCount, 1, 20), `${at}, sets`, 'muss eine ganze Zahl von 1 bis 20 sein.')
+      ? Array.from({ length: setCount }, () => ({}))
+      : [];
     const note = e.note ?? '';
     check(isText(note, 1000), `${at}, note`, 'muss ein Text mit höchstens 1000 Zeichen sein.');
 
@@ -181,7 +180,6 @@ function readSet(raw, at) {
     value: number(s.value, `${at}.value`),
     rir: readRir(s.rir, `${at}.rir`),
     done: oneOf(s.done, [true, false], `${at}.done`),
-    targetRir: nullable(s.targetRir, `${at}.targetRir`, readPair),
     action: nullable(s.action, `${at}.action`, (v, w) => oneOf(v, ACTIONS, w)),
     suggestion: nullable(s.suggestion, `${at}.suggestion`, (v, w) => {
       const p = readObject(v, w);

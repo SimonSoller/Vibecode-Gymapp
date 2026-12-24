@@ -29,7 +29,7 @@ test('validatePlan fills defaults, copies and ignores unknown fields', () => {
   assert.ok(ok);
   assert.deepEqual(p.exercises[0], {
     id: 'a', name: 'A', loadType: 'external', metric: 'reps', progression: 'classic', range: [5, 5],
-    restSeconds: 120, startWeight: 0, weightStep: null, weights: null, warmup: [], sets: [{ targetRir: null }], note: '',
+    restSeconds: 120, startWeight: 0, weightStep: null, weights: null, warmup: [], sets: [{}], note: '',
   });
   assert.deepEqual(p.routines[0].blocks[0].slots[0], { exerciseId: 'a', alternatives: [], setCount: null });
   assert.ok(!('junk' in p));
@@ -167,4 +167,13 @@ test('filenames use the local date', () => {
   const late = new Date(2030, 0, 5, 23, 59);
   assert.equal(F.backupFilename(late), 'workout-backup-2030-01-05.json');
   assert.equal(F.csvFilename(late), 'workout-log-2030-01-05.csv');
+});
+
+test('validatePlan: sets is a count, the older list form still works', () => {
+  const plan = (sets) => F.validatePlan({
+    schemaVersion: 1, name: 'P', exercises: [{ id: 'a', name: 'A', range: [5, 8], sets }],
+    routines: [{ id: 'r', name: 'R', blocks: [{ slots: [{ exerciseId: 'a' }] }] }],
+  });
+  for (const sets of [3, [{ targetRir: [1, 2] }, {}, {}]]) assert.deepEqual(plan(sets).plan.exercises[0].sets, [{}, {}, {}]);
+  for (const sets of [0, 21, 1.5, '3', [], null, undefined]) assert.equal(plan(sets).ok, false);
 });

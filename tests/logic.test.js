@@ -9,7 +9,7 @@ const demo = () => validatePlan(JSON.parse(readFileSync(new URL('../demo-plan.js
 const ex = (o = {}) => ({
   id: 'x', name: 'X', loadType: 'external', metric: 'reps', progression: 'classic', range: [8, 12],
   restSeconds: 90, startWeight: 20, weightStep: 2.5, weights: null, warmup: [],
-  sets: [{ targetRir: [1, 2] }, { targetRir: [0, 1] }, { targetRir: [0, 0] }], note: '', ...o,
+  sets: [{}, {}, {}], note: '', ...o,
 });
 /** history item from [weight, value, rir] triples */
 const h = (triples, plannedSets = 3) => ({
@@ -139,15 +139,15 @@ test('getHistory: newest first regardless of input order, only done work sets', 
   for (const order of [[c, a, b], [b, c, a], [c, b, a]]) assert.deepEqual(L.getHistory(order, 'x'), expected);
 });
 
-test('createEntry: warmups first, last n targets, note carried over', () => {
+test('createEntry: warmups first, fixed target RIR, note carried over', () => {
   const e = ex({ warmup: [{ weight: 10, reps: 5 }], note: 'Plan' });
   const fresh = L.createEntry(e, 2, []);
   assert.equal(fresh.plannedSets, 2);
   assert.equal(fresh.note, 'Plan');
-  assert.deepEqual(fresh.sets.map((s) => [s.type, s.weight, s.value, s.targetRir, s.action, s.rir, s.done]), [
+  assert.deepEqual(fresh.sets.map((s, i) => [s.type, s.weight, s.value, L.targetRir(fresh, i), s.action, s.rir, s.done]), [
     ['warmup', 10, 5, null, null, null, false],
-    ['work', 20, 8, [0, 1], 'start', null, false],
-    ['work', 20, 8, [0, 0], 'start', null, false],
+    ['work', 20, 8, '0–1', 'start', null, false],
+    ['work', 20, 8, '0', 'start', null, false],
   ]);
   const old = session('a', 1, [entry('x', [work(8)], { note: 'alt' })]);
   const mid = session('b', 2, [entry('x', [work(8)], { note: 'neu' })]);
@@ -237,7 +237,7 @@ test('parse and format', () => {
 test('createEntry: sets show last time\'s values and only offer the suggestion', () => {
   const exercise = {
     id: 'x', name: 'X', loadType: 'external', metric: 'reps', progression: 'classic', range: [8, 12], restSeconds: 60,
-    startWeight: 20, weightStep: 5, weights: null, warmup: [], sets: [{ targetRir: null }, { targetRir: null }, { targetRir: null }], note: '',
+    startWeight: 20, weightStep: 5, weights: null, warmup: [], sets: [{}, {}, {}], note: '',
   };
   const past = (id, day, sets) => ({
     id, startedAt: `2030-01-0${day}T10:00:00.000Z`,

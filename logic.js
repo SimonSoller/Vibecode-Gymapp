@@ -2,7 +2,6 @@
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const time = (iso) => Date.parse(iso) || 0;
-const copyPair = (p) => (p ? [p[0], p[1]] : null);
 
 /** Next weight step; direction +1 = harder, -1 = easier. Returns `weight` if there is no further step. */
 export function nextWeight(exercise, weight, direction) {
@@ -115,12 +114,17 @@ export function suggestSets(exercise, history, setCount) {
   return suggestions.map((s, i) => ({ ...s, previous: history[0].sets[i] ? { ...history[0].sets[i] } : null }));
 }
 
+/** Fixed target RIR of set i: 0 in the last work set, 0–1 before it, none for warmups. */
+export function targetRir(entry, i) {
+  if (entry.sets[i].type !== 'work') return null;
+  return entry.sets.findLastIndex((s) => s.type === 'work') === i ? '0' : '0–1';
+}
+
 export function createEntry(exercise, setCount, sessions) {
   const count = plannedCount(exercise, setCount);
-  const targets = exercise.sets.slice(-count);
   const warmup = exercise.warmup.map((w) => ({
     type: 'warmup', weight: w.weight, value: w.reps, rir: null, done: false,
-    targetRir: null, action: null, suggestion: null, previous: null,
+    action: null, suggestion: null, previous: null,
   }));
   const history = getHistory(sessions, exercise.id);
   const work = suggestSets(exercise, history, setCount).map((s, i) => {
@@ -129,7 +133,7 @@ export function createEntry(exercise, setCount, sessions) {
     const { weight, value } = history.find((e) => e.sets[i])?.sets[i] ?? history[0]?.sets.at(-1) ?? suggestion;
     return {
       type: 'work', weight, value, rir: null, done: false,
-      targetRir: copyPair(targets[i].targetRir), action: s.action, suggestion, previous: s.previous,
+      action: s.action, suggestion, previous: s.previous,
     };
   });
   const last = sortedByStart(sessions).flatMap(entriesOf).find((e) => e.exerciseId === exercise.id);
@@ -138,7 +142,7 @@ export function createEntry(exercise, setCount, sessions) {
     exerciseName: exercise.name,
     loadType: exercise.loadType,
     metric: exercise.metric,
-    range: copyPair(exercise.range),
+    range: [...exercise.range],
     restSeconds: exercise.restSeconds,
     plannedSets: count,
     note: last?.note || exercise.note,

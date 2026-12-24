@@ -11,7 +11,7 @@
       "range": [6,10],
       "restSeconds": 150,
       "startWeight": 20,
-      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[0,1]}],
+      "sets": 3,
       "note": "Fersen bleiben am Boden.",
       "weightStep": 2.5,
       "warmup": [{"weight":10,"reps":8},{"weight":15,"reps":5}]
@@ -25,7 +25,7 @@
       "range": [8,12],
       "restSeconds": 120,
       "startWeight": 40,
-      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[1,2]}],
+      "sets": 3,
       "note": "",
       "weightStep": 5,
       "warmup": [{"weight":20,"reps":8}]
@@ -39,7 +39,7 @@
       "range": [8,12],
       "restSeconds": 120,
       "startWeight": 15,
-      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[1,2]}],
+      "sets": 3,
       "note": "",
       "weights": [10,12.5,15,20,25,30]
     },
@@ -52,7 +52,7 @@
       "range": [5,10],
       "restSeconds": 120,
       "startWeight": 30,
-      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[1,2]}],
+      "sets": 3,
       "note": "",
       "weightStep": 5
     },
@@ -65,7 +65,7 @@
       "range": [8,15],
       "restSeconds": 90,
       "startWeight": 0,
-      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[1,2]}],
+      "sets": 3,
       "note": "",
       "weightStep": 2.5
     },
@@ -78,7 +78,7 @@
       "range": [10,15],
       "restSeconds": 60,
       "startWeight": 5,
-      "sets": [{"targetRir":[0,1]},{"targetRir":[0,1]},{"targetRir":[0,1]}],
+      "sets": 3,
       "note": "",
       "weightStep": 1.25
     },
@@ -91,7 +91,7 @@
       "range": [30,60],
       "restSeconds": 60,
       "startWeight": 0,
-      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[1,2]}],
+      "sets": 3,
       "note": "Becken gerade halten.",
       "weightStep": 2.5
     }
