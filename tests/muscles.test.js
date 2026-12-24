@@ -47,6 +47,11 @@ test('secondary muscles name the part of the shoulder', () => {
   for (const name of ['Klimmzug', 'Latzug', 'Kreuzheben', 'Bizepscurls']) assert.ok(secondary(name).includes('Unterarme'), name);
 });
 
+test('glute ham raise is a hip movement, the nordic curl a knee curl', () => {
+  assert.deepEqual(musclesOf('x', 'Glute Ham Raise'), { primary: ['Gesäß'], secondary: ['Beinbeuger', 'Unterer Rücken'] });
+  assert.deepEqual(musclesOf('x', 'Nordic Hamstring Curl'), { primary: ['Beinbeuger'], secondary: ['Gesäß', 'Unterer Rücken'] });
+});
+
 test('every muscle has an area, and an override of the exercise wins', () => {
   assert.deepEqual(AREAS, ['Rücken', 'Brust', 'Rumpf', 'Schultern', 'Arme', 'Beine']);
   assert.ok(MUSCLES.every((m) => AREAS.includes(AREA[m])));
