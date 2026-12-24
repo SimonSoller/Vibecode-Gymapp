@@ -136,20 +136,6 @@ export async function finishActive(session) {
   });
 }
 
-export const exportAll = () => run(['kv', 'sessions'], 'readonly', (tx) => {
-  const kv = tx.objectStore('kv');
-  const plan = kv.get('plan');
-  const active = kv.get('active');
-  const muscles = kv.get('muscles');
-  const sessions = tx.objectStore('sessions').getAll();
-  return () => ({
-    plan: plan.result ?? null,
-    sessions: newestFirst(sessions.result),
-    active: active.result ?? null,
-    muscles: muscles.result ?? {},
-  });
-});
-
 export async function replaceAll(data) {
   const { plan, sessions, active, muscles } = structuredClone(data);
   await run(['kv', 'sessions'], 'readwrite', (tx) => {
