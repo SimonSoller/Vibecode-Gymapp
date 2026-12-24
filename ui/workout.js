@@ -7,7 +7,7 @@ import { withExercise } from '../plan.js';
 import { recordFinder } from '../stats.js';
 import { h, dialog, menu, toast } from './dom.js';
 import { pickExercise } from './picker.js';
-import { METRIC_NAMES, formatValue, rirChips, setFields, setName } from './parts.js';
+import { METRIC_NAMES, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
 import { startRest, stopRest } from './timer.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -401,9 +401,8 @@ function renderSlot(app, b, s, next) {
       h('button', { type: 'button', class: 'btn quiet', onclick: () => addSet(app, pos) }, 'Satz hinzufügen')),
     h('label', { class: 'note', 'data-key': 'note', for: id },
       h('span', null, 'Notiz'),
-      h('textarea', {
+      growingTextarea({
         id,
-        rows: '1',
         maxlength: '1000',
         value: entry.note,
         oninput: (e) => { entry.note = e.target.value; app.persist(); },

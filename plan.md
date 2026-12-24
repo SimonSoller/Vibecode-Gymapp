@@ -56,7 +56,7 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
   - „Übung entfernen“, solange kein Satz abgehakt ist und es nicht die einzige Übung ist. Nachgefragt wird nur, wenn etwas eingetragen wurde.
 - Die Übungsauswahl zeigt alle Übungen aus Plan und Historie mit dem letzten Datum. Die Suche achtet nicht auf Groß-/Kleinschreibung und Umlautschreibweise, Wortteile gelten in beliebiger Reihenfolge. Fehlt eine Übung, legt man sie mit Name, Lastart und Zählweise an; der Rest sind Standardwerte. Gibt es den Namen schon, wird diese Übung genommen. Eine neue oder nur in der Historie vorhandene Übung kommt dabei in den Plan.
 - Eine Übung, die nicht mehr im Plan steht, wird für die Anzeige und die Gewichtsstufen aus der Historie rekonstruiert.
-- Notizfeld pro Übung.
+- Notizfeld pro Übung; es wächst mit dem Text.
 - Jede Eingabe wird sofort gespeichert.
 
 ### Pausentimer

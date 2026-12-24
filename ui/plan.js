@@ -3,7 +3,7 @@ import { formatNumber, parseNumber } from '../logic.js';
 import * as P from '../plan.js';
 import { sharePlan } from './actions.js';
 import { h, dialog, menu, showError, toast } from './dom.js';
-import { LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
+import { growingTextarea, LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
 import { pickExercise } from './picker.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -51,8 +51,8 @@ async function pickFor(app, title, exclude, apply) {
 function input(app, { key, value, apply, label, multiline, ...props }) {
   const { ui } = app.state;
   const draft = ui.draft?.key === key ? ui.draft : null;
-  const el = h(multiline ? 'textarea' : 'input', {
-    ...(multiline ? { rows: '2' } : { type: 'text', enterkeyhint: 'done' }),
+  const attributes = {
+    ...(!multiline && { type: 'text', enterkeyhint: 'done' }),
     autocomplete: 'off',
     'aria-label': label,
     'aria-invalid': draft?.error ? 'true' : null,
@@ -70,7 +70,8 @@ function input(app, { key, value, apply, label, multiline, ...props }) {
       e.target._value = value;
     },
     ...props,
-  });
+  };
+  const el = multiline ? growingTextarea(attributes) : h('input', attributes);
   return [el, draft?.error && h('p', { class: 'field-error', role: 'alert', 'data-key': 'error' }, draft.error)];
 }
 

@@ -44,6 +44,24 @@ export const setName = (entry, i) => {
   return `Satz ${entry.sets.slice(0, i + 1).filter((s) => s.type === 'work').length}`;
 };
 
+/**
+ * A textarea as high as its text: style.css draws `data-text` invisibly behind it, and that gives the height.
+ * Call `fit` after setting the value by hand. `data-key` goes to the wrapper, which the views' patch sees.
+ * @param {{ value: string, oninput: (e: any) => void, onblur?: (e: any) => void, [attribute: string]: any }} props
+ */
+export function growingTextarea({ value, oninput, onblur, 'data-key': key, ...attrs }) {
+  // The space lets an empty last line count.
+  const fit = (el) => el.parentNode.setAttribute('data-text', `${el.value} `);
+  return h('div', { class: 'grow', 'data-key': key, 'data-text': `${value} ` },
+    h('textarea', {
+      ...attrs,
+      rows: '1',
+      value,
+      oninput: (e) => { oninput(e); fit(e.target); },
+      onblur: onblur && ((e) => { onblur(e); fit(e.target); }),
+    }));
+}
+
 const RIR = [[0, '0'], [1, '1'], [2, '2+']];
 function setWeight(set, linked, weight) {
   set.weight = weight;
