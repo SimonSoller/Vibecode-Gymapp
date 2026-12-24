@@ -5,6 +5,8 @@ import {
 import { h, showError } from './dom.js';
 import { backUp, createOwnPlan, importPlan, loadDemoPlan } from './actions.js';
 
+/** @typedef {import('../types.js').App} App */
+
 function backupReminder(app) {
   const { sessions, lastBackup, backupSnoozedUntil } = app.state;
   const count = backupDue(sessions, lastBackup, backupSnoozedUntil, Date.now());
@@ -17,6 +19,7 @@ function backupReminder(app) {
       h('button', { type: 'button', class: 'btn quiet', onclick: () => app.snoozeBackup() }, 'Später')));
 }
 
+/** @param {App} app */
 export function renderHome(app) {
   const { plan, sessions, ui } = app.state;
   const update = app.state.updateWaiting && h('section', { class: 'card', 'data-key': 'update' },

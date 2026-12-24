@@ -4,6 +4,9 @@ import { LIMITS, findByName, library, newExercise } from '../plan.js';
 import { h } from './dom.js';
 import { LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
 
+/** @typedef {import('../types.js').App} App */
+/** @typedef {import('../types.js').Exercise} Exercise */
+
 const ROWS = 50;
 const dayMonth = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' });
 
@@ -23,7 +26,10 @@ function choices(label, options, selected, pick, props) {
     h('div', props, buttons));
 }
 
-/** Resolves with an exercise, which the plan need not hold yet, or with null. */
+/**
+ * Resolves with an exercise, which the plan need not hold yet, or with null.
+ * @param {App} app @param {{ title: string, exclude?: string[] }} options @returns {Promise<Exercise | null>}
+ */
 export function pickExercise(app, { title, exclude = [] }) {
   const { plan, sessions, active } = app.state;
   const items = library(plan, active ? [...sessions, active.session] : sessions);

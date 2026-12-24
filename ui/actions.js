@@ -5,6 +5,8 @@ import { dialog, h, showError, toast } from './dom.js';
 import { pickExercise } from './picker.js';
 import { shareFile } from './share.js';
 
+/** @typedef {import('../types.js').App} App */
+
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 // Must be called directly from a tap, otherwise iOS does not open the file picker.
@@ -63,6 +65,7 @@ async function applyPlan(app, raw) {
   if (await app.savePlan(result.plan)) toast(`Plan „${result.plan.name}“ geladen`);
 }
 
+/** @param {App} app */
 export function importPlan(app) {
   pickFile('.json,application/json', async (text) => {
     const json = parseJson(text);
@@ -71,6 +74,7 @@ export function importPlan(app) {
   });
 }
 
+/** @param {App} app */
 export async function loadDemoPlan(app) {
   try {
     const response = await fetch('demo-plan.json');
@@ -100,7 +104,10 @@ export async function sharePlan(app) {
   if (result === 'downloaded') toast('Plan heruntergeladen');
 }
 
-/** Starts a plan with one chosen exercise and opens the editor. Must be called from a tap. */
+/**
+ * Starts a plan with one chosen exercise and opens the editor. Must be called from a tap.
+ * @param {App} app
+ */
 export async function createOwnPlan(app) {
   const exercise = await pickExercise(app, { title: 'Erste Übung' });
   if (!exercise || app.state.plan || app.state.active) return;

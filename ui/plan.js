@@ -6,6 +6,10 @@ import { h, dialog, menu, showError, toast } from './dom.js';
 import { LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
 import { pickExercise } from './picker.js';
 
+/** @typedef {import('../types.js').App} App */
+/** @typedef {import('../types.js').Exercise} Exercise */
+/** @typedef {import('../types.js').Routine} Routine */
+
 const PROGRESSIONS = [['classic', 'Alle Sätze zusammen steigern'], ['dynamic', 'Jeden Satz einzeln steigern']];
 const START_LABEL = {
   external: 'Startgewicht (kg)',
@@ -40,6 +44,10 @@ async function pickFor(app, title, exclude, apply) {
 
 // While typing, the field shows the draft, so that neither text nor cursor change under the user's
 // fingers. `apply(text)` saves a valid value or returns why it cannot be one.
+/**
+ * @param {App} app
+ * @param {{ key: string, label: string, value: string, apply: (text: string) => string | null, multiline?: boolean,
+ *   [attribute: string]: any }} field */
 function input(app, { key, value, apply, label, multiline, ...props }) {
   const { ui } = app.state;
   const draft = ui.draft?.key === key ? ui.draft : null;
@@ -66,6 +74,10 @@ function input(app, { key, value, apply, label, multiline, ...props }) {
   return [el, draft?.error && h('p', { class: 'field-error', role: 'alert', 'data-key': 'error' }, draft.error)];
 }
 
+/**
+ * @param {App} app
+ * @param {{ key: string, label: string, value: string, apply: (text: string) => string | null, hint?: string,
+ *   multiline?: boolean, maxlength?: string }} field */
 function textField(app, { label, hint, ...field }) {
   return h('div', { class: 'field', 'data-key': field.key },
     h('span', { 'data-key': 'label' }, label),
@@ -73,6 +85,11 @@ function textField(app, { label, hint, ...field }) {
     hint && h('small', { 'data-key': 'hint' }, hint));
 }
 
+/**
+ * @param {App} app
+ * @param {{ key: string, label: string, value: number | null, min: number, max: number, whole?: boolean,
+ *   step?: number, apply: (n: number) => string | null | undefined | void, placeholder?: string, down?: number | null,
+ *   up?: number | null }} options */
 // Large buttons around a number, as in the workout. `down` and `up` are the next values.
 function stepper(app, { key, label, value, min, max, whole = true, step = 1, apply, placeholder,
   down = value - step < min ? min : value - step, up = value + step > max ? max : value + step }) {
@@ -93,7 +110,7 @@ function stepper(app, { key, label, value, min, max, whole = true, step = 1, app
       if (n === null || n < min || n > max || (whole && !Number.isInteger(n))) {
         return `Bitte eine ${whole ? 'ganze ' : ''}Zahl von ${formatNumber(min)} bis ${formatNumber(max)} eingeben.`;
       }
-      return apply(n) ?? null;
+      return apply(n) || null;
     },
   });
   return h('div', { class: 'stepper', 'data-key': key },
@@ -104,6 +121,8 @@ function stepper(app, { key, label, value, min, max, whole = true, step = 1, app
     error);
 }
 
+/** @param {{ key: string, label: string, choices: string[][], selected: string, pick: (value: string) => void,
+ *   disabled?: boolean }} options */
 function choice({ key, label, choices, selected, pick, disabled }) {
   return h('div', { class: 'choices', role: 'group', 'aria-label': label, 'data-key': key },
     h('p', { class: 'muted', 'data-key': 'label' }, label),
@@ -309,6 +328,7 @@ async function removeExercise(app, exercise) {
   save(app, P.removeExercise(app.state.plan, exercise.id));
 }
 
+/** @param {App} app @param {Exercise} exercise @param {Routine} [routine] */
 function exerciseView(app, exercise, routine) {
   const { plan, sessions, ui } = app.state;
   const { id, loadType, metric, range: [lo, hi], weights } = exercise;
@@ -400,7 +420,10 @@ function exerciseView(app, exercise, routine) {
   ];
 }
 
-/** app.render keeps the editor fields pointing at things that exist. */
+/**
+ * app.render keeps the editor fields pointing at things that exist.
+ * @param {App} app
+ */
 export function renderEditor(app) {
   const { plan, ui } = app.state;
   const routine = plan.routines.find((r) => r.id === ui.editRoutine);

@@ -114,7 +114,13 @@ export function longList(data, attrs, items, row) {
   return list.el;
 }
 
-/** `content` are further nodes, `actions` buttons that keep the dialog open. `ok: null` leaves only `cancel`. */
+/**
+ * `content` are further nodes, `actions` buttons that keep the dialog open. `ok: null` leaves only `cancel`.
+ * @param {{ title: string, text?: string, items?: string[], content?: Node | Node[],
+ *   actions?: { label: string, primary?: boolean, onclick: () => void }[], ok?: string | null,
+ *   cancel?: string | null, danger?: boolean }} options
+ * @returns {Promise<boolean>} whether `ok` was tapped
+ */
 export function dialog({ title, text, items, content, actions = [], ok = 'OK', cancel = 'Abbrechen', danger = false }) {
   return new Promise((resolve) => {
     let result = false;
@@ -190,10 +196,12 @@ export function hideError() {
   document.getElementById('error').hidden = true;
 }
 
+let toastTimer;
+
 export function toast(message) {
   const box = document.getElementById('toast');
   box.textContent = message;
   box.classList.add('visible');
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { box.classList.remove('visible'); box.textContent = ''; }, 3000);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.classList.remove('visible'); box.textContent = ''; }, 3000);
 }

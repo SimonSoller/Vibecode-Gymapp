@@ -1,6 +1,10 @@
 // Which muscles an exercise trains, the weekly work sets per muscle and what the body figure shows. Pure, like stats.js.
 import { DAY, entriesOf, newestFirst } from './sessions.js';
 
+/** @typedef {import('./types.js').MuscleChoice} MuscleChoice */
+/** @typedef {import('./types.js').Muscles} Muscles */
+/** @typedef {import('./types.js').Session} Session */
+
 const WEEK = 7 * DAY;
 const FRONT = 'Vordere Schulter';
 const SIDE = 'Seitliche Schulter';
@@ -17,6 +21,7 @@ export const AREAS = [...new Set(Object.values(AREA))];
 
 // [pattern for the lower case name, primary, secondary]. The first match wins, so special cases come first
 // and the chest presses last: "bench" is part of many other names.
+/** @type {[RegExp, string[], string[]?][]} */
 const RULES = [
   [/handgelenk|wrist|unterarm.?curl|forearm.?curl|farmer/, ['Unterarme']],
   [/waden|calf|calves/, ['Waden']],
@@ -58,7 +63,10 @@ const RULES = [
     ['Brust'], ['Trizeps', FRONT]],
 ];
 
-/** {primary, secondary}, or null if unknown. An override of the exercise wins over its name. */
+/**
+ * {primary, secondary}, or null if unknown. An override of the exercise wins over its name.
+ * @param {string} exerciseId @param {string} name @param {Muscles} [overrides] @returns {MuscleChoice | null}
+ */
 export function musclesOf(exerciseId, name, overrides = {}) {
   if (Object.hasOwn(overrides, exerciseId)) return overrides[exerciseId];
   const lower = name.normalize().toLowerCase();
@@ -84,7 +92,9 @@ function count(sessions, overrides, weeks) {
       continue;
     }
     const highest = {};
-    for (const [list, weight] of [[found.primary, 1], [found.secondary, 0.5]]) {
+    /** @type {[string[], number][]} */
+    const roles = [[found.primary, 1], [found.secondary, 0.5]];
+    for (const [list, weight] of roles) {
       for (const muscle of list) {
         muscles[muscle] += (sets * weight) / weeks;
         highest[AREA[muscle]] = Math.max(highest[AREA[muscle]] ?? 0, weight);
@@ -98,6 +108,7 @@ function count(sessions, overrides, weeks) {
 /**
  * Work sets per week of the last `days` days (null: everything) and of the equally long time before,
  * which is null without any training in it: {current, previous, unknown}.
+ * @param {Session[]} sessions @param {Muscles} overrides @param {number} nowMs @param {number | null} days
  */
 export function weeklySets(sessions, overrides, nowMs, days) {
   const times = sessions.map((s) => Date.parse(s.startedAt));
@@ -119,7 +130,10 @@ export function weeklySets(sessions, overrides, nowMs, days) {
   return { current, previous, unknown };
 }
 
-/** Level 0 to 4 of the body figure for a number of sets per week, rounded as it is shown. */
+/**
+ * Level 0 to 4 of the body figure for a number of sets per week, rounded as it is shown.
+ * @param {number} perWeek @returns {number}
+ */
 export function level(perWeek) {
   if (perWeek <= 0) return 0;
   const shown = Math.round(perWeek * 10) / 10;
@@ -129,6 +143,11 @@ export function level(perWeek) {
 /**
  * {last, exercises} of one muscle: the start of the latest training of all that included it (or null), and
  * the exercises [{id, name, sets}] that trained it in the last `days` days (null: ever), most sets first.
+ * @param {Session[]} sessions
+ * @param {Muscles} overrides
+ * @param {number} nowMs
+ * @param {number | null} days
+ * @param {string} muscle
  */
 export function muscleInfo(sessions, overrides, nowMs, days, muscle) {
   const start = days === null ? -Infinity : nowMs - days * DAY;
@@ -148,7 +167,10 @@ export function muscleInfo(sessions, overrides, nowMs, days, muscle) {
   return { last, exercises: [...exercises.values()].sort((a, b) => b.sets - a.sets) };
 }
 
-/** Figure levels of exercises [{id, name}] without counting sets: 4 for a primary muscle, 2 for a secondary one. */
+/**
+ * Figure levels of exercises [{id, name}] without counting sets: 4 for a primary muscle, 2 for a secondary one.
+ * @param {{ id: string, name: string }[]} exercises @param {Muscles} overrides
+ */
 export function roleLevels(exercises, overrides) {
   const levels = {};
   for (const { id, name } of exercises) {

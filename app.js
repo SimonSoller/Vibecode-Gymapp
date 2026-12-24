@@ -14,7 +14,13 @@ import { renderEditor } from './ui/plan.js';
 import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
 import { BUILD } from './version.js';
 
+/** @typedef {import('./types.js').App} App */
+/** @typedef {import('./types.js').State} State */
+/** @typedef {import('./types.js').Ui} Ui */
+/** @typedef {import('./types.js').View} View */
+
 const main = document.getElementById('main');
+/** @returns {Ui} */
 const freshUi = () => ({
   routineId: null,
   bodyweight: null,
@@ -39,6 +45,7 @@ const freshUi = () => ({
   editorMore: false,
 });
 
+/** @type {State} */
 const state = {
   plan: null,
   sessions: [],
@@ -51,7 +58,7 @@ const state = {
   ui: freshUi(),
 };
 
-let lastWrite = Promise.resolve();
+let lastWrite = Promise.resolve(true);
 
 // Every write goes through here so that a failure is always visible.
 function write(promise) {
@@ -74,6 +81,7 @@ const pick = ({ historyId, statsId, editor, editRoutine, editExercise, editSlot 
   ({ historyId, statsId, editor, editRoutine, editExercise, editSlot });
 
 // Only the navigation in nav.js and the fallback in render() call this.
+/** @param {View} view @param {{ tabSwitch?: boolean }} [options] */
 function showView(view, { tabSwitch = false } = {}) {
   const { historyId, statsId, editor = false, editRoutine = null, editExercise = null, editSlot = null } = view;
   state.tab = view.tab;
@@ -83,6 +91,7 @@ function showView(view, { tabSwitch = false } = {}) {
 }
 
 // An id that no longer exists shows the list.
+/** @param {View} view @returns {View} */
 function knownView(view) {
   const { historyId, statsId } = view;
   return knownEditor({
@@ -119,6 +128,7 @@ function rebuiltExercise(id) {
   return rebuilt.found.get(id);
 }
 
+/** @type {App} */
 const app = {
   state,
   nav,
@@ -333,7 +343,7 @@ async function registerServiceWorker() {
 }
 
 async function start() {
-  document.documentElement.dataset.accent = BUILD % 4;
+  document.documentElement.dataset.accent = String(BUILD % 4);
   document.querySelector('#error button').onclick = hideError;
   document.querySelector('#rest button').onclick = stopRest;
   window.addEventListener('unhandledrejection', (e) => showError('Unerwarteter Fehler.', e.reason));

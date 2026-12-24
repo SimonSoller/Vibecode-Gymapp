@@ -8,6 +8,9 @@ import { h, longList, svg } from './dom.js';
 import { bodyFigure, roleFigure } from './figure.js';
 import { METRIC_NAMES, formatDate, formatValue, grouped, signed } from './parts.js';
 
+/** @typedef {import('../types.js').App} App */
+/** @typedef {import('../types.js').Stats} Stats */
+
 function explain(metric, loadType, share) {
   const body = share < 1
     ? ` Eingerechnet sind ${Math.round(share * 100)} % deines Körpergewichts vom jeweiligen Tag, denn so viel bewegst du bei dieser Übung ungefähr.`
@@ -222,6 +225,7 @@ function trainingList(app, exercise) {
   return longList(exercise, { class: 'sessions', 'data-key': `trainings-${exercise.id}` }, [...points].reverse(), row);
 }
 
+/** @param {App} app @param {Stats} exercise */
 function renderExercise(app, exercise) {
   const { ui } = app.state;
   const { points, metrics, loadType, records } = exercise;
@@ -272,6 +276,7 @@ function renderExercise(app, exercise) {
   ];
 }
 
+/** @param {App} app */
 export function renderStats(app) {
   const stats = exerciseStats(app.state.sessions);
   if (!stats.length) {

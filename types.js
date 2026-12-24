@@ -1,0 +1,222 @@
+// The shapes of the data, as JSDoc typedefs for readers and editors. Nothing imports this file at runtime.
+// Use them as `/** @typedef {import('./types.js').Plan} Plan */`.
+
+/** @typedef {'external' | 'bodyweight' | 'assisted'} LoadType For 'assisted' the weight is assistance: less is harder. */
+/** @typedef {'reps' | 'seconds'} Metric What the `value` of a set counts. */
+/** @typedef {'classic' | 'dynamic'} Progression */
+/** @typedef {0 | 1 | 2 | null} Rir Repetitions in reserve; 2 means 2 or more, null not entered. */
+
+// ---------- Plan ----------
+
+/**
+ * @typedef {object} Exercise As validatePlan returns it.
+ * @property {string} id stays the same across plans; the history hangs on it
+ * @property {string} name
+ * @property {LoadType} loadType
+ * @property {Metric} metric
+ * @property {Progression} progression
+ * @property {number[]} range [from, to] repetitions or seconds
+ * @property {number} restSeconds
+ * @property {number} startWeight only used without history
+ * @property {number | null} weightStep
+ * @property {number[] | null} weights ascending; replaces weightStep if set
+ * @property {object[]} warmup one empty object per warm-up set: only the length counts
+ * @property {object[]} sets one empty object per work set: only the length counts
+ * @property {string} note
+ */
+
+/**
+ * @typedef {object} Slot
+ * @property {string} exerciseId
+ * @property {string[]} alternatives other exercise ids
+ * @property {number | null} setCount fewer work sets in this routine, null: the exercise's own
+ */
+
+/** @typedef {{ slots: Slot[] }} Block More than one slot is a superset. */
+/** @typedef {{ id: string, name: string, blocks: Block[] }} Routine */
+/** @typedef {{ schemaVersion: number, name: string, exercises: Exercise[], routines: Routine[] }} Plan */
+
+/**
+ * @typedef {object} LibraryItem An exercise from the plan or rebuilt from the history (see library in plan.js).
+ * @property {Exercise} exercise
+ * @property {boolean} inPlan
+ * @property {string | null} lastDone startedAt of the latest session with a done work set
+ */
+
+// ---------- Sessions ----------
+
+/** @typedef {{ weight: number, value: number }} Values */
+/** @typedef {{ weight: number, value: number, rir: Rir }} DoneValues */
+
+/** @typedef {'start' | 'increase' | 'more-reps' | 'plus-one' | 'repeat' | 'decrease' | 'hold'} Action */
+
+/**
+ * @typedef {object} WorkoutSet
+ * @property {'warmup' | 'work'} type only work sets are evaluated
+ * @property {number} weight
+ * @property {number} value repetitions or seconds
+ * @property {Rir} rir
+ * @property {boolean} done
+ * @property {Action | null} action why the suggestion is what it is
+ * @property {Values | null} suggestion null for sets added by hand
+ * @property {DoneValues | null} previous this set of the last session with the exercise
+ */
+
+/**
+ * @typedef {object} Entry One exercise within a session. Name, load type and so on are copied from the plan,
+ * so that old sessions stay readable after the plan changed.
+ * @property {string} exerciseId
+ * @property {string} exerciseName
+ * @property {LoadType} loadType
+ * @property {Metric} metric
+ * @property {number[]} range
+ * @property {number} restSeconds
+ * @property {number} plannedSets work sets planned
+ * @property {string} note
+ * @property {WorkoutSet[]} sets warm-ups first
+ */
+
+/** @typedef {{ options: string[], setCount: number | null, entry: Entry }} SessionSlot `options`: ids to switch between. */
+
+/**
+ * @typedef {object} Session
+ * @property {number} schemaVersion
+ * @property {string} id
+ * @property {string} startedAt ISO time
+ * @property {string | null} endedAt null while it is the running workout
+ * @property {string} planName
+ * @property {string} routineId
+ * @property {string} routineName
+ * @property {number | null} bodyweight in kg, as entered that day
+ * @property {{ slots: SessionSlot[] }[]} blocks
+ */
+
+/** @typedef {{ session: Session }} Active The running workout. */
+
+/**
+ * @typedef {object} HistoryEntry The done work sets of one exercise in one session (see getHistory).
+ * @property {string} sessionId
+ * @property {string} startedAt
+ * @property {number} plannedSets
+ * @property {DoneValues[]} sets
+ */
+
+// ---------- Muscles ----------
+
+/** @typedef {{ primary: string[], secondary: string[] }} MuscleChoice Names from MUSCLES in muscles.js. */
+/** @typedef {Record<string, MuscleChoice>} Muscles The user's own choice per exercise id. */
+
+// ---------- Evaluation ----------
+
+/** @typedef {'e1rm' | 'weight' | 'volume' | 'reps' | 'seconds' | 'total'} StatMetric */
+
+/**
+ * @typedef {WorkoutSet & { load: number | null, e1rm: number | null, signed: number }} EvaluatedSet
+ * `load` is the weight really moved, `signed` the weight with assistance counting as negative.
+ */
+
+/**
+ * @typedef {object} Point One exercise in one session.
+ * @property {string} sessionId
+ * @property {string} startedAt
+ * @property {string} exerciseName
+ * @property {LoadType} loadType
+ * @property {Metric} metric
+ * @property {{ value: number | null, own?: boolean } | null} bodyweight null for external weights
+ * @property {EvaluatedSet[]} sets
+ * @property {EvaluatedSet} best
+ * @property {Partial<Record<StatMetric, number | null>>} values
+ * @property {StatMetric[]} [records] metrics with a new best in this session
+ */
+
+/**
+ * @typedef {object} Stats One exercise over all sessions (see exerciseStats). Shared and cached: do not change.
+ * @property {string} id
+ * @property {string} name
+ * @property {LoadType} loadType
+ * @property {Metric} metric
+ * @property {number} bodyweightShare
+ * @property {StatMetric[]} metrics the first one drives trends
+ * @property {Point[]} points oldest first
+ * @property {Partial<Record<StatMetric, { value: number, startedAt: string }>>} records
+ * @property {{ percent: number, direction: number } | null} trend
+ * @property {boolean} stagnating
+ */
+
+// ---------- Interface ----------
+
+/**
+ * @typedef {object} View What the back gesture moves between (see nav.js).
+ * @property {'training' | 'stats' | 'history' | 'data'} tab
+ * @property {string | null} historyId
+ * @property {string | null} statsId
+ * @property {boolean} [editor]
+ * @property {string | null} [editRoutine]
+ * @property {string | null} [editExercise]
+ * @property {string | null} [editSlot] "block.slot"
+ */
+
+/** @typedef {{ b: number, s: number, i: number }} SetPosition block, slot and set of the running workout */
+
+/**
+ * @typedef {object} Ui What is shown, never saved. See freshUi in app.js.
+ * @property {string | null} routineId
+ * @property {string | null} bodyweight text typed on the start page
+ * @property {SetPosition | null} open
+ * @property {SetPosition | null} next
+ * @property {Map<SessionSlot, Map<string, Entry>>} entries entries of alternatives switched away from
+ * @property {string | null} historyId
+ * @property {string | null} editing "block.slot.set" in the history
+ * @property {string | null} statsId
+ * @property {StatMetric | null} statsMetric
+ * @property {string | null} statsPoint
+ * @property {number | null} musclePeriod days, null: everything
+ * @property {boolean} muscleDetails
+ * @property {boolean} muscleEdit
+ * @property {string | null} muscle
+ * @property {boolean} editor
+ * @property {string | null} editRoutine
+ * @property {string | null} editExercise
+ * @property {string | null} editSlot
+ * @property {{ key: string, text: string | null, error?: string | null } | null} draft
+ * @property {boolean} editorAll
+ * @property {boolean} editorMore
+ */
+
+/**
+ * @typedef {object} State
+ * @property {Plan | null} plan
+ * @property {Session[]} sessions finished ones, newest first. Replaced on every change, never changed in place.
+ * @property {Active | null} active
+ * @property {Muscles} muscles
+ * @property {string | null} lastBackup ISO time
+ * @property {string | null} backupSnoozedUntil ISO time
+ * @property {View['tab']} tab
+ * @property {ServiceWorker | null} updateWaiting
+ * @property {Ui} ui
+ */
+
+/**
+ * @typedef {object} App What app.js hands to the views.
+ * @property {State} state
+ * @property {ReturnType<typeof import('./nav.js').createNav>} nav
+ * @property {(id: string) => Exercise | null} exercise from the plan, or rebuilt from the history
+ * @property {(options?: { top?: boolean }) => void} render
+ * @property {(selector: string) => void} reveal
+ * @property {() => void} persist saves the running workout
+ * @property {(session: Session) => Promise<void>} startWorkout
+ * @property {(session: Session) => Promise<void>} finishWorkout
+ * @property {() => Promise<void>} discardWorkout
+ * @property {(session: Session) => void} saveSession after changing a finished session
+ * @property {(sessions: Session[]) => Promise<number | null>} addSessions
+ * @property {(id: string) => Promise<void>} deleteSession
+ * @property {() => Promise<boolean>} deleteAllSessions
+ * @property {(plan: Plan) => Promise<boolean>} savePlan
+ * @property {(exerciseId: string, choice: MuscleChoice | null) => void} saveMuscles
+ * @property {() => void} backedUp
+ * @property {() => void} snoozeBackup
+ * @property {(data: { plan: Plan | null, sessions: Session[], active: Active | null, muscles?: Muscles }) => Promise<boolean>} replaceAll
+ * @property {() => void} installUpdate
+ */
+
+export {};

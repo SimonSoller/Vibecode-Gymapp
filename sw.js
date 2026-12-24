@@ -8,6 +8,7 @@ const PRECACHE = [
   'style.css',
   'app.js',
   'version.js',
+  'types.js',
   'sessions.js',
   'stats.js',
   'muscles.js',

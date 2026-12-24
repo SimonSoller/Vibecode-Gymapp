@@ -10,6 +10,12 @@ import { pickExercise } from './picker.js';
 import { METRIC_NAMES, formatValue, rirChips, setFields, setName } from './parts.js';
 import { startRest, stopRest } from './timer.js';
 
+/** @typedef {import('../types.js').App} App */
+/** @typedef {import('../types.js').Entry} Entry */
+/** @typedef {import('../types.js').SessionSlot} SessionSlot */
+/** @typedef {import('../types.js').SetPosition} SetPosition */
+/** @typedef {import('../types.js').StatMetric} StatMetric */
+
 function hint(entry, action) {
   const seconds = entry.metric === 'seconds';
   const assisted = entry.loadType === 'assisted';
@@ -128,6 +134,13 @@ function bestOf(app, exerciseId) {
 }
 
 // Sets are plain rows; tapping one opens the fields to change it.
+/**
+ * @param {App} app
+ * @param {Entry} entry
+ * @param {SetPosition} pos
+ * @param {boolean} isNext
+ * @param {{ set: object, records: { metric: StatMetric, value: number }[] } | null} best
+ */
 function renderSet(app, entry, pos, isNext, best) {
   const { ui } = app.state;
   const set = entry.sets[pos.i];
@@ -437,6 +450,7 @@ async function finish(app) {
 
 export const elapsedText = (session) => formatClock(Math.max(0, Math.floor((Date.now() - Date.parse(session.startedAt)) / 1000)));
 
+/** @param {App} app */
 export function renderWorkout(app) {
   const { session } = app.state.active;
   const { done, total } = countDoneSets(session);

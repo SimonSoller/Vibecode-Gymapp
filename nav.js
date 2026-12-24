@@ -1,6 +1,8 @@
 // Views and their history entries, for the back swipe (iOS) and back button (Android). The URL never changes.
 // A view is { tab, historyId, statsId }, in the plan editor (tab data) also { editor, editRoutine, editExercise,
 // editSlot }, which are left out while unset. An entry also knows the view of the entry before it.
+
+/** @typedef {import('./types.js').View} View */
 const APP = 'workout-tracker';
 // A double tap on „‹ Zurück“ must not open what appears under the finger.
 const SETTLE_MS = 350;
@@ -22,6 +24,7 @@ export const compact = (v) => ({
   ...Object.fromEntries(EDITOR.filter((key) => v[key]).map((key) => [key, v[key]])),
 });
 
+/** @param {View} a @param {View} b */
 export const sameView = (a, b) => ['tab', 'historyId', 'statsId', ...EDITOR]
   .every((key) => (a[key] || null) === (b[key] || null));
 

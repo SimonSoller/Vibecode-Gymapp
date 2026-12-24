@@ -2,6 +2,12 @@
 import { formatNumber, formatWeight, nextWeight, parseNumber } from '../logic.js';
 import { h } from './dom.js';
 
+/** @typedef {import('../types.js').Entry} Entry */
+/** @typedef {import('../types.js').Exercise} Exercise */
+/** @typedef {import('../types.js').LoadType} LoadType */
+/** @typedef {import('../types.js').WorkoutSet} WorkoutSet */
+/** @typedef {import('../types.js').StatMetric} StatMetric */
+
 export const METRIC_NAMES = {
   e1rm: 'Maximalkraft', weight: 'Gewicht', volume: 'Volumen', reps: 'Wiederholungen', seconds: 'Längster Satz', total: 'Gesamtzeit',
 };
@@ -18,6 +24,7 @@ export const formatDate = (iso) => dateFormat.format(new Date(iso));
 export const grouped = (n) => Math.round(n).toLocaleString('de-DE');
 export const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${formatNumber(Math.abs(n))}`;
 
+/** @param {StatMetric} metric @param {number} value @param {LoadType} [loadType] @returns {string} */
 export function formatValue(metric, value, loadType) {
   if (metric === 'e1rm') return `${formatNumber(Math.round(value * 10) / 10)} kg`;
   if (metric === 'weight') return formatWeight(loadType, Math.abs(value));
@@ -43,6 +50,8 @@ function setWeight(set, linked, weight) {
   for (const other of linked) other.weight = weight;
 }
 
+/** @param {{ key: string, label: string, text: string, placeholder?: string, inputmode: string,
+ *   minus: (() => void) | null, plus: (() => void) | null, onfocus?: () => void, oninput: (e: any) => void }} options */
 function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
   return h('div', { class: 'stepper', 'data-key': key },
     h('span', { class: 'stepper-label' }, label),
@@ -71,6 +80,7 @@ function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, on
 const followers = new WeakMap();
 
 // Weight, value and RIR controls; also used to edit finished sessions.
+/** @param {{ entry: Entry, set: WorkoutSet, exercise: Exercise | null, linked: () => WorkoutSet[], onChange: () => void }} fields */
 export function setFields({ entry, set, exercise, linked, onChange }) {
   const assisted = entry.loadType === 'assisted';
   const seconds = entry.metric === 'seconds';

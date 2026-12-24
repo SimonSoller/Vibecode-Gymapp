@@ -3,10 +3,26 @@ import { LIMITS, two } from './formats.js';
 import { DAY, entriesOf, perSessions } from './sessions.js';
 import { bodyweightShare, effectiveLoad } from './stats.js';
 
+/** @typedef {import('./types.js').Action} Action */
+/** @typedef {import('./types.js').Entry} Entry */
+/** @typedef {import('./types.js').Exercise} Exercise */
+/** @typedef {import('./types.js').HistoryEntry} HistoryEntry */
+/** @typedef {import('./types.js').Plan} Plan */
+/** @typedef {import('./types.js').Session} Session */
+/** @typedef {import('./types.js').SessionSlot} SessionSlot */
+/** @typedef {import('./types.js').Values} Values */
+/** @typedef {import('./types.js').LibraryItem} LibraryItem */
+/** @typedef {import('./types.js').LoadType} LoadType */
+/** @typedef {import('./types.js').Metric} Metric */
+/** @typedef {import('./types.js').WorkoutSet} WorkoutSet */
+
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const time = (iso) => Date.parse(iso) || 0;
 
-/** Next weight step; direction +1 = harder, -1 = easier. Returns `weight` if there is no further step. */
+/**
+ * Next weight step; direction +1 = harder, -1 = easier. Returns `weight` if there is no further step.
+ * @param {Exercise} exercise @param {number} weight @param {number} direction @returns {number}
+ */
 export function nextWeight(exercise, weight, direction) {
   // For assisted exercises the weight is assistance, so harder means less.
   const up = (exercise.loadType === 'assisted' ? -direction : direction) > 0;
@@ -24,7 +40,10 @@ export function nextWeight(exercise, weight, direction) {
 const sortedByStart = perSessions((sessions) =>
   [...sessions].sort((a, b) => time(b.startedAt) - time(a.startedAt) || String(b.id).localeCompare(String(a.id))));
 
-/** Done work sets of one exercise, newest session first. */
+/**
+ * Done work sets of one exercise, newest session first.
+ * @param {Session[]} sessions @param {string} exerciseId @returns {HistoryEntry[]}
+ */
 export function getHistory(sessions, exerciseId) {
   const history = [];
   for (const session of sortedByStart(sessions)) {
@@ -103,7 +122,10 @@ function classicSets(exercise, history, count) {
   });
 }
 
-/** One suggestion {weight, value, action, previous} per planned work set. `history` comes from getHistory. */
+/**
+ * One suggestion {weight, value, action, previous} per planned work set. `history` comes from getHistory.
+ * @param {Exercise} exercise @param {HistoryEntry[]} history @param {number | null} [setCount]
+ */
 export function suggestSets(exercise, history, setCount) {
   const count = plannedCount(exercise, setCount);
   if (!history.length) {
@@ -116,13 +138,17 @@ export function suggestSets(exercise, history, setCount) {
   return suggestions.map((s, i) => ({ ...s, previous: history[0].sets[i] ? { ...history[0].sets[i] } : null }));
 }
 
-/** Fixed target RIR of set i: 0 in the last work set, 0–1 before it, none for warmups. */
+/**
+ * Fixed target RIR of set i: 0 in the last work set, 0–1 before it, none for warmups.
+ * @param {Entry} entry @param {number} i @returns {string | null}
+ */
 export function targetRir(entry, i) {
   if (entry.sets[i].type !== 'work') return null;
   return entry.sets.findLastIndex((s) => s.type === 'work') === i ? '0' : '0–1';
 }
 
 // Warm-up sets as [share of the working load, repetitions].
+/** @type {Record<number, number[][]>} */
 const WARMUPS = {
   1: [[0.6, 5]],
   2: [[0.5, 5], [0.75, 3]],
@@ -188,6 +214,10 @@ function warmupFor(exercise, count, workWeight, sessions, bodyweight) {
 /**
  * Brings the warm-up sets in line with the first work set, as long as nothing is done. Sets changed by
  * hand, recognisable by differing from their suggestion, keep their values; then none of them follows.
+ * @param {Entry} entry
+ * @param {Exercise | null} exercise
+ * @param {Session[]} sessions
+ * @param {number | null} bodyweight
  */
 export function followWarmup(entry, exercise, sessions, bodyweight) {
   const warmups = entry.sets.filter((s) => s.type === 'warmup');
@@ -201,9 +231,17 @@ export function followWarmup(entry, exercise, sessions, bodyweight) {
   });
 }
 
+/**
+ * @param {Exercise} exercise
+ * @param {number | null | undefined} setCount
+ * @param {Session[]} sessions
+ * @param {number | null} [bodyweight]
+ * @returns {Entry}
+ */
 export function createEntry(exercise, setCount, sessions, bodyweight = null) {
   const count = plannedCount(exercise, setCount);
   const history = getHistory(sessions, exercise.id);
+  /** @type {WorkoutSet[]} */
   const work = suggestSets(exercise, history, setCount).map((s, i) => {
     const suggestion = { weight: s.weight, value: s.value };
     // Sets start with what was done last time; the suggestion is only offered.
@@ -213,6 +251,7 @@ export function createEntry(exercise, setCount, sessions, bodyweight = null) {
       action: s.action, suggestion, previous: s.previous,
     };
   });
+  /** @type {WorkoutSet[]} */
   const warmup = warmupFor(exercise, exercise.warmup.length, work[0].weight, sessions, bodyweight)
     .map((suggestion) => ({
       type: 'warmup', ...suggestion, rir: null, done: false, action: null, suggestion, previous: null,
@@ -233,6 +272,13 @@ export function createEntry(exercise, setCount, sessions, bodyweight = null) {
 
 const findExercise = (plan, id) => plan.exercises.find((e) => e.id === id);
 
+/**
+ * @param {Plan} plan
+ * @param {string} routineId
+ * @param {Session[]} sessions
+ * @param {{ id: string, now: string, bodyweight?: number | null }} start
+ * @returns {Session}
+ */
 export function createSession(plan, routineId, sessions, { id, now, bodyweight }) {
   const routine = plan.routines.find((r) => r.id === routineId);
   if (!routine) throw new Error(`Unknown routine: ${routineId}`);
@@ -255,7 +301,10 @@ export function createSession(plan, routineId, sessions, { id, now, bodyweight }
   };
 }
 
-/** Names of the routine's primary exercises for which a weight increase is due. */
+/**
+ * Names of the routine's primary exercises for which a weight increase is due.
+ * @param {Plan} plan @param {string} routineId @param {Session[]} sessions @returns {string[]}
+ */
 export function readyToIncrease(plan, routineId, sessions) {
   const routine = plan.routines.find((r) => r.id === routineId);
   const names = new Set();
@@ -270,6 +319,7 @@ export function readyToIncrease(plan, routineId, sessions) {
 /**
  * Rough duration of a routine in minutes, rounded to 5. Assumes 3 min of general warmup, 1 min per
  * warmup set and 45 s per work set. The rest after an exercise's last set covers changing stations.
+ * @param {Plan} plan @param {string} routineId @returns {number}
  */
 export function estimateMinutes(plan, routineId) {
   const routine = plan.routines.find((r) => r.id === routineId);
@@ -282,7 +332,10 @@ export function estimateMinutes(plan, routineId) {
   return Math.max(5, Math.round(seconds / 300) * 5);
 }
 
-/** Copy of the session with endedAt set and everything not done removed. */
+/**
+ * Copy of the session with endedAt set and everything not done removed.
+ * @param {Session} session @param {string} nowISO @returns {Session}
+ */
 export function finishSession(session, nowISO) {
   const copy = structuredClone(session);
   copy.endedAt = nowISO;
@@ -298,11 +351,19 @@ export function finishSession(session, nowISO) {
   return copy;
 }
 
+/** @param {Session[]} sessions @returns {number | null} */
 export function lastBodyweight(sessions) {
   return sortedByStart(sessions).find((s) => s.bodyweight != null)?.bodyweight ?? null;
 }
 
-/** Number of workouts finished since the last backup if it is time to remind of one, else 0. */
+/**
+ * Number of workouts finished since the last backup if it is time to remind of one, else 0.
+ * @param {Session[]} sessions
+ * @param {string | null} lastBackup
+ * @param {string | null} snoozedUntil
+ * @param {number} nowMs
+ * @returns {number}
+ */
 export function backupDue(sessions, lastBackup, snoozedUntil, nowMs) {
   if (snoozedUntil && nowMs < time(snoozedUntil)) return 0;
   const last = lastBackup ? time(lastBackup) : null;
@@ -311,6 +372,7 @@ export function backupDue(sessions, lastBackup, snoozedUntil, nowMs) {
   return due ? count : 0;
 }
 
+/** @param {Session} session */
 export function countDoneSets(session) {
   const work = entriesOf(session).flatMap((e) => e.sets).filter((s) => s.type === 'work');
   return { done: work.filter((s) => s.done).length, total: work.length };
@@ -345,6 +407,11 @@ export function formatWeight(loadType, weight) {
   return loadType === 'assisted' ? `\u2212${formatNumber(weight)} kg` : `KG + ${formatNumber(weight)} kg`;
 }
 
+/**
+ * @param {{ loadType: LoadType, metric: Metric }} exercise
+ * @param {{ weight: number, value: number, rir?: number | null }} set
+ * @returns {string}
+ */
 export function formatSet({ loadType, metric }, set) {
   const value = `${formatNumber(set.value)}${metric === 'seconds' ? ' s' : ''}`;
   const rir = set.rir == null ? '' : ` @ ${set.rir === 2 ? '2+' : set.rir} RIR`;
@@ -371,6 +438,7 @@ export const nameKey = (name) => name.normalize('NFKC').toLowerCase().replace(/\
 /**
  * The library items whose name holds every word of `query`, in any order. Of several with the same name
  * only the first counts, and it is left out if its id is in `exclude`.
+ * @param {LibraryItem[]} items @param {string} query @param {string[]} [exclude] @returns {LibraryItem[]}
  */
 export function searchExercises(items, query, exclude = []) {
   const words = foldText(query).split(/\s+/).filter(Boolean);
@@ -386,19 +454,28 @@ export function searchExercises(items, query, exclude = []) {
 
 // ---------- Changing a running workout ----------
 
-/** Appends a block with this exercise to the session. */
+/**
+ * Appends a block with this exercise to the session.
+ * @param {Session} session @param {Exercise} exercise @param {Session[]} sessions
+ */
 export function appendExercise(session, exercise, sessions) {
   const entry = createEntry(exercise, null, sessions, session.bodyweight);
   session.blocks.push({ slots: [{ options: [exercise.id], setCount: null, entry }] });
 }
 
-/** Removes the slot, and its block if that is empty then. */
+/**
+ * Removes the slot, and its block if that is empty then.
+ * @param {Session} session @param {SessionSlot} slot
+ */
 export function removeWorkoutSlot(session, slot) {
   for (const block of session.blocks) block.slots = block.slots.filter((s) => s !== slot);
   session.blocks = session.blocks.filter((b) => b.slots.length);
 }
 
-/** Whether something was entered that differs from a `fresh` entry of the same exercise. */
+/**
+ * Whether something was entered that differs from a `fresh` entry of the same exercise.
+ * @param {Entry} entry @param {Entry} fresh @returns {boolean}
+ */
 export const isTouched = (entry, fresh) => entry.note !== fresh.note || entry.sets.length !== fresh.sets.length
   || entry.sets.some((s, i) => s.rir !== null || s.weight !== fresh.sets[i].weight || s.value !== fresh.sets[i].value);
 
@@ -408,6 +485,12 @@ export const MAX_WARMUPS = LIMITS.warmup;
  * Adds a warm-up set (direction 1) or drops the last open one (-1), as long as no work set is done, and
  * returns whether it did. Done sets and sets changed by hand keep their values; the others follow the
  * suggestion for the new number.
+ * @param {Entry} entry
+ * @param {number} direction
+ * @param {Exercise} exercise
+ * @param {Session[]} sessions
+ * @param {number | null} bodyweight
+ * @returns {boolean}
  */
 export function changeWarmup(entry, direction, exercise, sessions, bodyweight) {
   const work = entry.sets.filter((s) => s.type === 'work');

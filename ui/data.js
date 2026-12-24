@@ -8,6 +8,8 @@ import { shareFile } from './share.js';
 import { BUILD } from '../version.js';
 import { createShortcut, isIos, SHORTCUT_NAME, startRest } from './timer.js';
 
+/** @typedef {import('../types.js').App} App */
+
 const guide = () => dialog({
   title: 'Pausentimer einrichten',
   content: [
@@ -99,6 +101,7 @@ async function deleteAllSessions(app) {
   if (second && await app.deleteAllSessions()) toast('Alle Trainings gelöscht');
 }
 
+/** @param {App} app */
 export function renderData(app) {
   const { plan, sessions, active } = app.state;
   const button = (label, onclick, props) => h('button', { type: 'button', class: 'btn wide', onclick, ...props }, label);

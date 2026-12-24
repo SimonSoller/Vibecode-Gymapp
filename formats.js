@@ -2,6 +2,11 @@
 import { MUSCLES } from './muscles.js';
 import { oldestFirst } from './sessions.js';
 
+/** @typedef {import('./types.js').Active} Active */
+/** @typedef {import('./types.js').Muscles} Muscles */
+/** @typedef {import('./types.js').Plan} Plan */
+/** @typedef {import('./types.js').Session} Session */
+
 export const LOAD_TYPES = ['external', 'bodyweight', 'assisted'];
 export const METRICS = ['reps', 'seconds'];
 /** What a plan may hold at most. */
@@ -152,7 +157,10 @@ function readPlan(raw) {
   return { ok: true, plan: { schemaVersion: 1, name: raw.name, exercises, routines } };
 }
 
-/** The plan as it is imported: numbers of sets, nothing empty, one exercise or block per line. */
+/**
+ * The plan as it is imported: numbers of sets, nothing empty, one exercise or block per line.
+ * @param {Plan} plan @returns {string}
+ */
 export function planToJson(plan) {
   const json = (v) => JSON.stringify(v, (key, value) => (value === null ? undefined : value));
   const exercises = plan.exercises.map((e) =>
@@ -169,6 +177,10 @@ export function planToJson(plan) {
 
 // ---------- Backup ----------
 
+/**
+ * @param {{ plan: Plan | null, sessions: Session[], active: Active | null, muscles?: Muscles }} data
+ * @param {string} nowISO
+ */
 export function createBackup({ plan, sessions, active, muscles }, nowISO) {
   return { type: BACKUP_TYPE, schemaVersion: 1, createdAt: nowISO, plan, sessions, active, ...(muscles && { muscles }) };
 }
@@ -328,11 +340,12 @@ const quote = (cell) => (/[;"\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}
 // Neutralise spreadsheet formulas in free text.
 const safe = (value) => (/^[=+\-@]/.test(value) ? `'${value}` : String(value));
 
+/** @param {Session[]} sessions @returns {string} */
 export function sessionsToCsv(sessions) {
   const rows = [CSV_HEADER];
   for (const session of oldestFirst(sessions)) {
     const start = new Date(session.startedAt);
-    const duration = session.endedAt ? Math.round((Date.parse(session.endedAt) - start) / 60000) : '';
+    const duration = session.endedAt ? Math.round((Date.parse(session.endedAt) - start.getTime()) / 60000) : '';
     session.blocks.forEach((block, b) => {
       for (const { entry } of block.slots) {
         const counts = { warmup: 0, work: 0 };

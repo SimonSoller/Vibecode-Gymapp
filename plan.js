@@ -4,6 +4,12 @@ import { LIMITS, LOAD_TYPES, METRICS, RESERVED_IDS, validatePlan } from './forma
 import { estimateMinutes, foldText, formatClock, nameKey } from './logic.js';
 import { newestFirst } from './sessions.js';
 
+/** @typedef {import('./types.js').Exercise} Exercise */
+/** @typedef {import('./types.js').LibraryItem} LibraryItem */
+/** @typedef {import('./types.js').Plan} Plan */
+/** @typedef {import('./types.js').Session} Session */
+/** @typedef {import('./types.js').Entry} Entry */
+
 export { LIMITS };
 
 const COPY = ' (Kopie)';
@@ -102,6 +108,7 @@ function fromHistory(id, entries) {
  * All known exercises as {exercise, inPlan, lastDone}: those of the plan, then those only found in
  * sessions, each group by most recently done, then by name. `plan` may be null. History ids that no
  * plan can hold (reserved or too long) are left out.
+ * @param {Plan | null} plan @param {Session[]} sessions @returns {LibraryItem[]}
  */
 export function library(plan, sessions) {
   const entries = new Map();
@@ -122,13 +129,21 @@ export function library(plan, sessions) {
   return [...planned.map((e) => item(e, true)).sort(order), ...old.map((e) => item(e, false)).sort(order)];
 }
 
-/** The library item with this name, ignoring case, spacing and Unicode form, or null. */
+/**
+ * The library item with this name, ignoring case, spacing and Unicode form, or null.
+ * @param {{ exercise: Exercise }[]} known @param {string} name
+ */
 export function findByName(known, name) {
   const key = keyOf(name);
   return (key && known.find((item) => keyOf(item.exercise.name) === key)) || null;
 }
 
-/** A new exercise with defaults and an id unused in `known` (from library), or null if the input is invalid. */
+/**
+ * A new exercise with defaults and an id unused in `known` (from library), or null if the input is invalid.
+ * @param {{ name: string, loadType?: string, metric?: string }} input
+ * @param {LibraryItem[]} known
+ * @returns {Exercise | null}
+ */
 export function newExercise({ name, loadType = 'external', metric = 'reps' }, known) {
   const text = validName(name);
   if (!text) return null;
@@ -148,14 +163,20 @@ export function newExercise({ name, loadType = 'external', metric = 'reps' }, kn
 
 const has = (plan, id) => plan.exercises.some((e) => e.id === id);
 
-/** Appends the exercise unless its id is already there. */
+/**
+ * Appends the exercise unless its id is already there.
+ * @param {Plan} plan @param {Exercise} exercise @returns {Plan}
+ */
 export function withExercise(plan, exercise) {
   const added = normalized(exercise);
   if (!added || has(plan, added.id) || plan.exercises.length >= LIMITS.exercises) return plan;
   return { ...plan, exercises: [...plan.exercises, added] };
 }
 
-/** Load type and metric are fixed once a finished training holds the exercise. */
+/**
+ * Load type and metric are fixed once a finished training holds the exercise.
+ * @param {Session[]} sessions @param {string} id @returns {boolean}
+ */
 export function canChangeKind(sessions, id) {
   return !sessions.some((s) => s.endedAt && s.blocks.some((b) => b.slots.some((slot) => slot.entry.exerciseId === id)));
 }
@@ -163,6 +184,7 @@ export function canChangeKind(sessions, id) {
 /**
  * Applies all `changes` or none. The id stays; a new name must differ from the other exercises of the
  * plan. Changing loadType or metric needs `sessions` to prove that no training would become incomparable.
+ * @param {Plan} plan @param {string} id @param {object} changes @param {Session[]} [sessions] @returns {Plan}
  */
 export function updateExercise(plan, id, changes, sessions) {
   const old = plan.exercises.find((e) => e.id === id);
@@ -183,7 +205,10 @@ export function updateExercise(plan, id, changes, sessions) {
 
 const options = (slot) => [slot.exerciseId, ...slot.alternatives];
 
-/** Removes an exercise that no routine uses, unless it is the last one. */
+/**
+ * Removes an exercise that no routine uses, unless it is the last one.
+ * @param {Plan} plan @param {string} id @returns {Plan}
+ */
 export function removeExercise(plan, id) {
   const used = plan.routines.some((r) => r.blocks.some((b) => b.slots.some((s) => options(s).includes(id))));
   if (used || !has(plan, id) || plan.exercises.length <= 1) return plan;
@@ -194,7 +219,10 @@ export function removeExercise(plan, id) {
 
 const newSlot = (exerciseId) => ({ exerciseId, alternatives: [], setCount: null });
 
-/** A first plan holding the exercise, or null if the exercise is invalid. */
+/**
+ * A first plan holding the exercise, or null if the exercise is invalid.
+ * @param {Exercise} exercise @returns {Plan | null}
+ */
 export function createPlan(exercise) {
   const first = normalized(exercise);
   return first && {
@@ -205,6 +233,7 @@ export function createPlan(exercise) {
   };
 }
 
+/** @param {Plan} plan @param {string} name @returns {Plan} */
 export function renamePlan(plan, name) {
   const text = validName(name);
   return text && text !== plan.name ? { ...plan, name: text } : plan;
@@ -213,7 +242,10 @@ export function renamePlan(plan, name) {
 const routineIds = (plan) => new Set(plan.routines.map((r) => r.id));
 const indexOfRoutine = (plan, id) => plan.routines.findIndex((r) => r.id === id);
 
-/** New routine at the end, starting with one exercise. */
+/**
+ * New routine at the end, starting with one exercise.
+ * @param {Plan} plan @param {string} name @param {string} exerciseId @returns {Plan}
+ */
 export function addRoutine(plan, name, exerciseId) {
   const text = validName(name);
   if (!text || !has(plan, exerciseId) || plan.routines.length >= LIMITS.routines) return plan;
@@ -221,6 +253,7 @@ export function addRoutine(plan, name, exerciseId) {
   return { ...plan, routines: [...plan.routines, routine] };
 }
 
+/** @param {Plan} plan @param {string} id @param {string} name @returns {Plan} */
 export function renameRoutine(plan, id, name) {
   const text = validName(name);
   const i = indexOfRoutine(plan, id);
@@ -228,7 +261,10 @@ export function renameRoutine(plan, id, name) {
   return { ...plan, routines: replaced(plan.routines, i, { ...plan.routines[i], name: text }) };
 }
 
-/** The copy follows the original. */
+/**
+ * The copy follows the original.
+ * @param {Plan} plan @param {string} id @returns {Plan}
+ */
 export function copyRoutine(plan, id) {
   const i = indexOfRoutine(plan, id);
   if (i < 0 || plan.routines.length >= LIMITS.routines) return plan;
@@ -237,6 +273,7 @@ export function copyRoutine(plan, id) {
   return { ...plan, routines: spliced(plan.routines, i + 1, 0, copy) };
 }
 
+/** @param {Plan} plan @param {string} id @returns {Plan} */
 export function removeRoutine(plan, id) {
   const i = indexOfRoutine(plan, id);
   if (i < 0 || plan.routines.length <= 1) return plan;
@@ -249,6 +286,7 @@ function moved(list, i, direction) {
   return list[i] && list[j] && i !== j ? replaced(replaced(list, i, list[j]), j, list[i]) : null;
 }
 
+/** @param {Plan} plan @param {string} id @param {number} direction @returns {Plan} */
 export function moveRoutine(plan, id, direction) {
   const routines = moved(plan.routines, indexOfRoutine(plan, id), direction);
   return routines ? { ...plan, routines } : plan;
@@ -274,13 +312,17 @@ function editSlot(plan, routineId, b, s, edit) {
   });
 }
 
-/** New block with one exercise at the end of the routine. */
+/**
+ * New block with one exercise at the end of the routine.
+ * @param {Plan} plan @param {string} routineId @param {string} exerciseId @returns {Plan}
+ */
 export function addSlot(plan, routineId, exerciseId) {
   if (!has(plan, exerciseId)) return plan;
   return editBlocks(plan, routineId, (blocks) =>
     (blocks.length < LIMITS.blocks ? [...blocks, { slots: [newSlot(exerciseId)] }] : null));
 }
 
+/** @param {Plan} plan @param {string} routineId @param {number} b @param {number} s @returns {Plan} */
 export function removeSlot(plan, routineId, b, s) {
   return editBlocks(plan, routineId, (blocks) => {
     if (!blocks[b]?.slots[s]) return null;
@@ -290,11 +332,15 @@ export function removeSlot(plan, routineId, b, s) {
   });
 }
 
+/** @param {Plan} plan @param {string} routineId @param {number} b @param {number} direction @returns {Plan} */
 export function moveBlock(plan, routineId, b, direction) {
   return editBlocks(plan, routineId, (blocks) => moved(blocks, b, direction));
 }
 
-/** Makes block b and the one before it a superset. */
+/**
+ * Makes block b and the one before it a superset.
+ * @param {Plan} plan @param {string} routineId @param {number} b @returns {Plan}
+ */
 export function joinBlock(plan, routineId, b) {
   return editBlocks(plan, routineId, (blocks) => {
     const [first, second] = [blocks[b - 1], blocks[b]];
@@ -306,7 +352,10 @@ export function joinBlock(plan, routineId, b) {
   });
 }
 
-/** Turns a superset into one block per slot. */
+/**
+ * Turns a superset into one block per slot.
+ * @param {Plan} plan @param {string} routineId @param {number} b @returns {Plan}
+ */
 export function splitBlock(plan, routineId, b) {
   return editBlocks(plan, routineId, (blocks) => {
     const count = blocks[b]?.slots.length;
@@ -315,6 +364,14 @@ export function splitBlock(plan, routineId, b) {
   });
 }
 
+/**
+ * @param {Plan} plan
+ * @param {string} routineId
+ * @param {number} b
+ * @param {number} s
+ * @param {string} exerciseId
+ * @returns {Plan}
+ */
 export function toggleAlternative(plan, routineId, b, s, exerciseId) {
   return editSlot(plan, routineId, b, s, (slot, others) => {
     const { alternatives } = slot;
@@ -325,7 +382,15 @@ export function toggleAlternative(plan, routineId, b, s, exerciseId) {
   });
 }
 
-/** Changes the slot's exercise. If it was an alternative, the two swap places. */
+/**
+ * Changes the slot's exercise. If it was an alternative, the two swap places.
+ * @param {Plan} plan
+ * @param {string} routineId
+ * @param {number} b
+ * @param {number} s
+ * @param {string} exerciseId
+ * @returns {Plan}
+ */
 export function replaceSlot(plan, routineId, b, s, exerciseId) {
   return editSlot(plan, routineId, b, s, (slot, others) => {
     if (!has(plan, exerciseId) || slot.exerciseId === exerciseId || others.some((o) => o.exerciseId === exerciseId)) return null;
@@ -334,7 +399,15 @@ export function replaceSlot(plan, routineId, b, s, exerciseId) {
   });
 }
 
-/** Number of work sets in this routine; null takes the exercise's own, which is also the most that count. */
+/**
+ * Number of work sets in this routine; null takes the exercise's own, which is also the most that count.
+ * @param {Plan} plan
+ * @param {string} routineId
+ * @param {number} b
+ * @param {number} s
+ * @param {number | null} count
+ * @returns {Plan}
+ */
 export function setSlotCount(plan, routineId, b, s, count) {
   const valid = count === null || (Number.isInteger(count) && count >= 1 && count <= LIMITS.sets);
   return editSlot(plan, routineId, b, s, (slot) => (valid && slot.setCount !== count ? { ...slot, setCount: count } : null));
@@ -344,7 +417,10 @@ export function setSlotCount(plan, routineId, b, s, count) {
 
 const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-/** „3 Sätze · 8–12 Wdh · Pause 2:00“ for an exercise in a slot with this setCount. */
+/**
+ * „3 Sätze · 8–12 Wdh · Pause 2:00“ for an exercise in a slot with this setCount.
+ * @param {Exercise} exercise @param {number | null} setCount @returns {string}
+ */
 export function slotText(exercise, setCount) {
   const [lo, hi] = exercise.range;
   const sets = Math.min(setCount ?? exercise.sets.length, exercise.sets.length);
@@ -352,7 +428,10 @@ export function slotText(exercise, setCount) {
   return `${counted(sets, 'Satz', 'Sätze')} · ${lo === hi ? lo : `${lo}–${hi}`} ${unit} · Pause ${formatClock(exercise.restSeconds)}`;
 }
 
-/** „7 Übungen · ca. 60 Min.“ */
+/**
+ * „7 Übungen · ca. 60 Min.“
+ * @param {Plan} plan @param {string} routineId @returns {string}
+ */
 export function routineText(plan, routineId) {
   const routine = plan.routines.find((r) => r.id === routineId);
   const count = routine.blocks.reduce((n, b) => n + b.slots.length, 0);

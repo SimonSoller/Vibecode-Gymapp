@@ -5,6 +5,10 @@ import { MUSCLES, musclesOf, weeklySets } from './muscles.js';
 import { DAY, newestFirst } from './sessions.js';
 import { exerciseStats } from './stats.js';
 
+/** @typedef {import('./types.js').Muscles} Muscles */
+/** @typedef {import('./types.js').Plan} Plan */
+/** @typedef {import('./types.js').Session} Session */
+
 const PERIOD_DAYS = 91;
 const FEW = 5; // fewer trainings than this in the period:
 const FALLBACK = 10; // show this many instead
@@ -123,6 +127,11 @@ function trainings(sessions, nowMs) {
   ];
 }
 
+/**
+ * @param {{ plan: Plan | null, sessions: Session[], muscles?: Muscles }} data
+ * @param {Date | number | string} now
+ * @returns {string}
+ */
 export function aiReport({ plan, sessions, muscles = {} }, now) {
   const nowMs = new Date(now).getTime();
   return [

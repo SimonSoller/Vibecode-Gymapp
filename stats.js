@@ -1,6 +1,12 @@
 // Evaluation of finished sessions: loads, records and trends. Pure, like logic.js.
 import { DAY, oldestFirst, perSessions } from './sessions.js';
 
+/** @typedef {import('./types.js').LoadType} LoadType */
+/** @typedef {import('./types.js').Muscles} Muscles */
+/** @typedef {import('./types.js').Session} Session */
+/** @typedef {import('./types.js').Stats} Stats */
+/** @typedef {import('./types.js').Point} Point */
+
 const EPS = 1e-6;
 const TREND_SPAN = 4; // trainings to look back
 const STALE_DAYS = 28; // without a new best until an exercise stagnates
@@ -11,6 +17,7 @@ const sum = (list) => list.reduce((total, v) => total + v, 0);
 /**
  * Bodyweight per session id as {value, own}. Every session uses the weight entered that day; without
  * an entry (own: false) the last known one before it counts, or else the first one after it.
+ * @param {Session[]} sessions
  */
 export function bodyweights(sessions) {
   const sorted = oldestFirst(sessions);
@@ -25,6 +32,7 @@ export function bodyweights(sessions) {
 // 40 %, shanks and feet about 10 %. In a push-up the hands carry about 65 %, on the knees about 50 %.
 // The glute ham raise is done on the hyperextension bench, bending at the hip: only the upper body moves.
 // The first match wins, so knee push-ups come before push-ups.
+/** @type {[RegExp, number][]} */
 const SHARES = [
   [/knie-?liegestütz|liegestütz.*knie|knee[ -]?push[ -]?up|push[ -]?up.*knee/, 0.5],
   [/liegestütz|push[ -]?up/, 0.65],
@@ -32,12 +40,20 @@ const SHARES = [
   [/nordic.*curl/, 0.9],
 ];
 
+/** @param {string} name @returns {number} */
 export function bodyweightShare(name) {
   const lower = name.normalize().toLowerCase();
   return SHARES.find(([pattern]) => pattern.test(lower))?.[1] ?? 1;
 }
 
-/** Weight actually moved, or null if it depends on an unknown bodyweight. */
+/**
+ * Weight actually moved, or null if it depends on an unknown bodyweight.
+ * @param {LoadType} loadType
+ * @param {number} weight
+ * @param {number | null} bodyweight
+ * @param {number} [share]
+ * @returns {number | null}
+ */
 export function effectiveLoad(loadType, weight, bodyweight, share = 1) {
   if (loadType === 'external') return weight;
   if (bodyweight === null) return null;
@@ -99,6 +115,7 @@ function toPoint(session, entries, bodyweight, share) {
 }
 
 // The first metric is the one trends are based on.
+/** @returns {import('./types.js').StatMetric[]} */
 function metricsOf(points) {
   if (points[0].metric === 'seconds') return ['seconds', 'total'];
   return points[0].values.e1rm === null ? ['reps', 'weight'] : ['e1rm', 'weight', 'volume'];
@@ -124,6 +141,7 @@ function stagnates(points, metric) {
 /** Statistics of every exercise ever done, the most recent first. Points run from old to new. */
 export const exerciseStats = perSessions(computeStats);
 
+/** @param {Session[]} sessions @returns {Stats[]} */
 function computeStats(sessions) {
   const weights = bodyweights(sessions);
   const sorted = oldestFirst(sessions);
@@ -176,6 +194,7 @@ const SET_VALUE = { e1rm: (s) => s.e1rm, weight: (s) => s.signed, reps: (s) => s
  * For a running workout: returns (session, exerciseId) => the set that holds a new best as
  * {set, records: [{metric, value}]}, or null. It judges like exerciseStats, so it agrees with the summary.
  * The earlier bests are computed once per exercise; `sessions` must not change meanwhile.
+ * @param {Session[]} sessions
  */
 export function recordFinder(sessions) {
   const sorted = oldestFirst(sessions);
@@ -220,6 +239,7 @@ export function recordFinder(sessions) {
 /** One training compared with those before it, or null if it has no evaluated exercise. */
 export const sessionSummary = perSessions(summarize);
 
+/** @param {Session[]} sessions @param {string} sessionId */
 function summarize(sessions, sessionId) {
   const sorted = oldestFirst(sessions);
   const index = sorted.findIndex((s) => s.id === sessionId);
@@ -260,7 +280,10 @@ function summarize(sessions, sessionId) {
   };
 }
 
-/** Change from the first to the latest training, or null if there is only one. */
+/**
+ * Change from the first to the latest training, or null if there is only one.
+ * @param {Stats} stats
+ */
 export function progressSinceStart({ points, metrics }) {
   if (points.length < 2) return null;
   const [first, last] = [points[0], points.at(-1)];
@@ -272,6 +295,7 @@ export function progressSinceStart({ points, metrics }) {
   };
 }
 
+/** @param {Session[]} sessions @param {Stats[]} stats @param {number} nowMs */
 export function overview(sessions, stats, nowMs) {
   const last = oldestFirst(sessions).at(-1);
   return {
