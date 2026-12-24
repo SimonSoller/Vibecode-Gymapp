@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Workout">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Workout-Tracker</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div id="error" class="banner" role="alert" hidden>
+    <span></span>
+    <button type="button" class="btn">Schließen</button>
+  </div>
+  <main id="main"></main>
+  <div id="toast" role="status"></div>
+  <div id="bottom">
+    <section id="rest" aria-label="Pausentimer" hidden>
+      <progress id="rest-progress" max="1" value="0" aria-label="Fortschritt der Pause"></progress>
+      <div class="rest-row">
+        <span id="rest-label"></span>
+        <strong id="rest-time"></strong>
+        <button type="button" class="btn" id="rest-add" aria-label="Pause um 30 Sekunden verlängern">+30 s</button>
+        <button type="button" class="btn" id="rest-skip">Überspringen</button>
+      </div>
+      <span id="rest-status" class="sr-only" role="status"></span>
+    </section>
+    <nav id="tabs" aria-label="Bereiche">
+      <button type="button" data-tab="training">Training</button>
+      <button type="button" data-tab="history">Verlauf</button>
+      <button type="button" data-tab="data">Daten</button>
+    </nav>
+  </div>
+</body>
+</html>

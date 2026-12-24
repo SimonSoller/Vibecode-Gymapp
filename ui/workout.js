@@ -1,0 +1,405 @@
+// The active workout.
+import {
+  countDoneSets, createEntry, finishSession, formatClock, formatNumber, formatSet,
+  getHistory, nextWeight, parseNumber,
+} from '../logic.js';
+import { h, dialog } from './dom.js';
+
+const RIR = [[0, '0'], [1, '1'], [2, '2+']];
+export const WEIGHT_LABEL = {
+  external: 'Gewicht (kg)',
+  bodyweight: 'Zusatzgewicht (kg)',
+  assisted: 'Unterstützung (kg)',
+};
+
+function hint(entry, action) {
+  const seconds = entry.metric === 'seconds';
+  const assisted = entry.loadType === 'assisted';
+  return {
+    start: 'Erstes Mal: mit dem Startwert beginnen',
+    increase: assisted ? 'Steigern: weniger Unterstützung' : 'Steigern: mehr Gewicht',
+    'more-reps': seconds ? 'Deutlich länger halten' : 'Deutlich mehr Wiederholungen',
+    'plus-one': seconds ? '5 Sekunden länger' : 'Eine Wiederholung mehr',
+    repeat: 'Noch einmal versuchen',
+    decrease: assisted ? 'Leichter: mehr Unterstützung' : 'Leichter: weniger Gewicht',
+    hold: 'Halten',
+  }[action] || '';
+}
+
+function targetText(entry, set) {
+  const [lo, hi] = entry.range;
+  let text = `Ziel ${lo === hi ? lo : `${lo}–${hi}`} ${entry.metric === 'seconds' ? 's' : 'Wdh'}`;
+  if (set.targetRir) {
+    const [a, b] = set.targetRir;
+    text += ` · RIR ${a === b ? a : `${a}–${b}`}`;
+  }
+  return text;
+}
+
+export const setName = (entry, i) => {
+  if (entry.sets[i].type === 'warmup') return 'Aufwärmsatz';
+  return `Satz ${entry.sets.slice(0, i + 1).filter((s) => s.type === 'work').length}`;
+};
+
+const slotAt = (app, pos) => app.state.active.session.blocks[pos.b].slots[pos.s];
+const firstOpen = (slot) => slot.entry.sets.findIndex((s) => !s.done);
+
+// The set shown expanded: the one the user picked, otherwise the first open one.
+function currentSet(app) {
+  const { blocks } = app.state.active.session;
+  const pick = app.state.ui.current;
+  if (pick && blocks[pick.b]?.slots[pick.s]?.entry.sets[pick.i]) return pick;
+  for (let b = 0; b < blocks.length; b += 1) {
+    const { slots } = blocks[b];
+    // Within a superset, go round by round.
+    let best = null;
+    slots.forEach((slot, s) => {
+      const i = firstOpen(slot);
+      if (i >= 0 && (!best || i < best.i)) best = { b, s, i };
+    });
+    if (best) return best;
+  }
+  return null;
+}
+
+function nextAfter(app, pos) {
+  const { slots } = app.state.active.session.blocks[pos.b];
+  for (let k = 1; k <= slots.length; k += 1) {
+    const s = (pos.s + k) % slots.length;
+    const i = firstOpen(slots[s]);
+    if (i >= 0) return { b: pos.b, s, i };
+  }
+  return null;
+}
+
+// Later open work sets that currently share the weight of set i and therefore follow its changes.
+function linkedSets(entry, i) {
+  const set = entry.sets[i];
+  if (set.type !== 'work') return [];
+  return entry.sets.slice(i + 1).filter((s) => s.type === 'work' && !s.done && s.weight === set.weight);
+}
+
+function setWeight(set, linked, weight) {
+  set.weight = weight;
+  for (const other of linked) other.weight = weight;
+}
+
+function changed(app) {
+  app.persist();
+  app.render();
+}
+
+const restLabel = (entry, i) => `${entry.exerciseName}, ${setName(entry, i)}`;
+
+function toggleDone(app, pos) {
+  const { entry } = slotAt(app, pos);
+  const set = entry.sets[pos.i];
+  const { active, ui } = app.state;
+  set.done = !set.done;
+  if (set.done) {
+    ui.current = nextAfter(app, pos);
+    if (set.type === 'work' && entry.restSeconds > 0) {
+      active.rest = {
+        endAt: Date.now() + entry.restSeconds * 1000,
+        total: entry.restSeconds,
+        label: restLabel(entry, pos.i),
+      };
+    } else if (active.rest && active.rest.endAt <= Date.now()) {
+      active.rest = null;
+    }
+  } else {
+    ui.current = pos;
+    if (active.rest?.label === restLabel(entry, pos.i)) active.rest = null;
+  }
+  changed(app);
+  app.updateTimer();
+  if (set.done) app.reveal('.set.current');
+}
+
+function stepper({ label, text, inputmode, minus, plus, onfocus, oninput, key }) {
+  return h('div', { class: 'stepper', 'data-key': key },
+    h('span', { class: 'stepper-label' }, label),
+    h('button', {
+      type: 'button', class: 'btn step', 'aria-label': `${label} verringern`, disabled: !minus, onclick: minus,
+    }, '−'),
+    h('input', {
+      type: 'text',
+      inputmode,
+      autocomplete: 'off',
+      enterkeyhint: 'done',
+      'aria-label': label,
+      value: text,
+      onfocus: (e) => { onfocus?.(); e.target.select(); },
+      oninput,
+      onblur: (e) => { e.target.value = e.target._value; },
+    }),
+    h('button', {
+      type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: plus,
+    }, '+'));
+}
+
+// Weight, value and RIR controls; also used to edit finished sessions.
+export function setFields({ entry, set, exercise, linked, onChange }) {
+  const assisted = entry.loadType === 'assisted';
+  const seconds = entry.metric === 'seconds';
+  const step = seconds ? 5 : 1;
+  // "+" always means a larger number, which for assistance is the easier direction.
+  const stepped = (dir) => {
+    if (!exercise) return Math.max(0, set.weight + dir * 2.5);
+    return nextWeight(exercise, set.weight, assisted ? -dir : dir);
+  };
+  const weightButton = (dir) => {
+    const next = stepped(dir);
+    if (next === set.weight) return null;
+    return () => { setWeight(set, linked(), next); onChange(); };
+  };
+  let typing = null;
+  return [
+    stepper({
+      key: 'weight',
+      label: WEIGHT_LABEL[entry.loadType],
+      text: formatNumber(set.weight),
+      inputmode: 'decimal',
+      minus: weightButton(-1),
+      plus: weightButton(1),
+      // Decide once which sets follow, so half-typed numbers cannot pick up others.
+      onfocus: () => { typing = linked(); },
+      oninput: (e) => {
+        const value = parseNumber(e.target.value);
+        e.target.setAttribute('aria-invalid', String(value === null));
+        if (value === null) return;
+        typing ||= linked();
+        setWeight(set, typing, Math.round(value * 100) / 100);
+        onChange();
+      },
+    }),
+    stepper({
+      key: 'value',
+      label: seconds ? 'Sekunden' : 'Wiederholungen',
+      text: String(set.value),
+      inputmode: 'numeric',
+      minus: set.value > 0 ? () => { set.value = Math.max(0, set.value - step); onChange(); } : null,
+      plus: () => { set.value += step; onChange(); },
+      oninput: (e) => {
+        const value = parseNumber(e.target.value);
+        e.target.setAttribute('aria-invalid', String(value === null));
+        if (value === null) return;
+        set.value = Math.round(value);
+        onChange();
+      },
+    }),
+  ];
+}
+
+export function rirChips(set, onChange) {
+  return h('div', { class: 'rir', role: 'group', 'aria-label': 'RIR, Wiederholungen in Reserve', 'data-key': 'rir' },
+    h('span', { class: 'rir-label', 'aria-hidden': 'true' }, 'RIR'),
+    RIR.map(([value, text]) => h('button', {
+      type: 'button',
+      class: 'btn chip',
+      'aria-label': `RIR ${text}`,
+      'aria-pressed': String(set.rir === value),
+      onclick: () => { set.rir = set.rir === value ? null : value; onChange(); },
+    }, text)));
+}
+
+function renderSet(app, entry, pos, isCurrent) {
+  const set = entry.sets[pos.i];
+  const name = setName(entry, pos.i);
+  const warmup = set.type === 'warmup';
+  const badge = warmup ? 'W' : name.replace('Satz ', '');
+  const previous = set.previous && `Vorher: ${formatSet(entry, set.previous)}`;
+  const key = `set-${pos.i}`;
+  const classes = `set${set.done ? ' done' : ''}${warmup ? ' warmup' : ''}`;
+
+  if (!isCurrent) {
+    return h('li', { class: `${classes} compact`, 'data-key': key },
+      h('button', {
+        type: 'button',
+        class: 'set-summary',
+        'aria-label': `${name} öffnen`,
+        'aria-expanded': 'false',
+        onclick: () => { app.state.ui.current = pos; app.render(); },
+      },
+      h('span', { class: 'badge' }, badge),
+      h('span', { class: 'set-text' },
+        h('span', null, formatSet(entry, set)),
+        previous && !set.done && h('small', null, previous))),
+      h('button', {
+        type: 'button',
+        class: 'btn check',
+        'aria-label': set.done ? `${name} wieder öffnen` : `${name} abhaken`,
+        'aria-pressed': String(set.done),
+        onclick: () => toggleDone(app, pos),
+      }, '✓'));
+  }
+
+  const exercise = app.exercise(entry.exerciseId);
+  const fields = setFields({
+    entry, set, exercise, linked: () => linkedSets(entry, pos.i), onChange: () => changed(app),
+  });
+  return h('li', { class: `${classes} current`, 'data-key': key },
+    h('div', { class: 'set-head' },
+      h('span', { class: 'badge' }, badge),
+      h('strong', null, name),
+      h('span', { class: 'muted' }, warmup ? 'zählt nicht für die Steigerung' : targetText(entry, set))),
+    previous && h('p', { class: 'previous' }, previous),
+    !warmup && set.action && h('p', { class: 'hint' }, hint(entry, set.action)),
+    fields,
+    h('div', { class: 'set-actions' },
+      !warmup && rirChips(set, () => changed(app)),
+      h('button', {
+        type: 'button',
+        class: 'btn primary done-button',
+        'data-key': 'done',
+        'aria-label': set.done ? `${name} wieder öffnen` : `${name} abhaken`,
+        'aria-pressed': String(set.done),
+        onclick: () => toggleDone(app, pos),
+      }, set.done ? 'Zurücknehmen' : '✓ Fertig')));
+}
+
+function switchAlternative(app, pos, exerciseId) {
+  const slot = slotAt(app, pos);
+  if (slot.entry.exerciseId === exerciseId) return;
+  const cache = app.state.ui.entries;
+  cache.set(`${pos.b}.${pos.s}.${slot.entry.exerciseId}`, slot.entry);
+  slot.entry = cache.get(`${pos.b}.${pos.s}.${exerciseId}`)
+    || createEntry(app.exercise(exerciseId), slot.setCount, app.state.sessions);
+  if (app.state.ui.current?.b === pos.b && app.state.ui.current.s === pos.s) app.state.ui.current = null;
+  changed(app);
+}
+
+function addSet(app, pos) {
+  const { entry } = slotAt(app, pos);
+  const work = entry.sets.filter((s) => s.type === 'work');
+  const last = work.at(-1) || entry.sets.at(-1);
+  const newest = getHistory(app.state.sessions, entry.exerciseId)[0];
+  entry.sets.push({
+    type: 'work',
+    weight: last?.weight ?? 0,
+    value: last?.value ?? entry.range[0],
+    rir: null,
+    done: false,
+    targetRir: last?.targetRir ?? null,
+    action: null,
+    previous: newest?.sets[work.length] ?? null,
+  });
+  app.state.ui.current = { ...pos, i: entry.sets.length - 1 };
+  changed(app);
+}
+
+function removableSet(entry) {
+  const work = entry.sets.filter((s) => s.type === 'work');
+  if (work.length <= 1) return -1;
+  return entry.sets.findLastIndex((s) => s.type === 'work' && !s.done);
+}
+
+function removeSet(app, pos) {
+  const { entry } = slotAt(app, pos);
+  const i = removableSet(entry);
+  if (i < 0) return;
+  entry.sets.splice(i, 1);
+  app.state.ui.current = null;
+  changed(app);
+}
+
+function renderSlot(app, b, s, current) {
+  const slot = app.state.active.session.blocks[b].slots[s];
+  const { entry } = slot;
+  const pos = { b, s };
+  const locked = entry.sets.some((set) => set.done);
+  const options = slot.options.filter((id) => app.exercise(id));
+  const id = `note-${b}-${s}`;
+  return h('section', { class: 'exercise', 'data-key': `slot-${s}` },
+    h('h2', null, entry.exerciseName),
+    h('p', { class: 'muted' }, `Pause ${formatClock(entry.restSeconds)}`),
+    options.length > 1 && !locked && h('div', {
+      class: 'alternatives', role: 'group', 'aria-label': 'Alternative wählen', 'data-key': 'alternatives',
+    }, options.map((option) => h('button', {
+      type: 'button',
+      class: 'btn choice',
+      'data-key': `option-${option}`,
+      'aria-pressed': String(option === entry.exerciseId),
+      onclick: () => switchAlternative(app, pos, option),
+    }, app.exercise(option).name))),
+    h('ul', { class: 'sets', 'data-key': `sets-${entry.exerciseId}` },
+      entry.sets.map((_, i) => renderSet(app, entry, { b, s, i },
+        current?.b === b && current.s === s && current.i === i))),
+    h('div', { class: 'row', 'data-key': 'count' },
+      h('button', {
+        type: 'button', class: 'btn quiet', disabled: removableSet(entry) < 0, onclick: () => removeSet(app, pos),
+      }, 'Satz entfernen'),
+      h('button', { type: 'button', class: 'btn quiet', onclick: () => addSet(app, pos) }, 'Satz hinzufügen')),
+    h('label', { class: 'note', 'data-key': 'note', for: id },
+      h('span', null, 'Notiz'),
+      h('textarea', {
+        id,
+        rows: '1',
+        maxlength: '1000',
+        value: entry.note,
+        oninput: (e) => { entry.note = e.target.value; app.persist(); },
+      })));
+}
+
+async function discard(app) {
+  const yes = await dialog({
+    title: 'Training verwerfen?',
+    text: 'Alle Eingaben dieses Trainings gehen verloren.',
+    ok: 'Verwerfen',
+    danger: true,
+  });
+  if (yes) await app.discardWorkout();
+}
+
+async function finish(app) {
+  const { session } = app.state.active;
+  const anyDone = session.blocks.some((b) => b.slots.some((s) => s.entry.sets.some((set) => set.done)));
+  if (!anyDone) {
+    const yes = await dialog({
+      title: 'Noch nichts erledigt',
+      text: 'Es ist kein Satz abgehakt, daher gibt es nichts zu speichern. Training verwerfen?',
+      ok: 'Verwerfen',
+      cancel: 'Weiter trainieren',
+      danger: true,
+    });
+    if (yes) await app.discardWorkout();
+    return;
+  }
+  const { done, total } = countDoneSets(session);
+  if (done < total) {
+    const open = total - done;
+    const yes = await dialog({
+      title: 'Training beenden?',
+      text: `${open === 1 ? 'Ein Arbeitssatz ist' : `${open} Arbeitssätze sind`} noch offen und ${open === 1 ? 'wird' : 'werden'} nicht gespeichert.`,
+      ok: 'Beenden',
+      cancel: 'Weiter trainieren',
+    });
+    if (!yes) return;
+  }
+  await app.finishWorkout(finishSession(session, new Date().toISOString()));
+}
+
+export const elapsedText = (session) => formatClock(Math.max(0, Math.floor((Date.now() - Date.parse(session.startedAt)) / 1000)));
+
+export function renderWorkout(app) {
+  const { session } = app.state.active;
+  const { done, total } = countDoneSets(session);
+  const current = currentSet(app);
+  return [
+    h('header', { class: 'workout-head', 'data-key': 'head' },
+      h('div', null,
+        h('h1', null, session.routineName),
+        h('p', null,
+          h('span', { id: 'elapsed', 'aria-label': 'Trainingsdauer' }, elapsedText(session)),
+          h('span', null, ` · ${done}/${total} Sätze`))),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => finish(app) }, 'Beenden')),
+    ...session.blocks.map((block, b) => {
+      const superset = block.slots.length > 1;
+      return h('article', { class: `card block${superset ? ' superset' : ''}`, 'data-key': `block-${b}` },
+        superset && h('p', { class: 'superset-label', 'data-key': 'label' }, 'Supersatz · im Wechsel'),
+        block.slots.map((_, s) => renderSlot(app, b, s, current)));
+    }),
+    h('button', { type: 'button', class: 'btn danger-quiet wide', 'data-key': 'discard', onclick: () => discard(app) },
+      'Training verwerfen'),
+  ];
+}

@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "name": "Demo-Plan",
+  "exercises": [
+    {
+      "id": "demo-kniebeuge",
+      "name": "Kniebeuge",
+      "loadType": "external",
+      "metric": "reps",
+      "progression": "classic",
+      "range": [6,10],
+      "restSeconds": 150,
+      "startWeight": 20,
+      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[0,1]}],
+      "note": "Fersen bleiben am Boden.",
+      "weightStep": 2.5,
+      "warmup": [{"weight":10,"reps":8},{"weight":15,"reps":5}]
+    },
+    {
+      "id": "demo-beinpresse",
+      "name": "Beinpresse",
+      "loadType": "external",
+      "metric": "reps",
+      "progression": "classic",
+      "range": [8,12],
+      "restSeconds": 120,
+      "startWeight": 40,
+      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[1,2]}],
+      "note": "",
+      "weightStep": 5,
+      "warmup": [{"weight":20,"reps":8}]
+    },
+    {
+      "id": "demo-rudern",
+      "name": "Kabelrudern",
+      "loadType": "external",
+      "metric": "reps",
+      "progression": "dynamic",
+      "range": [8,12],
+      "restSeconds": 120,
+      "startWeight": 15,
+      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[1,2]}],
+      "note": "",
+      "weights": [10,12.5,15,20,25,30]
+    },
+    {
+      "id": "demo-klimmzug",
+      "name": "Klimmzug mit Unterstützung",
+      "loadType": "assisted",
+      "metric": "reps",
+      "progression": "dynamic",
+      "range": [5,10],
+      "restSeconds": 120,
+      "startWeight": 30,
+      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[1,2]}],
+      "note": "",
+      "weightStep": 5
+    },
+    {
+      "id": "demo-liegestuetz",
+      "name": "Liegestütz",
+      "loadType": "bodyweight",
+      "metric": "reps",
+      "progression": "classic",
+      "range": [8,15],
+      "restSeconds": 90,
+      "startWeight": 0,
+      "sets": [{"targetRir":[1,2]},{"targetRir":[1,2]},{"targetRir":[1,2]}],
+      "note": "",
+      "weightStep": 2.5
+    },
+    {
+      "id": "demo-curl",
+      "name": "Bizepscurl",
+      "loadType": "external",
+      "metric": "reps",
+      "progression": "dynamic",
+      "range": [10,15],
+      "restSeconds": 60,
+      "startWeight": 5,
+      "sets": [{"targetRir":[0,1]},{"targetRir":[0,1]},{"targetRir":[0,1]}],
+      "note": "",
+      "weightStep": 1.25
+    },
+    {
+      "id": "demo-plank",
+      "name": "Unterarmstütz",
+      "loadType": "bodyweight",
+      "metric": "seconds",
+      "progression": "classic",
+      "range": [30,60],
+      "restSeconds": 60,
+      "startWeight": 0,
+      "sets": [{"targetRir":null},{"targetRir":null},{"targetRir":null}],
+      "note": "Becken gerade halten.",
+      "weightStep": 2.5
+    }
+  ],
+  "routines": [
+    {
+      "id": "demo-lang",
+      "name": "Ganzkörper (lang)",
+      "blocks": [
+        {"slots":[{"exerciseId":"demo-kniebeuge","alternatives":["demo-beinpresse"]}]},
+        {"slots":[{"exerciseId":"demo-klimmzug","alternatives":[]}]},
+        {
+          "slots": [{"exerciseId":"demo-liegestuetz","alternatives":[]},{"exerciseId":"demo-rudern","alternatives":[]}]
+        },
+        {"slots":[{"exerciseId":"demo-curl","alternatives":[]}]},
+        {"slots":[{"exerciseId":"demo-plank","alternatives":[]}]}
+      ]
+    },
+    {
+      "id": "demo-kurz",
+      "name": "Ganzkörper (kurz)",
+      "blocks": [
+        {"slots":[{"exerciseId":"demo-kniebeuge","alternatives":["demo-beinpresse"],"setCount":2}]},
+        {
+          "slots": [
+            {"exerciseId":"demo-liegestuetz","alternatives":[],"setCount":2},
+            {"exerciseId":"demo-rudern","alternatives":[],"setCount":2}
+          ]
+        },
+        {"slots":[{"exerciseId":"demo-plank","alternatives":[],"setCount":1}]}
+      ]
+    }
+  ]
+}

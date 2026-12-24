@@ -1,0 +1,192 @@
+# Konzept & Architektur: Workout-Tracker (PWA)
+
+Leichtgewichtige, offline-fähige Web-App zum Protokollieren von Krafttraining auf dem iPhone, mit Pausentimer, „Vorher“-Werten und Progressionsempfehlungen.
+
+**Status:** Die erste Version (Phase 1) ist gebaut und in Chromium getestet, der Test auf dem iPhone steht noch aus. Der persönliche Trainingsplan folgt später und liegt nicht in diesem Repo.
+
+## 1. Grundsätze
+
+- **Nutzung:** eine Person, ein Gerät (iPhone), als App auf dem Home-Bildschirm.
+- **Offline:** nach dem ersten Laden vollständig ohne Netz nutzbar.
+- **Privat:** kein Server, kein Konto, kein Tracking, kein Cloud-Sync.
+- **Generisch:** Die App enthält keine persönlichen Daten, nur einen erfundenen Demo-Plan.
+- **Sprache der Oberfläche:** Deutsch.
+
+## 2. Trennung von App, Plan und Daten
+
+| Teil | Speicherort | Weg dorthin |
+|---|---|---|
+| App (Code, Demo-Plan) | öffentliches GitHub-Repo, GitHub Pages | einmal laden, danach offline |
+| Plan (Übungen, Sätze, Pausen, Gewichtsstufen) | nur auf dem iPhone | Import einer `plan.json` |
+| Daten (Trainings, Körpergewicht, Notizen) | nur auf dem iPhone | Eingabe in der App |
+
+- Plan und Historie sind unabhängig. Übungen haben eine feste ID, daher bleibt die Historie bei einem Planwechsel erhalten.
+- Eine Content Security Policy erlaubt nur Verbindungen zur eigenen Adresse.
+- `.gitignore` schließt persönliche Pläne, CSV-Exporte und Sicherungen aus.
+
+### Datensicherung
+
+Es gibt keine OneDrive-Anbindung und keine automatische Sicherung. Das iPhone hält die einzige aktuelle Kopie: Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind die Daten weg.
+
+Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit Plan, Daten und Einstellungen), die sich über das Teilen-Menü an beliebiger Stelle ablegen und wieder einlesen lässt, zum Beispiel beim Gerätewechsel. Die App erinnert nicht daran.
+
+## 3. Funktionen der ersten Version
+
+### Start
+- Routine wählen (ein Plan kann mehrere enthalten, z. B. lang und kurz).
+- Hinweis, bei welchen Übungen eine Steigerung ansteht.
+- Unterbrochenes Training fortsetzen.
+
+### Aktives Training
+- Gesamtzeit oben fixiert, Anzeige nach Blöcken, Supersätze zusammengefasst.
+- Eingabe von Gewicht, Wiederholungen (oder Sekunden) und RIR (`0`, `1`, `2+`) über große Tasten.
+- Zielwerte sind vorausgefüllt; ein planmäßiger Satz braucht ein bis zwei Tipps.
+- „Vorher“-Wert neben jedem Satz, z. B. `10 kg × 11 @ 1 RIR`.
+- Aufwärmsätze sind markiert und zählen nicht für Progression oder Auswertung.
+- Übungen können in beliebiger Reihenfolge erledigt werden, falls ein Gerät besetzt ist.
+- Umschalten auf im Plan hinterlegte Alternativen. Jede Alternative hat eine eigene Historie.
+- Notizfeld pro Übung.
+- Jede Eingabe wird sofort gespeichert.
+
+### Pausentimer
+- Startet beim Abhaken eines Arbeitssatzes mit der Pause der Übung, dazu `+30 s` und Überspringen.
+- Rechnet mit einer gespeicherten Endzeit und stimmt daher auch nach Sperre oder App-Wechsel.
+- Hält den Bildschirm per Wake Lock wach, soweit iOS es unterstützt.
+- Deutliches optisches Signal, Ton optional. Safari bietet keine Vibration; ein Alarm bei gesperrtem Bildschirm ist nicht vorgesehen.
+
+### Verlauf
+- Liste vergangener Trainings mit Details.
+- Sätze und Trainings nachträglich korrigieren oder löschen.
+
+### Daten
+- Plan importieren, mit Prüfung und verständlicher Fehlermeldung.
+- Sicherungsdatei erstellen und wiederherstellen. Vor dem Überschreiben wird nachgefragt.
+- CSV-Export der Historie für eigene Auswertungen.
+
+## 4. Progression
+
+Doppelte Progression: erst Wiederholungen, dann Gewicht. Ein Satz endet an der Obergrenze, auch wenn noch Wiederholungen möglich wären.
+
+| Ergebnis des letzten Trainings | Empfehlung |
+|---|---|
+| Obergrenze erreicht | nächste Gewichtsstufe |
+| im Zielbereich, RIR 2+ | gleiches Gewicht, deutlich mehr Wiederholungen |
+| im Zielbereich, RIR 0–1 | gleiches Gewicht, +1 Wiederholung |
+| einmal unter dem Zielbereich | gleiches Gewicht wiederholen |
+| zweimal in Folge unter dem Zielbereich | eine Gewichtsstufe zurück |
+
+- **Klassisch:** Das Gewicht steigt für alle Sätze, sobald alle Arbeitssätze die Obergrenze erreichen.
+- **Dynamisch:** Jeder Satz wird einzeln bewertet und gesteigert.
+- **Gewichtsstufen** stehen im Plan, als feste Schrittweite oder als Liste der verfügbaren Gewichte.
+- Verglichen wird immer mit dem letzten Training, das diese Übung enthielt.
+- Empfehlungen sind Vorschläge und lassen sich jederzeit überschreiben.
+
+### Lastarten
+
+| Art | Eingabe | Effektive Last | Steigerung |
+|---|---|---|---|
+| `external` | Gewicht | Gewicht | mehr Gewicht |
+| `bodyweight` | Zusatzgewicht (auch 0) | Körpergewicht + Zusatzgewicht | mehr Zusatzgewicht |
+| `assisted` | Unterstützung als positive Zahl | Körpergewicht − Unterstützung | weniger Unterstützung |
+
+Volumen und geschätztes 1RM rechnen immer mit der effektiven Last. Das Körpergewicht wird pro Training gespeichert und aus dem letzten Training vorausgefüllt.
+
+## 5. Datenformate
+
+### Plan (`plan.json`)
+
+Beispiel mit erfundenen Werten:
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Demo-Plan",
+  "exercises": [
+    {
+      "id": "demo-press",
+      "name": "Demo-Presse",
+      "loadType": "external",
+      "metric": "reps",
+      "progression": "classic",
+      "range": [8, 12],
+      "restSeconds": 120,
+      "startWeight": 20,
+      "weightStep": 5,
+      "warmup": [{ "weight": 10, "reps": 5 }],
+      "sets": [{ "targetRir": [0, 1] }, { "targetRir": [0, 0] }],
+      "note": ""
+    }
+  ],
+  "routines": [
+    {
+      "id": "full",
+      "name": "Ganzkörper",
+      "blocks": [
+        { "slots": [{ "exerciseId": "demo-press", "alternatives": [] }] }
+      ]
+    }
+  ]
+}
+```
+
+- Ein Block mit mehreren `slots` ist ein Supersatz.
+- `metric` ist `reps` oder `seconds`.
+- Statt `weightStep` ist `weights` mit einer Liste möglich.
+- Ein Slot kann `setCount` angeben, damit eine kurze Routine weniger Sätze nutzt.
+
+### Historie
+
+Ein Training speichert Start, Ende, Routine, Körpergewicht und alle Sätze. Übungsname und Lastart werden mitgespeichert, damit alte Einträge nach Planänderungen lesbar bleiben.
+
+### CSV-Export
+
+UTF-8 mit BOM, Semikolon als Trenner, Dezimalkomma (deutsches Excel), eine Zeile pro Satz, Datum im Dateinamen:
+
+```text
+session_id;date;start;duration_min;routine;bodyweight_kg;block;exercise_id;exercise;load_type;set_no;set_type;weight_kg;reps;seconds;rir;note
+1;2030-01-01;18:00;58;Ganzkörper;75,0;1;demo-press;Demo-Presse;external;1;warmup;10,0;5;;;
+1;2030-01-01;18:00;58;Ganzkörper;75,0;1;demo-press;Demo-Presse;external;1;work;20,0;11;;1;
+```
+
+Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
+
+## 6. Technik
+
+- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `formats.js`, `db.js`, `sw.js`, `manifest.webmanifest`, Icons.
+- `logic.js` (Progression) und `formats.js` (Plan-Prüfung, Sicherung, CSV) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
+- **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.
+- **Service Worker** für den Offline-Betrieb. Ein Update unterbricht nie ein geöffnetes Training; es wird auf der Startseite angeboten oder beim nächsten vollständigen Neustart der App aktiv.
+- Dunkles Design, große Tippflächen, Eingabefelder akzeptieren das Dezimalkomma.
+- Hosting über GitHub Pages. Die Adresse soll sich nicht mehr ändern, weil der Speicher an sie gebunden ist.
+- Erst auf dem Home-Bildschirm installieren, dann eintragen: Safari und die installierte App haben getrennte Speicher.
+
+## 7. Roadmap
+
+### Phase 0 – Test auf dem iPhone
+- [ ] Repo öffentlich stellen und GitHub Pages aktivieren
+- [ ] Offline-Start, Wake Lock, Ton bei laufender Musik und Teilen einer Datei prüfen
+
+### Phase 1 – Erste Version
+- [x] Datenmodell, Speicher, Plan-Import und Demo-Plan
+- [x] Trainingsansicht mit „Vorher“-Werten und Pausentimer
+- [x] Progressionsempfehlungen mit Tests
+- [x] Verlauf und Korrekturen
+- [x] Manuelle Sicherung, Wiederherstellung und CSV-Export
+
+### Phase 2 – Persönlicher Plan
+- [ ] Übungen, Startgewichte, Gewichtsstufen und Kurzvariante festlegen
+- [ ] Als `plan.json` auf dem iPhone importieren (nicht ins Repo)
+
+### Phase 3 – Auswertung
+- [ ] Hevy-CSV-Import
+- [ ] Diagramme für Volumen, Wiederholungen, Dauer, Maximalgewicht und geschätztes 1RM (Epley)
+- [ ] Markierung von Bestleistungen
+
+### Phase 4 – Komfort
+- [ ] Plan-Editor in der App
+
+## 8. Nicht vorgesehen
+
+- OneDrive- oder andere Cloud-Anbindung
+- iOS-Kurzbefehl
+- Benutzerkonten, mehrere Nutzer, Synchronisation zwischen Geräten

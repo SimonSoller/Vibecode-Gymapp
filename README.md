@@ -1,1 +1,24 @@
 # Vibecode-Gymapp
+
+Offline-fähiger Workout-Tracker für das iPhone: Sätze protokollieren, Pausentimer, „Vorher“-Werte und Steigerungsempfehlungen. Trainingsplan und Trainingsdaten bleiben auf dem Gerät. Konzept und Datenformate stehen in [plan.md](plan.md).
+
+## Auf dem iPhone installieren
+
+1. In Safari <https://simonsoller.github.io/Vibecode-Gymapp/> öffnen.
+2. **Teilen → Zum Home-Bildschirm** wählen.
+3. Die App ab jetzt nur über das Symbol öffnen, denn Safari und die installierte App haben getrennte Speicher.
+4. Unter **Daten** eine `plan.json` importieren oder den Demo-Plan laden.
+
+Wird das Symbol gelöscht, sind auch die Daten weg. Unter **Daten → Sicherung erstellen** lässt sich jederzeit eine Sicherungsdatei ablegen.
+
+## Entwicklung
+
+Kein Build-Schritt, keine Abhängigkeiten (Node.js nur für Tests).
+
+```sh
+npm start        # http://localhost:8080
+npm test
+npm run stamp    # nach jeder Änderung an App-Dateien, sonst kommt das Update nicht auf dem iPhone an
+```
+
+Persönliche Pläne, CSV-Exporte und Sicherungen gehören nicht in dieses Repo.
