@@ -3,7 +3,6 @@
 
 const DB_NAME = 'workout-tracker';
 const DB_VERSION = 1;
-const DEFAULT_SETTINGS = { restTimer: false };
 
 let connection = null; // Promise<IDBDatabase>, null when it has to be (re)opened
 let queue = Promise.resolve();
@@ -90,11 +89,6 @@ export const getPlan = () => readKey('plan');
 export const savePlan = (plan) => writeKey('plan', plan);
 export const getActive = () => readKey('active');
 export const saveActive = (active) => writeKey('active', active);
-export const saveSettings = (settings) => writeKey('settings', settings);
-
-export async function getSettings() {
-  return { ...DEFAULT_SETTINGS, ...(await readKey('settings')) };
-}
 
 export async function clearActive() {
   await run('kv', 'readwrite', (tx) => { tx.objectStore('kv').delete('active'); });
@@ -125,26 +119,23 @@ export async function finishActive(session) {
 export const exportAll = () => run(['kv', 'sessions'], 'readonly', (tx) => {
   const kv = tx.objectStore('kv');
   const plan = kv.get('plan');
-  const settings = kv.get('settings');
   const active = kv.get('active');
   const sessions = tx.objectStore('sessions').getAll();
   return () => ({
     plan: plan.result ?? null,
     sessions: newestFirst(sessions.result),
-    settings: { ...DEFAULT_SETTINGS, ...settings.result },
     active: active.result ?? null,
   });
 });
 
 export async function replaceAll(data) {
-  const { plan, sessions, settings, active } = structuredClone(data);
+  const { plan, sessions, active } = structuredClone(data);
   await run(['kv', 'sessions'], 'readwrite', (tx) => {
     const kv = tx.objectStore('kv');
     const store = tx.objectStore('sessions');
     kv.clear();
     store.clear();
     if (plan) kv.put(plan, 'plan');
-    if (settings) kv.put(settings, 'settings');
     if (active) kv.put(active, 'active');
     for (const session of sessions) store.put(session);
   });

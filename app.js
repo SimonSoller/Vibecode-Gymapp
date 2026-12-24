@@ -6,6 +6,7 @@ import { elapsedText, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
 import { renderData } from './ui/data.js';
 import { syncWakeLock } from './ui/timer.js';
+import { BUILD } from './version.js';
 
 const main = document.getElementById('main');
 const freshUi = () => ({
@@ -21,7 +22,6 @@ const freshUi = () => ({
 const state = {
   plan: null,
   sessions: [],
-  settings: { restTimer: false },
   active: null,
   tab: 'training',
   updateWaiting: null,
@@ -40,10 +40,10 @@ function write(promise) {
 }
 
 async function load() {
-  const [plan, sessions, settings, active] = await Promise.all([
-    db.getPlan(), db.getSessions(), db.getSettings(), db.getActive(),
+  const [plan, sessions, active] = await Promise.all([
+    db.getPlan(), db.getSessions(), db.getActive(),
   ]);
-  Object.assign(state, { plan, sessions, settings, active: active || null });
+  Object.assign(state, { plan, sessions, active: active || null });
 }
 
 const app = {
@@ -75,9 +75,8 @@ const app = {
     main.querySelector(selector)?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
   },
 
-  /** Resolves to whether the workout was saved. */
-  async persist() {
-    return state.active ? write(db.saveActive(state.active)) : false;
+  persist() {
+    if (state.active) write(db.saveActive(state.active));
   },
 
   async startWorkout(session) {
@@ -128,12 +127,6 @@ const app = {
     if (!await write(db.savePlan(plan))) return;
     state.plan = plan;
     state.ui.routineId = null;
-    app.render();
-  },
-
-  saveSettings(settings) {
-    state.settings = settings;
-    write(db.saveSettings(settings));
     app.render();
   },
 
@@ -195,6 +188,7 @@ async function registerServiceWorker() {
 }
 
 async function start() {
+  document.documentElement.dataset.accent = BUILD % 4;
   document.querySelector('#error button').onclick = hideError;
   window.addEventListener('unhandledrejection', (e) => showError('Unerwarteter Fehler.', e.reason));
   window.addEventListener('error', (e) => showError('Unerwarteter Fehler.', e.error));
@@ -222,6 +216,8 @@ async function start() {
     syncWakeLock(!!state.active);
   }, true);
   document.addEventListener('visibilitychange', () => {
+    // The rest timer switches apps right after a change: save again in case that write was cut off.
+    app.persist();
     syncWakeLock(!!state.active);
   });
   // iOS may leave the page shifted after the keyboard closes.

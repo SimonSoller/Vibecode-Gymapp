@@ -1,10 +1,12 @@
-// Writes a content hash of all precached files into sw.js as VERSION.
+// Raises BUILD in version.js and writes a content hash of all precached files into sw.js as VERSION.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const BUILD_LINE = /^export const BUILD = (\d+);$/m;
 const VERSION_LINE = /^const VERSION = '([^']*)';$/m;
 
 export function readServiceWorker(root = ROOT) {
@@ -31,7 +33,23 @@ export function computeVersion(root = ROOT) {
   return hash.digest('hex').slice(0, 12);
 }
 
+// One step above the released version on origin/main, however often this runs before a release.
+function raiseBuild() {
+  const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const files = readServiceWorker().precache.map(toFile);
+  let released;
+  try {
+    if (!git('diff', '--name-only', 'origin/main', '--', ...files)) return;
+    released = git('show', 'origin/main:version.js').match(BUILD_LINE);
+  } catch {
+    return; // no released version to compare with
+  }
+  const file = join(ROOT, 'version.js');
+  writeFileSync(file, readFileSync(file, 'utf8').replace(BUILD_LINE, `export const BUILD = ${Number(released[1]) + 1};`));
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  raiseBuild();
   const version = computeVersion();
   const { source } = readServiceWorker();
   writeFileSync(join(ROOT, 'sw.js'), source.replace(VERSION_LINE, `const VERSION = '${version}';`));

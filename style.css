@@ -15,6 +15,11 @@
   color-scheme: dark;
 }
 
+/* Accent colour by version number modulo 4; green (above) is 3. */
+:root[data-accent="0"] { --accent: #6cb0ff; }
+:root[data-accent="1"] { --accent: #f2b84b; }
+:root[data-accent="2"] { --accent: #c99bff; }
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
@@ -86,6 +91,7 @@ button:disabled { opacity: .35; cursor: default; }
 .btn.quiet { background: none; font-weight: 400; color: var(--muted); }
 .btn.danger-quiet { background: none; color: var(--danger); }
 .btn.wide { display: block; width: 100%; margin-top: 8px; }
+.btn.choice.wide small { display: block; font-weight: 400; }
 .btn.big { min-height: 60px; font-size: 1.125rem; }
 .btn[aria-pressed="true"].choice,
 .btn[aria-pressed="true"].chip { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
@@ -214,10 +220,8 @@ main > .workout-head {
 /* History and data */
 .sessions .session { display: flex; flex-direction: column; width: 100%; text-align: left; }
 .back { margin-bottom: 8px; }
+.version { text-align: center; font-size: .875rem; }
 .card ol { margin: 0; padding-left: 20px; }
-.toggle { display: flex !important; justify-content: space-between; align-items: center; }
-.toggle .state { color: var(--muted); }
-.toggle[aria-checked="true"] .state { color: var(--accent); }
 
 /* Bottom bar */
 #bottom { position: relative; flex: none; z-index: 3; }

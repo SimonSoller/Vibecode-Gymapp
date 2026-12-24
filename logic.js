@@ -186,6 +186,21 @@ export function readyToIncrease(plan, routineId, sessions) {
   return [...names];
 }
 
+/**
+ * Rough duration of a routine in minutes, rounded to 5. Assumes 3 min of general warmup, 1 min per
+ * warmup set and 45 s per work set. The rest after an exercise's last set covers changing stations.
+ */
+export function estimateMinutes(plan, routineId) {
+  const routine = plan.routines.find((r) => r.id === routineId);
+  let seconds = 180;
+  for (const slot of routine.blocks.flatMap((b) => b.slots)) {
+    const exercise = findExercise(plan, slot.exerciseId);
+    const setSeconds = exercise.metric === 'seconds' ? exercise.range[1] : 45;
+    seconds += exercise.warmup.length * 60 + plannedCount(exercise, slot.setCount) * (setSeconds + exercise.restSeconds);
+  }
+  return Math.max(5, Math.round(seconds / 300) * 5);
+}
+
 /** Copy of the session with endedAt set and everything not done removed. */
 export function finishSession(session, nowISO) {
   const copy = structuredClone(session);

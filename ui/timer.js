@@ -2,8 +2,8 @@
 
 export const SHORTCUT_NAME = 'Pausentimer';
 
-// Web apps cannot vibrate or alert on a locked iPhone, so the system timer does it. This leaves
-// the app: save first. The shortcut receives the rest in seconds as text.
+// Web apps cannot vibrate or alert on a locked iPhone, so the system timer does it.
+// Call this directly from a tap. The shortcut receives the rest in seconds as text.
 export function startIosTimer(seconds) {
   window.location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=text&text=${seconds}`;
 }

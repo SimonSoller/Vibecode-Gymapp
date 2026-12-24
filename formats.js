@@ -145,8 +145,8 @@ function readPlan(raw) {
 
 // ---------- Backup ----------
 
-export function createBackup({ plan, sessions, settings, active }, nowISO) {
-  return { type: BACKUP_TYPE, schemaVersion: 1, createdAt: nowISO, plan, sessions, settings, active };
+export function createBackup({ plan, sessions, active }, nowISO) {
+  return { type: BACKUP_TYPE, schemaVersion: 1, createdAt: nowISO, plan, sessions, active };
 }
 
 // The readers below return a fresh object, or throw a German message naming the location.
@@ -257,11 +257,8 @@ export function validateBackup(raw) {
     }
     const sessions = readList(raw.sessions, 'sessions', readSession);
     need(new Set(sessions.map((s) => s.id)).size === sessions.length, 'sessions (doppelte ID)');
-    const settings = nullable(raw.settings, 'settings', readObject);
-    const restTimer = settings?.restTimer ?? false;
-    need(typeof restTimer === 'boolean', 'settings.restTimer');
     const active = nullable(raw.active, 'active', (v, w) => readActive(v, w, plan));
-    return { ok: true, data: { plan, sessions, settings: { restTimer }, active } };
+    return { ok: true, data: { plan, sessions, active } };
   } catch (error) {
     return fail(error instanceof BackupError ? error.message : 'Sicherung: Datei konnte nicht gelesen werden.');
   }
