@@ -28,12 +28,12 @@ Leichtgewichtige, offline-fähige Web-App zum Protokollieren von Krafttraining a
 
 Es gibt keine OneDrive-Anbindung und keine automatische Sicherung. Das iPhone hält die einzige aktuelle Kopie: Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind die Daten weg.
 
-Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit Plan, Daten und Einstellungen), die sich über das Teilen-Menü an beliebiger Stelle ablegen und wieder einlesen lässt, zum Beispiel beim Gerätewechsel. Die App erinnert nicht daran.
+Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit Plan und Daten), die sich über das Teilen-Menü an beliebiger Stelle ablegen und wieder einlesen lässt, zum Beispiel beim Gerätewechsel. Die App erinnert nicht daran.
 
 ## 3. Funktionen der ersten Version
 
 ### Start
-- Routine wählen (ein Plan kann mehrere enthalten, z. B. lang und kurz).
+- Routine wählen (ein Plan kann mehrere enthalten, z. B. lang und kurz). Die App schätzt für jede die Dauer aus Sätzen, Pausen und Aufwärmsätzen.
 - Hinweis, bei welchen Übungen eine Steigerung ansteht.
 - Unterbrochenes Training fortsetzen.
 
@@ -52,7 +52,7 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 ### Pausentimer
 - Läuft über den Timer des iPhones, denn eine Web-App kann dort weder vibrieren noch sich bei gesperrtem Bildschirm melden.
 - Beim Abhaken eines Arbeitssatzes startet die App den Kurzbefehl „Pausentimer“ und übergibt die Pause der Übung in Sekunden. Nach dem letzten Satz startet kein Timer.
-- Den Kurzbefehl legt man einmal selbst an, die Anleitung steht unter „Daten“. Bis dahin ist die Funktion ausgeschaltet.
+- Den Kurzbefehl legt man einmal selbst an, die Anleitung und ein Testknopf stehen unter „Daten“. Ohne ihn meldet iOS nach jedem Satz einen Fehler.
 - iOS wechselt dabei zur Kurzbefehle-App. Einen laufenden Timer kann die App nicht anhalten.
 - Im Training bleibt der Bildschirm per Wake Lock an, soweit iOS es unterstützt.
 

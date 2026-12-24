@@ -1,4 +1,4 @@
-// Plan import, backup, restore, CSV export and settings.
+// Plan import, backup, restore, CSV export and rest timer setup.
 import {
   backupFilename, createBackup, csvFilename, sessionsToCsv, validateBackup, validatePlan,
 } from '../formats.js';
@@ -83,8 +83,8 @@ export async function loadDemoPlan(app) {
 
 // Built from memory without awaiting anything, so the share sheet still counts as user initiated.
 async function createBackupFile(app) {
-  const { plan, sessions, settings, active } = app.state;
-  const backup = createBackup({ plan, sessions, settings, active }, new Date().toISOString());
+  const { plan, sessions, active } = app.state;
+  const backup = createBackup({ plan, sessions, active }, new Date().toISOString());
   const result = await shareFile(backupFilename(new Date()), JSON.stringify(backup, null, 2), 'application/json');
   if (result === 'downloaded') toast('Sicherung heruntergeladen');
 }
@@ -105,7 +105,7 @@ function restoreBackup(app) {
     const count = result.data.sessions.length;
     const yes = await dialog({
       title: 'Sicherung wiederherstellen?',
-      text: `Die Sicherung enthält ${count === 1 ? 'ein Training' : `${count} Trainings`}. Plan, Verlauf, Einstellungen und ein laufendes Training auf diesem Gerät werden vollständig überschrieben.`,
+      text: `Die Sicherung enthält ${count === 1 ? 'ein Training' : `${count} Trainings`}. Plan, Verlauf und ein laufendes Training auf diesem Gerät werden vollständig überschrieben.`,
       ok: 'Überschreiben',
       danger: true,
     });
@@ -116,7 +116,7 @@ function restoreBackup(app) {
 }
 
 export function renderData(app) {
-  const { plan, sessions, settings, active } = app.state;
+  const { plan, sessions, active } = app.state;
   const button = (label, onclick, props) => h('button', { type: 'button', class: 'btn wide', onclick, ...props }, label);
   return [
     h('h1', { 'data-key': 'title' }, 'Daten'),
@@ -134,17 +134,13 @@ export function renderData(app) {
         { disabled: sessions.length === 0 })),
     h('section', { class: 'card', 'data-key': 'timer' },
       h('h2', null, 'Pausentimer'),
-      h('p', { class: 'muted' }, 'Startet nach jedem Arbeitssatz den Timer des iPhones. Dafür brauchst du einmalig einen Kurzbefehl:'),
+      h('p', { class: 'muted' }, 'Nach jedem Arbeitssatz startet der Timer des iPhones. Dafür brauchst du einmalig einen Kurzbefehl:'),
       h('ol', null,
         h('li', null, `In der App „Kurzbefehle“ einen neuen Kurzbefehl „${SHORTCUT_NAME}“ anlegen.`),
         h('li', null, 'Die Aktion „Timer starten“ hinzufügen.'),
         h('li', null, 'Als Dauer „Kurzbefehleingabe“ und als Einheit „Sekunden“ wählen.'),
-        h('li', null, 'Hier testen und danach einschalten.')),
-      button('Timer testen (10 s)', () => startIosTimer(10)),
-      h('button', {
-        type: 'button', class: 'btn wide toggle', role: 'switch', 'aria-checked': String(settings.restTimer),
-        onclick: () => app.saveSettings({ ...settings, restTimer: !settings.restTimer }),
-      }, h('span', null, 'Timer nach jedem Satz'), h('span', { class: 'state' }, settings.restTimer ? 'An' : 'Aus'))),
+        h('li', null, 'Hier testen.')),
+      button('Timer testen (10 s)', () => startIosTimer(10))),
     h('p', { class: 'muted', 'data-key': 'note' },
       'Alle Daten liegen nur auf diesem Gerät. Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind sie weg. Nur eine Sicherungsdatei schützt davor.'),
   ];

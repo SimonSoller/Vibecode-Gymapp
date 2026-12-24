@@ -21,7 +21,6 @@ const freshUi = () => ({
 const state = {
   plan: null,
   sessions: [],
-  settings: { restTimer: false },
   active: null,
   tab: 'training',
   updateWaiting: null,
@@ -40,10 +39,10 @@ function write(promise) {
 }
 
 async function load() {
-  const [plan, sessions, settings, active] = await Promise.all([
-    db.getPlan(), db.getSessions(), db.getSettings(), db.getActive(),
+  const [plan, sessions, active] = await Promise.all([
+    db.getPlan(), db.getSessions(), db.getActive(),
   ]);
-  Object.assign(state, { plan, sessions, settings, active: active || null });
+  Object.assign(state, { plan, sessions, active: active || null });
 }
 
 const app = {
@@ -127,12 +126,6 @@ const app = {
     if (!await write(db.savePlan(plan))) return;
     state.plan = plan;
     state.ui.routineId = null;
-    app.render();
-  },
-
-  saveSettings(settings) {
-    state.settings = settings;
-    write(db.saveSettings(settings));
     app.render();
   },
 

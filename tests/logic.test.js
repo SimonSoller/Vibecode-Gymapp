@@ -256,3 +256,19 @@ test('createEntry: sets show last time\'s values and only offer the suggestion',
   assert.deepEqual(shown([full, short]), [[35, 9], [30, 12], [30, 12]]);
   assert.deepEqual(shown([short]), [[35, 9], [35, 9], [35, 9]]);
 });
+
+test('estimateMinutes: sets, rests, warmups and setCount, rounded to 5', () => {
+  const plan = {
+    exercises: [
+      ex({ id: 'a', restSeconds: 120, warmup: [{ weight: 1, reps: 5 }], sets: [{}, {}, {}] }),
+      ex({ id: 'b', restSeconds: 60, metric: 'seconds', range: [30, 60], sets: [{}, {}] }),
+    ],
+    routines: [
+      { id: 'long', blocks: [{ slots: [{ exerciseId: 'a', setCount: null }, { exerciseId: 'b', setCount: null }] }] },
+      { id: 'short', blocks: [{ slots: [{ exerciseId: 'a', setCount: 1 }] }] },
+    ],
+  };
+  // 180 + 60 + 3 * 165 + 2 * 120 = 975 s; 180 + 60 + 165 = 405 s
+  assert.equal(L.estimateMinutes(plan, 'long'), 15);
+  assert.equal(L.estimateMinutes(plan, 'short'), 5);
+});

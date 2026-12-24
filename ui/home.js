@@ -1,5 +1,5 @@
 // Training tab without an active workout.
-import { createSession, formatNumber, lastBodyweight, parseNumber, readyToIncrease } from '../logic.js';
+import { createSession, estimateMinutes, formatNumber, lastBodyweight, parseNumber, readyToIncrease } from '../logic.js';
 import { h, showError } from './dom.js';
 import { importPlan, loadDemoPlan } from './data.js';
 
@@ -53,7 +53,7 @@ export function renderHome(app) {
         'data-key': `routine-${routine.id}`,
         'aria-pressed': String(routine.id === routineId),
         onclick: () => { ui.routineId = routine.id; app.render(); },
-      }, routine.name))),
+      }, h('span', null, routine.name), h('small', null, `ca. ${estimateMinutes(plan, routine.id)} Min.`)))),
     h('section', { class: 'card', 'data-key': 'body' },
       h('label', { class: 'field' },
         h('span', null, 'Körpergewicht (kg)'),
