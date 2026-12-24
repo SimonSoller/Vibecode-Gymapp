@@ -51,7 +51,7 @@ Die App bietet deshalb eine **freiwillige, manuelle Sicherungsdatei** (JSON mit 
 ### Pausentimer
 - Startet beim Abhaken eines Arbeitssatzes mit der Pause der Übung, dazu `+30 s` und Überspringen.
 - Rechnet mit einer gespeicherten Endzeit und stimmt daher auch nach Sperre oder App-Wechsel.
-- Hält den Bildschirm per Wake Lock an, soweit iOS es unterstützt.
+- Hält den Bildschirm per Wake Lock wach, soweit iOS es unterstützt.
 - Deutliches optisches Signal, Ton optional. Safari bietet keine Vibration; ein Alarm bei gesperrtem Bildschirm ist nicht vorgesehen.
 
 ### Verlauf
