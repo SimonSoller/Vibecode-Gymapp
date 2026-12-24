@@ -248,3 +248,22 @@ test('a screen replaced without navigating, as by starting a workout, swallows t
   assert.ok(nav.justMoved(1100));
   assert.ok(!nav.justMoved(1350));
 });
+
+test('going back by gesture or button pauses taps, going back by the tab bar does not', () => {
+  let time = 0;
+  const { nav, app, arrive } = setup(() => time);
+  nav.tab('history');
+  nav.tab('stats');
+  assert.ok(!nav.justMoved(time));
+  nav.open({ statsId: 'e' });
+  time = 1000;
+  nav.tab('stats');
+  arrive();
+  assert.deepEqual(app.view, view('stats'));
+  assert.ok(!nav.justMoved(time));
+  nav.open({ statsId: 'e' });
+  time = 2000;
+  arrive(0); // back swipe or back button
+  assert.deepEqual(app.view, view('stats'));
+  assert.ok(nav.justMoved(time));
+});

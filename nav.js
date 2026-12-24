@@ -80,15 +80,17 @@ export function readEntry(data) {
 export function createNav({ history, get, set, known, scroll, render, dismiss = () => false, now = () => performance.now() }) {
   let movedAt = -Infinity; // when another screen last appeared under the finger
   let leaving = null; // the view history.back() is on its way to; it is asynchronous
+  let leavingByTab = false; // whether the tab bar asked for that
   let pos = 0; // of the current entry
   let staying = false; // on the way back to the entry that was left while a dialog was open
   const prev = () => readEntry(history.state)?.prev ?? null;
   const replace = (view, before = prev(), top = 0) => history.replaceState(makeEntry(view, before, top, pos), '');
   const add = (view, before) => history.pushState(makeEntry(view, before, 0, ++pos), '');
-  const show = (view, options) => {
+  // The tab bar lies outside the page: a double tap there cannot hit the new view, so it starts no pause.
+  const show = (view, { tabSwitch = false, byTab = false } = {}) => {
     leaving = null;
-    if (!sameView(get(), view)) movedAt = now();
-    set(view, options);
+    if (!byTab && !sameView(get(), view)) movedAt = now();
+    set(view, { tabSwitch });
   };
 
   function push(view) {
@@ -100,7 +102,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
   }
 
   // Goes to `target`, an ancestor of the current view: back through the history where its entries are known.
-  function goUp(target) {
+  function goUp(target, byTab = false) {
     if (leaving) return;
     const from = get();
     if (sameView(target, from)) {
@@ -111,19 +113,20 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
     const before = prev();
     if (before && (sameView(before, parentView(from)) || (showsList(target, target.tab) && showsList(before, target.tab)))) {
       leaving = target;
+      leavingByTab = byTab;
       history.back();
     } else {
-      show(target);
+      show(target, { byTab });
       replace(target);
       render(0);
     }
   }
 
   /** Back to the list of the current tab. */
-  const leave = () => goUp(listView(get()));
+  const leave = (byTab) => goUp(listView(get()), byTab);
 
   return {
-    leave,
+    leave: () => leave(),
 
     /** For a screen replaced without navigating: a workout started or discarded, data restored. */
     moved: () => { movedAt = now(); },
@@ -146,9 +149,9 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
     },
 
     tab(tab) {
-      if (tab === get().tab) { leave(); return; }
+      if (tab === get().tab) { leave(true); return; }
       const view = { ...get(), tab };
-      show(view, { tabSwitch: true });
+      show(view, { tabSwitch: true, byTab: true });
       replace(view);
       render(0);
     },
@@ -208,7 +211,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
         top = there ? entry.scroll : 0;
       }
       view = known(view);
-      show(view);
+      show(view, { byTab: !!list && leavingByTab });
       replace(view, entry?.prev ?? null, top ?? 0);
       render(top);
     },
