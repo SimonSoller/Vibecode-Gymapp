@@ -1,0 +1,316 @@
+// Pure validation and export formats for plans, backups and CSV.
+
+const LOAD_TYPES = ['external', 'bodyweight', 'assisted'];
+const METRICS = ['reps', 'seconds'];
+const PROGRESSIONS = ['classic', 'dynamic'];
+const ACTIONS = ['start', 'increase', 'more-reps', 'plus-one', 'repeat', 'decrease', 'hold'];
+const RESERVED_IDS = ['__proto__', 'constructor', 'prototype'];
+const MAX_ERRORS = 20;
+const BACKUP_TYPE = 'workout-tracker-backup';
+
+const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNumber = (v, min = 0, max = Number.MAX_VALUE) => Number.isFinite(v) && v >= min && v <= max;
+const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+const isText = (v, max, min = 0) => typeof v === 'string' && v.length <= max && v.trim().length >= min;
+const isDate = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+
+/** Collects error messages; check() reports a failed condition and returns whether it held. */
+function collector() {
+  const errors = [];
+  const check = (ok, where, message) => {
+    if (!ok && errors.length < MAX_ERRORS) errors.push(`${where}: ${message}`);
+    return Boolean(ok);
+  };
+  return { errors, check };
+}
+
+// ---------- Plan ----------
+
+export function validatePlan(raw) {
+  try {
+    return readPlan(raw);
+  } catch {
+    return { ok: false, errors: ['Plan: Datei konnte nicht gelesen werden.'] };
+  }
+}
+
+function readPlan(raw) {
+  const { errors, check } = collector();
+  if (!check(isObject(raw), 'Plan', 'muss ein JSON-Objekt sein.')) return { ok: false, errors };
+
+  const list = (v, where, min, max) =>
+    check(Array.isArray(v) && v.length >= min && v.length <= max, where, `muss eine Liste mit ${min} bis ${max} Einträgen sein.`)
+      ? Array.from(v)
+      : [];
+  const object = (v, where) => (check(isObject(v), where, 'muss ein Objekt sein.') ? v : null);
+  const name = (v, where) => check(isText(v, 100, 1), where, 'muss ein Text mit 1 bis 100 Zeichen sein.');
+  const id = (v, where, seen) => {
+    if (!check(isText(v, 64, 1) && !RESERVED_IDS.includes(v), where, 'muss eine gültige ID mit 1 bis 64 Zeichen sein.')) return;
+    check(!seen.has(v), where, `ID „${v}“ ist doppelt.`);
+    seen.add(v);
+  };
+  const oneOf = (v, options, where) => check(options.includes(v), where, `muss ${options.join(' oder ')} sein.`);
+  const pair = (v, where, min, max) => {
+    const ok = Array.isArray(v) && v.length === 2 && isInt(v[0], min, max) && isInt(v[1], min, max) && v[0] <= v[1];
+    return check(ok, where, `muss [von, bis] mit ganzen Zahlen von ${min} bis ${max} sein (von ≤ bis).`) ? [v[0], v[1]] : null;
+  };
+
+  check(raw.schemaVersion === 1, 'Plan, schemaVersion', 'muss 1 sein.');
+  name(raw.name, 'Plan, name');
+
+  const exerciseIds = new Set();
+  const exercises = list(raw.exercises, 'Plan, exercises', 1, 200).map((source, i) => {
+    let at = `Übung ${i + 1}`;
+    const e = object(source, at);
+    if (!e) return null;
+    if (isText(e.name, 100, 1)) at += ` („${e.name}“)`;
+    id(e.id, `${at}, id`, exerciseIds);
+    name(e.name, `${at}, name`);
+    const loadType = e.loadType ?? 'external';
+    const metric = e.metric ?? 'reps';
+    const progression = e.progression ?? 'classic';
+    oneOf(loadType, LOAD_TYPES, `${at}, loadType`);
+    oneOf(metric, METRICS, `${at}, metric`);
+    oneOf(progression, PROGRESSIONS, `${at}, progression`);
+    const range = pair(e.range, `${at}, range`, 1, 3600);
+    const restSeconds = e.restSeconds ?? 120;
+    check(isInt(restSeconds, 0, 3600), `${at}, restSeconds`, 'muss eine ganze Zahl von 0 bis 3600 sein.');
+    const startWeight = e.startWeight ?? 0;
+    check(isNumber(startWeight, 0, 2000), `${at}, startWeight`, 'muss eine Zahl von 0 bis 2000 sein.');
+    const weightStep = e.weightStep ?? null;
+    check(weightStep === null || (isNumber(weightStep, 0, 500) && weightStep > 0), `${at}, weightStep`, 'muss eine positive Zahl bis 500 sein.');
+
+    let weights = null;
+    if (e.weights != null) {
+      weights = list(e.weights, `${at}, weights`, 1, 200);
+      // 0 is meaningful as added load or assistance, but not as an external weight.
+      const min = loadType === 'external' ? Number.MIN_VALUE : 0;
+      check(weights.every((w, j) => isNumber(w, min, 2000) && (j === 0 || w > weights[j - 1])),
+        `${at}, weights`, 'muss aufsteigende, positive Zahlen bis 2000 enthalten.');
+    }
+
+    const warmup = list(e.warmup ?? [], `${at}, warmup`, 0, 10).map((source2, j) => {
+      const where = `${at}, Aufwärmsatz ${j + 1}`;
+      const w = object(source2, where);
+      if (!w) return null;
+      check(isNumber(w.weight, 0, 2000), `${where}, weight`, 'muss eine Zahl von 0 bis 2000 sein.');
+      check(isInt(w.reps, 1, 3600), `${where}, reps`, 'muss eine ganze Zahl von 1 bis 3600 sein.');
+      return { weight: w.weight, reps: w.reps };
+    });
+    const sets = list(e.sets, `${at}, sets`, 1, 20).map((source2, j) => {
+      const where = `${at}, Satz ${j + 1}`;
+      const s = object(source2, where);
+      if (!s) return null;
+      return { targetRir: s.targetRir == null ? null : pair(s.targetRir, `${where}, targetRir`, 0, 10) };
+    });
+    const note = e.note ?? '';
+    check(isText(note, 1000), `${at}, note`, 'muss ein Text mit höchstens 1000 Zeichen sein.');
+
+    return { id: e.id, name: e.name, loadType, metric, progression, range, restSeconds, startWeight, weightStep,
+      weights, warmup, sets, note };
+  });
+
+  const known = (v, where) => check(typeof v === 'string' && exerciseIds.has(v), where, 'verweist auf keine vorhandene Übung.');
+  const routineIds = new Set();
+  const routines = list(raw.routines, 'Plan, routines', 1, 50).map((source, i) => {
+    const at = `Routine ${i + 1}`;
+    const r = object(source, at);
+    if (!r) return null;
+    id(r.id, `${at}, id`, routineIds);
+    name(r.name, `${at}, name`);
+    const blocks = list(r.blocks, `${at}, blocks`, 1, 50).map((source2, j) => {
+      const blockAt = `${at}, Block ${j + 1}`;
+      const b = object(source2, blockAt);
+      if (!b) return null;
+      const slots = list(b.slots, `${blockAt}, slots`, 1, 10).map((source3, k) => {
+        const slotAt = `${blockAt}, Slot ${k + 1}`;
+        const s = object(source3, slotAt);
+        if (!s) return null;
+        known(s.exerciseId, `${slotAt}, exerciseId`);
+        const alternatives = list(s.alternatives ?? [], `${slotAt}, alternatives`, 0, 10);
+        alternatives.forEach((a) => known(a, `${slotAt}, alternatives`));
+        check(new Set([s.exerciseId, ...alternatives]).size === alternatives.length + 1,
+          `${slotAt}, alternatives`, 'enthält eine Übung doppelt.');
+        const setCount = s.setCount ?? null;
+        check(setCount === null || isInt(setCount, 1, 20), `${slotAt}, setCount`, 'muss eine ganze Zahl von 1 bis 20 sein.');
+        return { exerciseId: s.exerciseId, alternatives, setCount };
+      });
+      return { slots };
+    });
+    return { id: r.id, name: r.name, blocks };
+  });
+
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, plan: { schemaVersion: 1, name: raw.name, exercises, routines } };
+}
+
+// ---------- Backup ----------
+
+export function createBackup({ plan, sessions, settings, active }, nowISO) {
+  return { type: BACKUP_TYPE, schemaVersion: 1, createdAt: nowISO, plan, sessions, settings, active };
+}
+
+// The readers below return a fresh object, or throw a German message naming the location.
+// Limits are generous on purpose: everything the app itself can produce must restore.
+
+function need(ok, where) {
+  if (!ok) throw new BackupError(`${where}: ungültiger oder fehlender Wert.`);
+}
+class BackupError extends Error {}
+
+const readObject = (v, where) => (need(isObject(v), where), v);
+const readList = (v, where, read) => {
+  need(Array.isArray(v) && v.length <= 100000, where);
+  return Array.from(v, (item, i) => read(item, `${where}[${i + 1}]`));
+};
+const text = (v, where, min = 0) => (need(isText(v, 100000, min), where), v);
+const number = (v, where) => (need(isNumber(v), where), v);
+const oneOf = (v, options, where) => (need(options.includes(v), where), v);
+const nullable = (v, where, read) => (v === null || v === undefined ? null : read(v, where));
+const readPair = (v, where) => {
+  need(Array.isArray(v) && v.length === 2, where);
+  return [number(v[0], where), number(v[1], where)];
+};
+const readRir = (v, where) => nullable(v, where, () => oneOf(v, [0, 1, 2], where));
+
+function readSet(raw, at) {
+  const s = readObject(raw, at);
+  return {
+    type: oneOf(s.type, ['warmup', 'work'], `${at}.type`),
+    weight: number(s.weight, `${at}.weight`),
+    value: number(s.value, `${at}.value`),
+    rir: readRir(s.rir, `${at}.rir`),
+    done: oneOf(s.done, [true, false], `${at}.done`),
+    targetRir: nullable(s.targetRir, `${at}.targetRir`, readPair),
+    action: nullable(s.action, `${at}.action`, (v, w) => oneOf(v, ACTIONS, w)),
+    previous: nullable(s.previous, `${at}.previous`, (v, w) => {
+      const p = readObject(v, w);
+      return { weight: number(p.weight, `${w}.weight`), value: number(p.value, `${w}.value`), rir: readRir(p.rir, `${w}.rir`) };
+    }),
+  };
+}
+
+function readEntry(raw, at) {
+  const e = readObject(raw, at);
+  return {
+    exerciseId: text(e.exerciseId, `${at}.exerciseId`, 1),
+    exerciseName: text(e.exerciseName, `${at}.exerciseName`),
+    loadType: oneOf(e.loadType, LOAD_TYPES, `${at}.loadType`),
+    metric: oneOf(e.metric, METRICS, `${at}.metric`),
+    range: readPair(e.range, `${at}.range`),
+    restSeconds: number(e.restSeconds, `${at}.restSeconds`),
+    plannedSets: number(e.plannedSets, `${at}.plannedSets`),
+    note: text(e.note, `${at}.note`),
+    sets: readList(e.sets, `${at}.sets`, readSet),
+  };
+}
+
+function readSlot(raw, at) {
+  const s = readObject(raw, at);
+  const entry = readEntry(s.entry, `${at}.entry`);
+  const options = readList(s.options, `${at}.options`, (v, w) => text(v, w, 1));
+  need(options.includes(entry.exerciseId), `${at}.options`);
+  return { options, setCount: nullable(s.setCount, `${at}.setCount`, number), entry };
+}
+
+function readSession(raw, at) {
+  const s = readObject(raw, at);
+  need(s.schemaVersion === 1, `${at}.schemaVersion`);
+  const date = (v, w) => (need(isDate(v), w), v);
+  return {
+    schemaVersion: 1,
+    id: text(s.id, `${at}.id`, 1),
+    startedAt: date(s.startedAt, `${at}.startedAt`),
+    endedAt: nullable(s.endedAt, `${at}.endedAt`, date),
+    planName: text(s.planName, `${at}.planName`),
+    routineId: text(s.routineId, `${at}.routineId`),
+    routineName: text(s.routineName, `${at}.routineName`),
+    bodyweight: nullable(s.bodyweight, `${at}.bodyweight`, number),
+    blocks: readList(s.blocks, `${at}.blocks`, (b, w) => ({ slots: readList(readObject(b, w).slots, `${w}.slots`, readSlot) })),
+  };
+}
+
+function readActive(raw, at, plan) {
+  const a = readObject(raw, at);
+  const session = readSession(a.session, `${at}.session`);
+  // Drop alternatives the restored plan does not know, so the UI cannot switch to a missing exercise.
+  const known = new Set(plan?.exercises.map((e) => e.id));
+  for (const slot of session.blocks.flatMap((b) => b.slots)) {
+    slot.options = slot.options.filter((id) => id === slot.entry.exerciseId || known.has(id));
+  }
+  const rest = nullable(a.rest, `${at}.rest`, (v, w) => {
+    const r = readObject(v, w);
+    return { endAt: number(r.endAt, `${w}.endAt`), total: number(r.total, `${w}.total`), label: text(r.label, `${w}.label`) };
+  });
+  return { session, rest };
+}
+
+export function validateBackup(raw) {
+  const fail = (...errors) => ({ ok: false, errors });
+  try {
+    if (!isObject(raw) || raw.type !== BACKUP_TYPE) return fail('Sicherung: Das ist keine Sicherungsdatei dieser App.');
+    if (raw.schemaVersion !== 1) return fail('Sicherung: Diese Version wird nicht unterstützt.');
+
+    let plan = null;
+    if (raw.plan != null) {
+      const result = validatePlan(raw.plan);
+      if (!result.ok) return { ok: false, errors: result.errors };
+      plan = result.plan;
+    }
+    const sessions = readList(raw.sessions, 'sessions', readSession);
+    need(new Set(sessions.map((s) => s.id)).size === sessions.length, 'sessions (doppelte ID)');
+    const settings = nullable(raw.settings, 'settings', readObject);
+    const sound = settings?.sound ?? true;
+    need(typeof sound === 'boolean', 'settings.sound');
+    const active = nullable(raw.active, 'active', (v, w) => readActive(v, w, plan));
+    return { ok: true, data: { plan, sessions, settings: { sound }, active } };
+  } catch (error) {
+    return fail(error instanceof BackupError ? error.message : 'Sicherung: Datei konnte nicht gelesen werden.');
+  }
+}
+
+// ---------- CSV ----------
+
+const CSV_HEADER = 'session_id;date;start;duration_min;routine;bodyweight_kg;block;exercise_id;exercise;load_type;' +
+  'set_no;set_type;weight_kg;reps;seconds;rir;note';
+
+const two = (n) => String(n).padStart(2, '0');
+const localDate = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+
+const decimal = (n) => (n == null ? '' : n.toLocaleString('de-DE',
+  { minimumFractionDigits: 1, maximumFractionDigits: 2, useGrouping: false }));
+
+const quote = (cell) => (/[;"\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell);
+// Neutralise spreadsheet formulas in free text.
+const safe = (value) => (/^[=+\-@]/.test(value) ? `'${value}` : String(value));
+
+export function sessionsToCsv(sessions) {
+  const rows = [CSV_HEADER];
+  const oldestFirst = [...sessions].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+  for (const session of oldestFirst) {
+    const start = new Date(session.startedAt);
+    const duration = session.endedAt ? Math.round((Date.parse(session.endedAt) - start) / 60000) : '';
+    session.blocks.forEach((block, b) => {
+      for (const { entry } of block.slots) {
+        const counts = { warmup: 0, work: 0 };
+        for (const set of entry.sets) {
+          if (!set.done) continue;
+          counts[set.type] += 1;
+          const seconds = entry.metric === 'seconds';
+          rows.push([
+            safe(session.id), localDate(start), `${two(start.getHours())}:${two(start.getMinutes())}`, duration,
+            safe(session.routineName), decimal(session.bodyweight), b + 1,
+            safe(entry.exerciseId), safe(entry.exerciseName), entry.loadType,
+            counts[set.type], set.type, decimal(set.weight),
+            seconds ? '' : String(set.value).replace('.', ','), seconds ? String(set.value).replace('.', ',') : '',
+            set.rir ?? '', safe(entry.note),
+          ].map((cell) => quote(String(cell))).join(';'));
+        }
+      }
+    });
+  }
+  return `\uFEFF${rows.join('\r\n')}\r\n`;
+}
+
+export const backupFilename = (date) => `workout-backup-${localDate(date)}.json`;
+export const csvFilename = (date) => `workout-log-${localDate(date)}.csv`;

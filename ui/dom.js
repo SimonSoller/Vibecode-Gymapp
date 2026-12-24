@@ -1,0 +1,114 @@
+// Small DOM helpers: element builder, in-place patching, dialogs and the error banner.
+import { parseNumber } from '../logic.js';
+
+const EVENTS = ['click', 'input', 'change', 'focus', 'blur'];
+
+export function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, val] of Object.entries(props || {})) {
+    if (val === null || val === undefined || val === false) continue;
+    if (key.startsWith('on')) el[key] = val;
+    else if (key === 'value') { el.value = val; el._value = String(val); }
+    else el.setAttribute(key, val === true ? '' : val);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return el;
+}
+
+// Makes `parent`'s children look like `nodes` while keeping existing elements,
+// so focus, caret and scroll position survive a re-render.
+export function patch(parent, nodes) {
+  const old = [...parent.childNodes];
+  const keyed = new Map();
+  for (const node of old) {
+    const key = node.dataset?.key;
+    if (key) keyed.set(key, node);
+  }
+  const used = new Set();
+  const result = nodes.map((next, i) => {
+    const key = next.dataset?.key;
+    const prev = key ? keyed.get(key) : old[i];
+    if (prev && !used.has(prev) && prev.nodeName === next.nodeName && (prev.dataset?.key || '') === (key || '')) {
+      used.add(prev);
+      morph(prev, next);
+      return prev;
+    }
+    return next;
+  });
+  for (const node of old) if (!used.has(node)) node.remove();
+  result.forEach((node, i) => {
+    if (parent.childNodes[i] !== node) parent.insertBefore(node, parent.childNodes[i] || null);
+  });
+}
+
+function morph(prev, next) {
+  if (prev.nodeType === Node.TEXT_NODE) {
+    if (prev.data !== next.data) prev.data = next.data;
+    return;
+  }
+  for (const { name } of [...prev.attributes]) if (!next.hasAttribute(name)) prev.removeAttribute(name);
+  for (const { name, value } of [...next.attributes]) {
+    if (prev.getAttribute(name) !== value) prev.setAttribute(name, value);
+  }
+  for (const ev of EVENTS) prev[`on${ev}`] = next[`on${ev}`];
+  if (prev.tagName === 'TEXTAREA' || prev.tagName === 'INPUT') {
+    if (next._value !== undefined) syncValue(prev, next);
+  } else {
+    patch(prev, [...next.childNodes]);
+  }
+}
+
+function syncValue(prev, next) {
+  const value = next._value;
+  const changed = prev._value !== value;
+  prev._value = value;
+  if (prev.value === value) return;
+  if (document.activeElement !== prev) { prev.value = value; return; }
+  // The focused field keeps what the user typed unless the stored value moved away from it.
+  if (!changed) return;
+  if (prev.inputMode && parseNumber(prev.value) === parseNumber(value)) return;
+  prev.value = value;
+}
+
+export function dialog({ title, text, items, ok = 'OK', cancel = 'Abbrechen', danger = false }) {
+  return new Promise((resolve) => {
+    let result = false;
+    const el = h('dialog', { 'aria-labelledby': 'dialog-title' },
+      h('h2', { id: 'dialog-title' }, title),
+      text && h('p', null, text),
+      items && h('ul', null, items.map((item) => h('li', null, item))),
+      h('div', { class: 'dialog-actions' },
+        cancel && h('button', { type: 'button', class: 'btn', onclick: () => el.close() }, cancel),
+        h('button', {
+          type: 'button',
+          class: `btn ${danger ? 'danger' : 'primary'}`,
+          onclick: () => { result = true; el.close(); },
+        }, ok)));
+    el.addEventListener('close', () => { el.remove(); resolve(result); });
+    document.body.append(el);
+    el.showModal();
+  });
+}
+
+export function showError(message, error) {
+  if (error) console.error(message, error);
+  const box = document.getElementById('error');
+  const detail = error?.message ? ` (${error.message})` : '';
+  box.querySelector('span').textContent = message + detail;
+  box.hidden = false;
+}
+
+export function hideError() {
+  document.getElementById('error').hidden = true;
+}
+
+export function toast(message) {
+  const box = document.getElementById('toast');
+  box.textContent = message;
+  box.classList.add('visible');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { box.classList.remove('visible'); box.textContent = ''; }, 3000);
+}

@@ -1,0 +1,159 @@
+// IndexedDB persistence. All operations run one at a time in call order, so a
+// late saveActive can never overtake finishActive or replaceAll.
+
+const DB_NAME = 'workout-tracker';
+const DB_VERSION = 1;
+const DEFAULT_SETTINGS = { sound: true };
+
+let connection = null; // Promise<IDBDatabase>, null when it has to be (re)opened
+let queue = Promise.resolve();
+
+function open() {
+  if (connection) return connection;
+  const opening = new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = (event) => {
+      const db = request.result;
+      switch (event.oldVersion) {
+        case 0:
+          db.createObjectStore('kv');
+          db.createObjectStore('sessions', { keyPath: 'id' });
+        // future migrations: add cases below and fall through
+      }
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      const forget = () => { if (connection === opening) connection = null; };
+      db.onversionchange = () => { db.close(); forget(); };
+      db.onclose = forget;
+      resolve(db);
+    };
+    request.onerror = () => {
+      if (connection === opening) connection = null;
+      reject(request.error);
+    };
+  });
+  connection = opening;
+  return opening;
+}
+
+// One transaction. `work` issues the requests and may return a function that
+// yields the result once the transaction has completed.
+async function transact(stores, mode, work) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, mode);
+    let result;
+    tx.oncomplete = () => resolve(result?.());
+    tx.onabort = () => reject(tx.error ?? new DOMException('Transaction aborted', 'AbortError'));
+    try {
+      result = work(tx);
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
+// iOS may kill the connection without notice: reopen and retry once.
+// Every operation here is idempotent, so repeating it is safe.
+function run(stores, mode, work) {
+  const task = queue.then(async () => {
+    try {
+      return await transact(stores, mode, work);
+    } catch (error) {
+      if (error?.name !== 'InvalidStateError' && error?.name !== 'UnknownError') throw error;
+      connection?.then((db) => db.close(), () => {});
+      connection = null;
+      return transact(stores, mode, work);
+    }
+  });
+  queue = task.catch(() => {});
+  return task;
+}
+
+const readKey = (key) => run('kv', 'readonly', (tx) => {
+  const request = tx.objectStore('kv').get(key);
+  return () => request.result ?? null;
+});
+
+// Values are copied at call time; later changes by the caller are not written.
+async function writeKey(key, value) {
+  const copy = structuredClone(value);
+  await run('kv', 'readwrite', (tx) => { tx.objectStore('kv').put(copy, key); });
+}
+
+const newestFirst = (sessions) =>
+  sessions.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+
+export const getPlan = () => readKey('plan');
+export const savePlan = (plan) => writeKey('plan', plan);
+export const getActive = () => readKey('active');
+export const saveActive = (active) => writeKey('active', active);
+export const saveSettings = (settings) => writeKey('settings', settings);
+
+export async function getSettings() {
+  return { ...DEFAULT_SETTINGS, ...(await readKey('settings')) };
+}
+
+export async function clearActive() {
+  await run('kv', 'readwrite', (tx) => { tx.objectStore('kv').delete('active'); });
+}
+
+export const getSessions = () => run('sessions', 'readonly', (tx) => {
+  const request = tx.objectStore('sessions').getAll();
+  return () => newestFirst(request.result);
+});
+
+export async function saveSession(session) {
+  const copy = structuredClone(session);
+  await run('sessions', 'readwrite', (tx) => { tx.objectStore('sessions').put(copy); });
+}
+
+export async function deleteSession(id) {
+  await run('sessions', 'readwrite', (tx) => { tx.objectStore('sessions').delete(id); });
+}
+
+export async function finishActive(session) {
+  const copy = structuredClone(session);
+  await run(['kv', 'sessions'], 'readwrite', (tx) => {
+    tx.objectStore('sessions').put(copy);
+    tx.objectStore('kv').delete('active');
+  });
+}
+
+export const exportAll = () => run(['kv', 'sessions'], 'readonly', (tx) => {
+  const kv = tx.objectStore('kv');
+  const plan = kv.get('plan');
+  const settings = kv.get('settings');
+  const active = kv.get('active');
+  const sessions = tx.objectStore('sessions').getAll();
+  return () => ({
+    plan: plan.result ?? null,
+    sessions: newestFirst(sessions.result),
+    settings: { ...DEFAULT_SETTINGS, ...settings.result },
+    active: active.result ?? null,
+  });
+});
+
+export async function replaceAll(data) {
+  const { plan, sessions, settings, active } = structuredClone(data);
+  await run(['kv', 'sessions'], 'readwrite', (tx) => {
+    const kv = tx.objectStore('kv');
+    const store = tx.objectStore('sessions');
+    kv.clear();
+    store.clear();
+    if (plan) kv.put(plan, 'plan');
+    if (settings) kv.put(settings, 'settings');
+    if (active) kv.put(active, 'active');
+    for (const session of sessions) store.put(session);
+  });
+}
+
+export async function requestPersistence() {
+  try {
+    return (await navigator.storage.persisted()) || (await navigator.storage.persist());
+  } catch {
+    return false;
+  }
+}

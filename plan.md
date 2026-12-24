@@ -2,7 +2,7 @@
 
 Leichtgewichtige, offline-fähige Web-App zum Protokollieren von Krafttraining auf dem iPhone, mit Pausentimer, „Vorher“-Werten und Progressionsempfehlungen.
 
-**Status:** Konzept, noch keine Umsetzung. Zuerst entsteht die App, der persönliche Trainingsplan folgt später und liegt nicht in diesem Repo.
+**Status:** Die erste Version (Phase 1) ist gebaut und in Chromium getestet, der Test auf dem iPhone steht noch aus. Der persönliche Trainingsplan folgt später und liegt nicht in diesem Repo.
 
 ## 1. Grundsätze
 
@@ -152,10 +152,10 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 
 ## 6. Technik
 
-- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `logic.js`, `db.js`, `sw.js`, `manifest.webmanifest`, Icons.
-- `logic.js` enthält Progression und Berechnungen ohne Zugriff auf Oberfläche oder Speicher und wird automatisiert getestet.
+- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `formats.js`, `db.js`, `sw.js`, `manifest.webmanifest`, Icons.
+- `logic.js` (Progression) und `formats.js` (Plan-Prüfung, Sicherung, CSV) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
 - **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.
-- **Service Worker** für den Offline-Betrieb. Neue Versionen werden nie während eines Trainings aktiv.
+- **Service Worker** für den Offline-Betrieb. Ein Update unterbricht nie ein geöffnetes Training; es wird auf der Startseite angeboten oder beim nächsten vollständigen Neustart der App aktiv.
 - Dunkles Design, große Tippflächen, Eingabefelder akzeptieren das Dezimalkomma.
 - Hosting über GitHub Pages. Die Adresse soll sich nicht mehr ändern, weil der Speicher an sie gebunden ist.
 - Erst auf dem Home-Bildschirm installieren, dann eintragen: Safari und die installierte App haben getrennte Speicher.
@@ -167,11 +167,11 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 - [ ] Offline-Start, Wake Lock, Ton bei laufender Musik und Teilen einer Datei prüfen
 
 ### Phase 1 – Erste Version
-- [ ] Datenmodell, Speicher, Plan-Import und Demo-Plan
-- [ ] Trainingsansicht mit „Vorher“-Werten und Pausentimer
-- [ ] Progressionsempfehlungen mit Tests
-- [ ] Verlauf und Korrekturen
-- [ ] Manuelle Sicherung, Wiederherstellung und CSV-Export
+- [x] Datenmodell, Speicher, Plan-Import und Demo-Plan
+- [x] Trainingsansicht mit „Vorher“-Werten und Pausentimer
+- [x] Progressionsempfehlungen mit Tests
+- [x] Verlauf und Korrekturen
+- [x] Manuelle Sicherung, Wiederherstellung und CSV-Export
 
 ### Phase 2 – Persönlicher Plan
 - [ ] Übungen, Startgewichte, Gewichtsstufen und Kurzvariante festlegen
