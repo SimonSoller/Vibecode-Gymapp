@@ -28,8 +28,10 @@ appTest('the first time: the weight is estimated, the next set gets a computed o
   await app.exercise(KNEE).getByText('Ziel 6–10 Wdh · weiter bis RIR 0–1').waitFor();
   await field(app, 'Gewicht (kg)').fill('20');
   await field(app, 'Wiederholungen').fill('12');
+  const buttons = app.button(/^Vorschlag übernehmen/);
+  assert.equal(await buttons.count(), 0, 'no weight is not a suggestion');
   await open(app, 'Satz 1');
-  assert.doesNotMatch((await workSets(app))[0], /schätzen/, 'a weight is entered');
+  assert.deepEqual(await workSets(app), ['Satz 1: 20 kg × 12, Ziel RIR 0–1', 'Satz 2: 20 kg × 6, Ziel RIR 0']);
 
   await app.check(KNEE, 'Satz 1');
   assert.equal((await workSets(app))[1], 'Satz 2: 20 kg × 6, Ziel RIR 0, Vorschlag: 22,5 kg × 7');

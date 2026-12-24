@@ -192,7 +192,10 @@ test('lighter only if the first work set was below the range twice with the same
 test('lighter: at most three steps; a lighter set keeps its weight; assistance goes up', () => {
   const twice = (o, sets) => suggest(o, [h(sets), h(sets, 7)]);
   assert.deepEqual(twice({}, same(100, 1)), all(92.5, 3, 'decrease'));
-  assert.deepEqual(twice({}, [[60, 6], [50, 9]]).map(([weight]) => weight), [55, 50, 50]);
+  // A set as light already takes its own next step.
+  assert.deepEqual(twice({}, [[60, 6], [50, 9]]),
+    [[55, 9, 'decrease'], [50, 10, 'plus-one'], [50, 10, 'plus-one']]);
+  assert.deepEqual(twice({}, [[60, 6], [55, 9]])[1], [55, 10, 'plus-one']);
   assert.deepEqual(twice({ loadType: 'assisted', weightStep: 5 }, same(20, 6)).map(([weight]) => weight), [25, 25, 25]);
   assert.deepEqual(twice({ metric: 'seconds', range: [30, 60] }, same(10, 20)), all(7.5, 30, 'decrease'));
 });
@@ -269,6 +272,21 @@ test('adapt: nothing to go by', () => {
   unchanged({}, lastTime, today(1, [[60, 0], ...open]));
   unchanged({}, lastTime, today(1, [[0, 10], ...open]));
   unchanged({ metric: 'seconds', range: [30, 60] }, [], today(1, [[20, 60], [20, 30], [20, 30]]));
+});
+
+test('adapt: last time without any load counts as no last time', () => {
+  const none = [h(same(0, 10))];
+  assert.deepEqual(brief(adapt({}, none, today(1, [[20, 10], [0, 10], [0, 10]])).next).slice(1),
+    Array(2).fill([20, 10, 'adapted']));
+  // Also for a single later set.
+  const one = [h([[20, 10], [0, 10], [20, 10]])];
+  assert.deepEqual(brief(adapt({}, one, today(1, [[20, 6], [0, 10], [20, 10]])).next)[1], [20, 6, 'adapted']);
+});
+
+test('adapt: rising sets stay rising', () => {
+  const rising = [h([[40, 10], [50, 10], [60, 10]])];
+  const { next } = adapt({}, rising, today(1, [[35, 10], [50, 10], [60, 10]]));
+  assert.deepEqual(brief(next).slice(1), [[45, 8, 'adapted'], [55, 8, 'adapted']]);
 });
 
 test('adapt: only the sets after the last done one', () => {

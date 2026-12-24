@@ -204,12 +204,12 @@ function afterFailures(exercise, m, history, previous) {
     if (seconds || m.repsAt(strength, weight) >= lo) break;
   }
   if (weight === first.weight) return null;
-  return previous.map((p) => ({
-    // A set that was lighter already keeps its weight.
-    weight: m.load(p.weight) > m.load(weight) ? weight : p.weight,
-    value: seconds ? lo : Math.max(1, Math.min(hi, m.repsAt(m.strength(p), weight))),
-    action: 'decrease',
-  }));
+  return previous.map((p) => {
+    // A set that was as light already goes on as usual.
+    if (m.load(p.weight) <= m.load(weight)) return progress(exercise, m, p);
+    const value = seconds ? lo : Math.max(1, Math.min(hi, m.repsAt(m.strength(p), weight)));
+    return { weight, value, action: 'decrease' };
+  });
 }
 
 /** About 10 % less load, with repetitions to match the lost strength. @returns {Suggestion} */
@@ -275,8 +275,10 @@ export function adaptSets(exercise, history, sets, base, { bodyweight = null } =
   const m = measure(exercise, bodyweight);
   const today = m.strength(sets[j]);
   if (!(today > 0)) return base;
+  // A set without any load last time says nothing: as if there was none.
+  const lastStrength = (i) => (history.length ? m.strength(lastOf(history, i)) : 0);
   // How today compares with the same set last time; null the first time.
-  const form = history.length ? today / m.strength(lastOf(history, j)) : null;
+  const form = lastStrength(j) > 0 ? today / lastStrength(j) : null;
   // Negated, so that NaN counts as no difference; EPS, as 42 to 40 kg is 5 %, not more.
   if (form !== null && !(Math.abs(form - 1) > FORM_TOLERANCE + EPS)) return base;
 
@@ -285,11 +287,13 @@ export function adaptSets(exercise, history, sets, base, { bodyweight = null } =
   return base.map((b, i) => {
     if (i <= j) return b;
     // The first time today's set is all there is to go by. Later each set keeps its own fatigue.
-    const strength = form === null
-      ? today
-      : m.strength(lastOf(history, i)) * Math.min(FORM_MAX, Math.max(FORM_MIN, form));
-    let weight = form === null ? sets[j].weight : b.weight;
-    if (lastWeight !== null && m.load(lastWeight) < m.load(weight)) weight = lastWeight;
+    const before = form === null ? 0 : lastStrength(i);
+    const strength = before > 0 ? before * Math.min(FORM_MAX, Math.max(FORM_MIN, form)) : today;
+    let weight = before > 0 ? b.weight : sets[j].weight;
+    // A lighter weight is kept, unless this set was to be heavier than the one before: rising sets stay so.
+    if (lastWeight !== null && m.load(lastWeight) < m.load(weight) && m.load(b.weight) <= m.load(base[i - 1].weight)) {
+      weight = lastWeight;
+    }
     let reps = m.repsAt(strength, weight);
     // Heavier while the set would end above the range.
     for (let step = 0; step < 10 && reps > hi; step += 1) {
@@ -300,7 +304,7 @@ export function adaptSets(exercise, history, sets, base, { bodyweight = null } =
       reps = then;
     }
     // Lighter only if clearly short of the goal, then until it is reached.
-    const least = form === null ? lo : Math.min(lo, b.value);
+    const least = before > 0 ? Math.min(lo, b.value) : lo;
     if (reps < least - 2) {
       for (let step = 0; step < 10 && reps < least; step += 1) {
         const next = m.lighter(weight);

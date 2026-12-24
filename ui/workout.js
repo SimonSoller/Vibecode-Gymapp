@@ -129,11 +129,15 @@ function setChanged(app, pos) {
   changed(app);
 }
 
+// The first time with no weight to start from, there is nothing to suggest.
+const offers = (entry, set) => !!set.suggestion
+  && !(set.action === 'start' && !set.suggestion.weight && ['external', 'assisted'].includes(entry.loadType));
+
 // Takes over the suggestions for this set and the later open ones of the same type.
 function applySuggestions(app, pos) {
   const { entry } = slotAt(app, pos);
   for (const set of entry.sets.slice(pos.i)) {
-    if (set.type === entry.sets[pos.i].type && !set.done && set.suggestion) {
+    if (set.type === entry.sets[pos.i].type && !set.done && offers(entry, set)) {
       Object.assign(set, { weight: set.suggestion.weight, value: set.suggestion.value });
     }
   }
@@ -163,7 +167,7 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
   const name = setName(entry, pos.i);
   const warmup = set.type === 'warmup';
   const open = samePos(ui.open, pos);
-  const suggested = !set.done && set.suggestion && !sameLoad(set, set.suggestion) && formatSet(entry, set.suggestion);
+  const suggested = !set.done && offers(entry, set) && !sameLoad(set, set.suggestion) && formatSet(entry, set.suggestion);
   const edited = set.previous && !sameLoad(set, set.previous);
   const records = best?.set === set ? best.records : null;
   const exercise = app.exercise(entry.exerciseId);
