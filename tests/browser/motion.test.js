@@ -248,7 +248,7 @@ appTest('with reduced motion the rest bar still shows what is left', { clock: 'i
 appTest('screens and charts move only when they come on screen within the app', async (app) => {
   await app.seed({ sessions: sessions() });
   const bar = app.page.getByRole('navigation');
-  assert.ok((await clickAndSee(app.button('Auswertung', bar))).includes('screen'));
+  assert.deepEqual(await clickAndSee(app.button('Auswertung', bar)), [], 'the marker is a transition');
   await still(app);
   assert.deepEqual(await clickAndSee(app.button('Gesamt')), []);
   assert.ok((await clickAndSee(app.button(/^Kniebeuge /))).includes('screen'));
@@ -260,6 +260,37 @@ appTest('screens and charts move only when they come on screen within the app', 
   await app.back();
   await app.heading('Auswertung').waitFor();
   assert.deepEqual(await running(app), [], 'the system animates its own back gesture');
+  await app.button(/^Kniebeuge /).click();
+  await still(app);
+  await app.button('Auswertung', bar).click(); // the open tab leads back to its list, through the history
+  await app.page.waitForFunction(() => document.getAnimations().some((a) => a.id === 'screen'));
+});
+
+/** The charts that have animations, moving or waiting. */
+const moving = (app) => app.page.evaluate(() => [...document.querySelectorAll('.chart, .radar, .figure')]
+  .filter((el) => el.getAnimations({ subtree: true }).some((a) => a.id === 'chart'))
+  .map((el) => el.getAttribute('class').split(' ')[0]));
+
+appTest('each chart draws itself only once; another exercise has its own', async (app) => {
+  await app.seed({ sessions: sessions() });
+  const allSeen = async () => {
+    for (const selector of await moving(app)) await seen(app, `.${selector}`);
+    await app.page.waitForFunction(() => !document.getAnimations().some((a) => a.id === 'chart'));
+  };
+  await app.tab('Auswertung');
+  assert.deepEqual(await moving(app), ['figure', 'radar']);
+  await allSeen();
+  await app.button(/^Kniebeuge /).click();
+  assert.deepEqual(await moving(app), ['chart', 'figure']);
+  await allSeen();
+  await app.click('‹ Auswertung');
+  await app.heading('Auswertung').waitFor();
+  assert.deepEqual(await moving(app), []);
+  await app.button(/^Kniebeuge /).click();
+  assert.deepEqual(await moving(app), []);
+  await app.click('‹ Auswertung');
+  await app.button(/^Kabelrudern /).click();
+  assert.deepEqual(await moving(app), ['chart', 'figure']);
 });
 
 /** Per chart of the page, the states of its animations. */

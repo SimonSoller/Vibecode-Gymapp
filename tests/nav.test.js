@@ -300,11 +300,11 @@ test('render learns which kind of change of screen it draws, none for the back g
   nav.open({ statsId: 'e' });
   nav.tab('stats'); // the tab of the detail leads to its list
   arrive();
-  assert.equal(last(), 'tab');
+  assert.equal(last(), 'back');
   nav.open({ statsId: 'e' });
   history.back(); // the system's own
   arrive();
   assert.equal(last(), undefined);
   nav.finish('t');
-  assert.equal(last(), 'tab');
+  assert.equal(last(), 'new');
 });

@@ -242,3 +242,31 @@ appTest('deleting all trainings needs two confirmations and keeps plan and runni
   await app.tab('Training');
   await page.getByText('1/7 Sätze').waitFor();
 });
+
+appTest('one training gives best marks but no curve; the second one does', async (app) => {
+  const { page } = app;
+  await stats(app, sessions().slice(0, 2));
+  await openStats(app, 'Liegestütz');
+  await page.getByText('Ab dem zweiten Training entsteht hier eine Kurve.').waitFor();
+  assert.equal(await page.getByRole('group', { name: 'Kurve wählen' }).count(), 0);
+  assert.equal(await page.getByRole('img', { name: / von .* bis / }).count(), 0);
+  assert.match(await text(app.main()), /Bestleistungen Maximalkraft 72,8 kg/);
+  await app.click('‹ Auswertung');
+  await openStats(app, 'Kniebeuge');
+  await page.getByRole('img', { name: /^Maximalkraft von / }).waitFor();
+  assert.equal(await page.getByText('Ab dem zweiten Training').count(), 0);
+});
+
+appTest('a finished training says once how to change a set', async (app) => {
+  const { page } = app;
+  await app.seed({ sessions: sessions() });
+  await app.tab('Verlauf');
+  await app.button(/06\.03\.2026/).click();
+  const tip = page.getByText('Tippe auf einen Satz, um ihn zu ändern.');
+  assert.equal(await tip.count(), 1);
+  assert.ok((await tip.boundingBox()).y < (await app.heading('Kniebeuge', 2).boundingBox()).y);
+  const row = app.button(/^Satz 1 bearbeiten: /).first();
+  assert.doesNotMatch(await row.innerText(), /Ändern/);
+  await row.click();
+  await app.button(/^Satz 1 schließen: /).getByText('Fertig').waitFor();
+});

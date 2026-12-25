@@ -115,6 +115,7 @@ function renderDetail(app, session) {
           },
           onblur: (e) => { e.target.value = e.target._value; e.target.removeAttribute('aria-invalid'); },
         }))),
+    h('p', { class: 'muted', 'data-key': 'tip' }, 'Tippe auf einen Satz, um ihn zu ändern.'),
     ...session.blocks.map((block, b) => h('article', {
       class: `card block${block.slots.length > 1 ? ' superset' : ''}`, 'data-key': `${session.id}-block-${b}`,
     },
@@ -141,7 +142,7 @@ function renderDetail(app, session) {
             },
             h('span', { class: 'badge' }, set.type === 'warmup' ? 'W' : name.replace('Satz ', '')),
             h('span', { class: 'set-text' }, h('span', null, figures(formatSet(entry, set)))),
-            h('span', { class: 'edit' }, open ? 'Fertig' : 'Ändern')),
+            open && h('span', { class: 'edit' }, 'Fertig')),
             open && setFields({
               entry, set, exercise: app.exercise(entry.exerciseId), linked: () => [], onChange: save,
             }),

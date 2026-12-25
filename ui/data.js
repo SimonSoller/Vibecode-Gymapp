@@ -115,7 +115,7 @@ export function renderData(app) {
         ? button('Plan bearbeiten', () => app.nav.open({ editor: true }), { disabled: !!active })
         : button('Eigenen Plan erstellen', () => createOwnPlan(app), { disabled: !!active }),
       button('Plan importieren', () => importPlan(app), { disabled: !!active }),
-      button('Demo-Plan laden', () => loadDemoPlan(app), { disabled: !!active })),
+      !plan && button('Demo-Plan laden', () => loadDemoPlan(app), { disabled: !!active })),
     h('section', { class: 'card', 'data-key': 'backup' },
       h('h2', null, 'Sicherung'),
       h('p', { class: 'muted' }, app.state.lastBackup

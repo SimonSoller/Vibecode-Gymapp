@@ -309,7 +309,8 @@ export class App {
   }
 
   async tab(name) {
-    await this.click(name, this.page.getByRole('navigation', { name: 'Bereiche' }));
+    // The training tab says more while a workout runs behind another one.
+    await this.click(new RegExp(`^${name}(,|$)`), this.page.getByRole('navigation', { name: 'Bereiche' }));
     await this.heading(name === 'Training' ? undefined : name).first().waitFor();
   }
 
