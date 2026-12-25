@@ -57,6 +57,8 @@ async function inspector(app) {
   return {
     bad,
     async view(name) {
+      // A detail slides in from the side: measured where it comes to rest.
+      await app.main().evaluate((main) => Promise.all(main.getAnimations().map((a) => a.finished)));
       for (const width of WIDTHS) {
         await app.page.setViewportSize({ width, height: 700 });
         bad.push(...(await app.page.evaluate(problems)).map((p) => `${name} at ${width} px: ${p}`));
