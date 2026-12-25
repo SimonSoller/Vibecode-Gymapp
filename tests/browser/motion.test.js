@@ -396,7 +396,7 @@ const tapAndSee = (locator) => locator.evaluate((el) => {
   el.click();
   return document.getAnimations().filter((a) => ['roll', 'tick', 'wave'].includes(a.id)).map((a) => {
     const { target } = a.effect;
-    if (a.id === 'tick') return { id: 'tick', in: target.closest('button').textContent.slice(0, 22) };
+    if (a.id === 'tick') return { id: 'tick', in: target.closest('button').textContent.slice(0, 11) };
     if (a.id === 'wave') {
       return { id: 'wave', set: target.querySelector('.badge').textContent, delay: a.effect.getTiming().delay };
     }
@@ -412,7 +412,7 @@ appTest('taking over rolls what changed, draws the tick and runs a wave over the
   await still(app);
   const seen = await tapAndSee(offered(app));
   assert.deepEqual(of(seen, 'roll'), [{ field: 'Wiederholungen', from: 'below' }], 'the weight stays');
-  assert.deepEqual(of(seen, 'tick'), [{ in: 'Vorschlag übernommen: ' }]);
+  assert.deepEqual(of(seen, 'tick'), [{ in: 'Übernommen:' }]);
   assert.deepEqual(of(seen, 'wave'), [{ set: '2', delay: 120 }, { set: '4', delay: 190 }], 'set 3 had it already');
   await still(app);
   assert.deepEqual(await running(app), []);
@@ -432,7 +432,7 @@ appTest('numbers roll from above when they shrink, and no wave without other cha
 appTest('the tick is simply there when plus, minus or the start make a set equal its suggestion', async (app) => {
   await takeOver(app);
   const knee = app.exercise(KNEE);
-  const taken = app.button(/^Vorschlag übernommen: /, knee);
+  const taken = app.button(/^Übernommen: /, knee);
   const quiet = async () => {
     await taken.waitFor();
     assert.equal(await taken.locator('svg[aria-hidden="true"]').count(), 1);
@@ -461,5 +461,5 @@ appTest('with reduced motion taking over moves nothing', async (app) => {
   await takeOver(app);
   await app.set(KNEE, 'Satz 1').click();
   assert.deepEqual(await tapAndSee(offered(app)), []);
-  assert.equal(await app.button(/^Vorschlag übernommen: /, app.exercise(KNEE)).locator('svg').count(), 1);
+  assert.equal(await app.button(/^Übernommen: /, app.exercise(KNEE)).locator('svg').count(), 1);
 });

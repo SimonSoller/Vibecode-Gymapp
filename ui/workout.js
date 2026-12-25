@@ -189,6 +189,18 @@ function bestOf(app, exerciseId) {
   return finder.find(active.session, exerciseId);
 }
 
+// The value moves to the next line as a whole. The offered text stays behind the shorter taken one, unseen, so
+// that the button keeps its height. It is drawn by CSS only, so that it is not part of the button's text.
+function suggestionLabel(value, taken) {
+  const offer = 'Vorschlag übernehmen: ';
+  const whole = (props, text) => h('span', { class: 'suggestion-value', ...props }, text);
+  return h('span', { class: 'suggestion-label' },
+    h('span', { class: 'suggestion-room', 'aria-hidden': 'true' },
+      h('span', { 'data-text': offer }), whole({ 'data-text': value })),
+    h('span', { class: 'suggestion-text' },
+      taken ? [h('span', { class: 'together' }, tick(), 'Übernommen:'), ' '] : offer, whole({}, value)));
+}
+
 // Sets are plain rows; tapping one opens the fields to change it.
 /**
  * @param {App} app
@@ -257,13 +269,11 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     records && h('p', { class: 'record', 'data-key': 'record' }, `★ Neuer Bestwert: ${records
       .map(({ metric, value }) => `${METRIC_NAMES[metric]} ${formatValue(metric, value, entry.loadType)}`).join(', ')}`),
     set.previous && h('p', { class: 'muted' }, `Vorher: ${formatSet(entry, set.previous)}`),
-    // Stays when taken over, so that the buttons below do not move under the finger. The label reserves the
-    // room of its longer wording and the tick, so that it wraps the same way in both.
+    // Stays when taken over, so that the buttons below do not move under the finger.
     offered && h('button', {
       type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', disabled: taken,
       onclick: () => applySuggestions(app, pos),
-    }, h('span', { class: 'suggestion-label', 'data-longest': `Vorschlag übernommen: ${offered}` },
-      h('span', null, taken && tick(), `Vorschlag ${taken ? 'übernommen' : 'übernehmen'}: ${offered}`)),
+    }, suggestionLabel(offered, taken),
     !warmup && h('small', null, hint(entry, set.action, heavier))),
     setFields({
       entry, set, exercise, linked: () => linkedSets(entry, pos.i), onChange: () => setChanged(app, pos),
