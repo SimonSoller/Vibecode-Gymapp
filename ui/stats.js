@@ -7,7 +7,7 @@ import { lineChart, radarChart, sparkline } from './chart.js';
 import { h, longList, svg } from './dom.js';
 import { bodyFigure, roleFigure } from './figure.js';
 import { growBars } from './motion.js';
-import { METRIC_NAMES, formatDate, formatValue, grouped, signed } from './parts.js';
+import { METRIC_NAMES, figures, formatDate, formatValue, grouped, signed, tile } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
 /** @typedef {import('../types.js').Stats} Stats */
@@ -190,7 +190,6 @@ function exerciseMuscles(app, { id, name }) {
 function renderOverview(app, stats) {
   const { sessions } = app.state;
   const totals = overview(sessions, stats, Date.now());
-  const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, value), h('span', null, label));
   return [
     h('h1', { 'data-key': 'title' }, 'Auswertung'),
     h('section', { class: 'card tiles', 'data-key': 'totals' },
@@ -271,7 +270,7 @@ function renderExercise(app, exercise) {
         onclick: () => { ui.statsMetric = m; app.render(); },
       }, METRIC_NAMES[m]))),
       h('p', { class: 'readout', 'data-key': 'readout', 'aria-live': 'polite' },
-        h('strong', null, value(shown)), h('span', { class: 'muted' }, formatDate(shown.startedAt))),
+        h('strong', null, figures(value(shown))), h('span', { class: 'muted' }, formatDate(shown.startedAt))),
       lineChart({
         points: points.map((p) => ({ id: p.sessionId, time: Date.parse(p.startedAt), value: p.values[metric] })),
         selected: shown.sessionId,
@@ -284,7 +283,7 @@ function renderExercise(app, exercise) {
       h('h2', null, 'Bestleistungen'),
       h('dl', null, metrics.map((m) => h('div', null,
         h('dt', null, METRIC_NAMES[m]),
-        h('dd', null, h('strong', null, formatValue(m, records[m].value, loadType)), h('small', null, formatDate(records[m].startedAt)))))),
+        h('dd', null, h('strong', null, figures(formatValue(m, records[m].value, loadType))), h('small', null, formatDate(records[m].startedAt)))))),
       changes?.length > 0 && h('p', { class: 'since' }, `Seit Beginn: ${changes.join(' · ')}${progress.days > 0 ? ` in ${period(progress.days)}` : ''}`)),
     exerciseMuscles(app, exercise),
     h('h2', { 'data-key': 'all' }, 'Alle Trainings'),

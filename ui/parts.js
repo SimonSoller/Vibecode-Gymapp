@@ -35,6 +35,34 @@ export function formatValue(metric, value, loadType) {
   return `${formatNumber(value)} s`;
 }
 
+// Runs that must not break across lines: a number with its unit, „× 12“ and the RIR.
+const GROUP = /(@ \d\+? RIR|× \d+(?:[.,]\d+)*(?: s\b)?|[+−±]?\d+(?:[.,]\d+)*(?: (?:kg|Wdh|s\b|%))?)/;
+const NUMBER = /([+−±]?\d+(?:[.,]\d+)*)/;
+
+/**
+ * A formatted set or value cut into numbers and the rest (units and signs); joined, it is the same text.
+ * @param {string} text
+ * @returns {{ keep: boolean, parts: { num: boolean, text: string }[] }[]} `keep`: stays on one line
+ */
+export function splitFigures(text) {
+  return text.split(GROUP).map((run, i) => {
+    const keep = i % 2 === 1;
+    // The number in „@ 1 RIR“ is a note, not a value.
+    const pieces = run.startsWith('@') ? [run] : run.split(NUMBER);
+    return { keep, parts: pieces.map((piece, k) => ({ num: k % 2 === 1, text: piece })).filter((p) => p.text) };
+  }).filter((group) => group.parts.length);
+}
+
+/** `text` as nodes, numbers large and units small. */
+export function figures(text) {
+  return splitFigures(String(text)).map(({ keep, parts }) => {
+    const nodes = parts.map((p) => (p.text.trim() ? h('span', { class: p.num ? 'num' : 'unit' }, p.text) : p.text));
+    return keep ? h('span', { class: 'together' }, nodes) : nodes;
+  });
+}
+
+export const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, figures(value)), h('span', null, label));
+
 export const WEIGHT_LABEL = {
   external: 'Gewicht (kg)',
   bodyweight: 'Zusatzgewicht (kg)',

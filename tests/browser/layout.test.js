@@ -42,7 +42,7 @@ function problems() {
   }
   for (const tab of document.querySelectorAll('nav button')) {
     const range = document.createRange();
-    range.selectNodeContents(tab);
+    range.selectNodeContents([...tab.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.data.trim())); // not the icon
     const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
     if (lines.size !== 1 || tab.scrollWidth > tab.clientWidth) found.push(`tab ${tab.textContent} does not fit on one line`);
   }

@@ -12,6 +12,8 @@ function build(el, props, ...children) {
     if (val === null || val === undefined || val === false) continue;
     if (key.startsWith('on')) el[key] = val;
     else if (key === 'value') { el.value = val; el._value = String(val); }
+    // Custom properties for style.css. The security policy blocks the style attribute, not setProperty.
+    else if (key === 'vars') for (const [name, v] of Object.entries(val)) el.style.setProperty(name, v);
     else el.setAttribute(key, val === true ? '' : val);
   }
   for (const child of children.flat(Infinity)) {
@@ -57,16 +59,23 @@ function morph(prev, next) {
     if (prev.data !== next.data) prev.data = next.data;
     return;
   }
-  for (const { name } of [...prev.attributes]) if (!next.hasAttribute(name)) prev.removeAttribute(name);
+  for (const { name } of [...prev.attributes]) if (name !== 'style' && !next.hasAttribute(name)) prev.removeAttribute(name);
   for (const { name, value } of [...next.attributes]) {
-    if (prev.getAttribute(name) !== value) prev.setAttribute(name, value);
+    if (name !== 'style' && prev.getAttribute(name) !== value) prev.setAttribute(name, value);
   }
+  if (prev.hasAttribute('style') || next.hasAttribute('style')) morphStyle(prev.style, next.style);
   for (const ev of EVENTS) prev[`on${ev}`] = next[`on${ev}`];
   if (prev.tagName === 'TEXTAREA' || prev.tagName === 'INPUT') {
     if (next._value !== undefined) syncValue(prev, next);
   } else {
     patch(prev, [...next.childNodes]);
   }
+}
+
+// Property by property: copying the style attribute would break the security policy.
+function morphStyle(prev, next) {
+  for (const name of [...prev]) if (!next.getPropertyValue(name)) prev.removeProperty(name);
+  for (const name of [...next]) prev.setProperty(name, next.getPropertyValue(name));
 }
 
 function syncValue(prev, next) {
