@@ -96,3 +96,57 @@ for (const [days, ago] of [[59, '59 Tagen'], [95, '3 Monaten']]) {
     assert.match(await app.button(/^Vorschlag übernehmen/).textContent(), /Nach langer Pause leichter anfangen/);
   });
 }
+
+for (const width of [390, 320]) {
+  appTest(`the suggestion button keeps its place, so nothing below it moves (${width} px)`, async (app) => {
+    const { page } = app;
+    await page.setViewportSize({ width, height: 844 });
+    // After a week Satz 1 is offered one repetition more; its warm-up equals its suggestion from the start.
+    await start(app, [squats(7, [[30, 8], [30, 8]])]);
+    const knee = app.exercise(KNEE);
+    const suggestion = app.button(/^Vorschlag über/, knee);
+    const taken = app.button(/^Vorschlag übernommen: /, knee);
+    const offered = app.button(/^Vorschlag übernehmen: /, knee);
+    const plus = ['Gewicht (kg) erhöhen', 'Wiederholungen erhöhen'].map((name) => app.button(name, knee));
+    const places = async () => {
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+      return Promise.all([suggestion, ...plus].map((button) => button.boundingBox()));
+    };
+    const unmoved = async (before, message) => {
+      (await places()).forEach((box, i) => {
+        for (const side of ['x', 'y', 'width', 'height']) {
+          assert.ok(Math.abs(box[side] - before[i][side]) < 1, `${message}: ${side} of button ${i} ${before[i][side]} → ${box[side]}`);
+        }
+      });
+    };
+    const centre = () => plus[0].evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const plusMinus = async (before) => {
+      for (const field of ['Gewicht (kg)', 'Wiederholungen']) {
+        await app.click(`${field} erhöhen`, knee);
+        assert.ok(await offered.isEnabled());
+        await unmoved(before, `${field} raised`);
+        await app.click(`${field} verringern`, knee);
+        await unmoved(before, `${field} lowered again`);
+      }
+    };
+
+    await open(app, 'Satz 1');
+    await centre();
+    assert.ok(await offered.isEnabled());
+    const before = await places();
+    await offered.click();
+    assert.ok(await taken.isDisabled());
+    assert.equal((await taken.textContent()).startsWith('Vorschlag übernommen: 30 kg × 9'), true);
+    assert.match(await taken.textContent(), /Eine Wiederholung mehr/);
+    await unmoved(before, 'suggestion taken');
+    await plusMinus(before);
+    assert.ok(await taken.isDisabled(), 'back at the suggestion');
+
+    await app.button(/^Aufwärmsatz ändern/, knee).first().click();
+    await centre();
+    assert.ok(await taken.isDisabled(), 'equal from the start');
+    const warmup = await places();
+    await plusMinus(warmup);
+    assert.ok(await taken.isDisabled());
+  });
+}

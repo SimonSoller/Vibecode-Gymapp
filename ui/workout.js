@@ -186,7 +186,9 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
   const name = setName(entry, pos.i);
   const warmup = set.type === 'warmup';
   const open = samePos(ui.open, pos);
-  const suggested = !set.done && offers(entry, set) && !sameLoad(set, set.suggestion) && formatSet(entry, set.suggestion);
+  const offered = !set.done && offers(entry, set) && formatSet(entry, set.suggestion);
+  const taken = !!offered && sameLoad(set, set.suggestion);
+  const suggested = !taken && offered; // only a differing one is worth a line below the closed row
   const edited = set.previous && !sameLoad(set, set.previous);
   const records = best?.set === set ? best.records : null;
   const exercise = app.exercise(entry.exerciseId);
@@ -238,9 +240,14 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     records && h('p', { class: 'record', 'data-key': 'record' }, `★ Neuer Bestwert: ${records
       .map(({ metric, value }) => `${METRIC_NAMES[metric]} ${formatValue(metric, value, entry.loadType)}`).join(', ')}`),
     set.previous && h('p', { class: 'muted' }, `Vorher: ${formatSet(entry, set.previous)}`),
-    suggested && h('button', {
-      type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', onclick: () => applySuggestions(app, pos),
-    }, h('span', null, `Vorschlag übernehmen: ${suggested}`), !warmup && h('small', null, hint(entry, set.action, heavier))),
+    // Stays when taken over, so that the buttons below do not move under the finger. The label reserves the
+    // room of its longer wording, so that it wraps the same way in both.
+    offered && h('button', {
+      type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', disabled: taken,
+      onclick: () => applySuggestions(app, pos),
+    }, h('span', { class: 'suggestion-label', 'data-longest': `Vorschlag übernommen: ${offered}` },
+      h('span', null, `Vorschlag ${taken ? 'übernommen' : 'übernehmen'}: ${offered}`)),
+    !warmup && h('small', null, hint(entry, set.action, heavier))),
     setFields({
       entry, set, exercise, linked: () => linkedSets(entry, pos.i), onChange: () => setChanged(app, pos),
     }),

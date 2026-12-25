@@ -224,6 +224,11 @@ main > .workout-head {
 .set-fields p { margin-bottom: 4px; }
 .set-fields .rir .btn { flex: 1; }
 .suggestion { display: flex; flex-direction: column; align-items: center; width: 100%; margin: 4px 0 8px; background: var(--tint-soft); color: var(--accent); }
+/* Taken over: nothing left to do, but still to be read. */
+.btn.suggestion:disabled { opacity: 1; background: var(--faint); box-shadow: none; color: var(--muted); }
+.suggestion-label { display: grid; }
+.suggestion-label > span, .suggestion-label::before { grid-area: 1 / 1; }
+.suggestion-label::before { content: attr(data-longest); visibility: hidden; }
 .set-summary {
   position: relative;
   flex: 1;
