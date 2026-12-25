@@ -9,7 +9,7 @@ import { DAY } from '../sessions.js';
 import { recordFinder } from '../stats.js';
 import { h, dialog, menu, toast } from './dom.js';
 import { pickExercise } from './picker.js';
-import { METRIC_NAMES, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
+import { METRIC_NAMES, figures, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
 import { startRest, stopRest } from './timer.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -197,7 +197,7 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     },
     h('span', { class: 'badge' }, warmup ? 'W' : name.replace('Satz ', '')),
     h('span', { class: 'set-text' },
-      h('span', null, formatSet(entry, set)),
+      h('span', null, figures(formatSet(entry, set))),
       info && h('small', null, info)),
     target && h('span', { class: 'target-rir' }, target),
     records && h('span', { class: 'record-tag' }, '★ Bestwert')),
@@ -510,7 +510,8 @@ export function renderWorkout(app) {
         h('p', null,
           h('span', { id: 'elapsed', 'aria-label': 'Trainingsdauer' }, elapsedText(session)),
           h('span', null, ` · ${done}/${total} Sätze`))),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => finish(app) }, 'Beenden')),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => finish(app) }, 'Beenden'),
+      h('div', { class: 'progress', 'aria-hidden': 'true' }, h('i', { vars: { '--share': total ? done / total : 0 } }))),
     ...session.blocks.map((block, b) => {
       const superset = block.slots.length > 1;
       return h('article', { class: `card block${superset ? ' superset' : ''}`, 'data-key': `block-${b}` },

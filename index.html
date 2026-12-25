@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0f1115">
+  <meta name="theme-color" content="#0c0e12">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Workout">
@@ -29,11 +29,12 @@
       <span></span>
       <button type="button" class="btn">Stopp</button>
     </div>
-    <nav id="tabs" aria-label="Bereiche">
-      <button type="button" data-tab="training">Training</button>
-      <button type="button" data-tab="stats">Auswertung</button>
-      <button type="button" data-tab="history">Verlauf</button>
-      <button type="button" data-tab="data">Daten</button>
+    <nav id="tabs" aria-label="Bereiche" data-tab="training">
+      <i class="marker" aria-hidden="true"></i>
+      <button type="button" data-tab="training"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12h8M5 7.5v9M8 5.5v13M16 5.5v13M19 7.5v9M2.5 10.5v3M21.5 10.5v3"/></svg>Training</button>
+      <button type="button" data-tab="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6.5 16.5v-5M12 16.5v-12M17.5 16.5v-8"/></svg>Auswertung</button>
+      <button type="button" data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 9.5h16M8 2.8v3.4M16 2.8v3.4M9 14.8l2 2 4-4"/></svg>Verlauf</button>
+      <button type="button" data-tab="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg>Daten</button>
     </nav>
   </div>
 </body>

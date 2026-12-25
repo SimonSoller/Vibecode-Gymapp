@@ -168,6 +168,7 @@ const app = {
       if (!node.dataset.key.startsWith(`${name}:`)) node.dataset.key = `${name}:${node.dataset.key}`;
       return node;
     }));
+    document.getElementById('tabs').dataset.tab = state.tab; // where style.css puts the marker
     for (const tab of document.querySelectorAll('#tabs button')) {
       if (tab.dataset.tab === state.tab) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
@@ -386,6 +387,8 @@ async function start() {
     e.preventDefault(); // no link, no unfolding, no focus and keyboard
   };
   for (const type of ['pointerdown', 'mousedown', 'click']) main.addEventListener(type, settle, true);
+  // iOS Safari shows :active, the pressed look of buttons, only with a touch listener on the page.
+  document.addEventListener('touchstart', () => {}, { passive: true });
   nav.start();
   window.addEventListener('popstate', (e) => nav.pop(e.state));
   app.render();
