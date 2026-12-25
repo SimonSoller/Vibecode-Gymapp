@@ -6,7 +6,8 @@ const THREE = 'Sitz auf Stufe 4\nGriff eng\nlangsam ablassen';
 const WRAPS = 'Fersen bleiben am Boden, Knie über den Zehen, Rücken gerade halten. '.repeat(4);
 
 const size = (field) => field.evaluate((el) => ({
-  height: el.getBoundingClientRect().height,
+  // In layout units: measured while a screen slides in, the float is a hair off.
+  height: Math.round(el.getBoundingClientRect().height * 64) / 64,
   fits: el.scrollHeight <= el.clientHeight,
 }));
 

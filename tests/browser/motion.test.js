@@ -12,18 +12,25 @@ const sessions = () => [21, 14, 7].map((days, i) => training({
   done: { 'demo-kniebeuge': [[30 + 2.5 * i, 10, 1]], 'demo-rudern': [[15, 12]] },
 }));
 
-/** The names of all animations of the page: ids of ui/motion.js, keyframes or transitioned properties. */
+/** What moves: ids of ui/motion.js and names of keyframes. Colour transitions and waiting charts do not count. */
 const running = (app) => app.page.evaluate(() => document.getAnimations()
-  .map((a) => a.id || a.animationName || a.transitionProperty || '?'));
+  .filter((a) => !a.transitionProperty && a.playState !== 'paused')
+  .map((a) => a.id || a.animationName || '?'));
 // Waits until everything has come to rest, except the rest bar, which runs for as long as the rest.
-const still = (app) => app.page.waitForFunction(() => document.getAnimations()
-  .every((a) => a.effect.target.matches('.rest-bar')));
+// A chart starts once the browser has reported it in view, a moment after its screen appeared.
+const still = async (app) => {
+  await new Promise((done) => setTimeout(done, 100));
+  await app.page.waitForFunction(() => document.getAnimations()
+    .every((a) => a.playState === 'paused' || a.effect.target.matches('.rest-bar')));
+};
 /** Clicks within one script and names the animations that exist before anything else could happen. */
 const clickAndSee = (locator) => locator.evaluate((el) => {
   el.click();
-  return document.getAnimations().map((a) => a.id || a.animationName || a.transitionProperty || '?');
+  return document.getAnimations().filter((a) => !a.transitionProperty && a.playState !== 'paused')
+    .map((a) => a.id || a.animationName || '?');
 });
-const leftovers = (app) => app.page.evaluate(() => [...document.querySelectorAll('[style], .leaving, dialog')]
+// The progress bar of the workout keeps its share as a custom property.
+const leftovers = (app) => app.page.evaluate(() => [...document.querySelectorAll('[style]:not(.progress i), .leaving, dialog')]
   .map((el) => el.outerHTML.slice(0, 100)));
 
 async function workout(app) {
@@ -244,8 +251,8 @@ appTest('screens and charts move only when they come on screen within the app', 
   assert.ok((await clickAndSee(app.button('Auswertung', bar))).includes('screen'));
   await still(app);
   assert.deepEqual(await clickAndSee(app.button('Gesamt')), []);
-  const detail = await clickAndSee(app.button(/^Kniebeuge /));
-  assert.ok(detail.includes('screen') && detail.includes('chart'), detail.join());
+  assert.ok((await clickAndSee(app.button(/^Kniebeuge /))).includes('screen'));
+  await app.page.waitForFunction(() => document.getAnimations().some((a) => a.id === 'chart' && a.playState === 'running'));
   await still(app);
   assert.deepEqual(await clickAndSee(app.button('Gewicht')), []);
   await app.page.getByRole('img', { name: /^Gewicht von/ }).click({ position: { x: 60, y: 60 } });
@@ -253,6 +260,46 @@ appTest('screens and charts move only when they come on screen within the app', 
   await app.back();
   await app.heading('Auswertung').waitFor();
   assert.deepEqual(await running(app), [], 'the system animates its own back gesture');
+});
+
+/** Per chart of the page, the states of its animations. */
+const charts = (app) => app.page.evaluate(() => Object.fromEntries(['.figure', '.radar'].map((selector) => [
+  selector.slice(1),
+  [...new Set(document.querySelector(selector).getAnimations({ subtree: true }).map((a) => `${a.playState} at ${a.currentTime}`))],
+])));
+const seen = (app, selector) => app.page.locator(selector).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+
+async function below(app) {
+  await app.seed({ sessions: sessions() });
+  await app.page.setViewportSize({ width: 390, height: 500 });
+  await app.tab('Auswertung');
+}
+
+appTest('a chart below the fold waits until it is seen, then draws once', async (app) => {
+  await below(app);
+  await app.page.waitForFunction(() => document.querySelector('.figure').getAnimations({ subtree: true }).length === 0);
+  assert.deepEqual((await charts(app)).radar, ['paused at 0']);
+  await app.click('Gesamt'); // a render in between
+  await seen(app, '.radar');
+  await app.page.waitForFunction(() => document.querySelector('.radar').getAnimations({ subtree: true }).length === 0);
+  await app.page.locator('main').evaluate((el) => { el.scrollTop = 0; });
+  await seen(app, '.radar');
+  assert.deepEqual((await charts(app)).radar, []);
+});
+
+appTest('a chart not yet seen is complete after the system\'s back gesture', async (app) => {
+  await below(app);
+  await app.button(/^Kniebeuge /).click();
+  await app.back();
+  await app.heading('Auswertung').waitFor();
+  assert.deepEqual(await charts(app), { figure: [], radar: [] });
+});
+
+appTest('without IntersectionObserver every chart is complete at once', { load: false }, async (app) => {
+  await app.page.addInitScript(() => { delete window.IntersectionObserver; });
+  await app.load();
+  await below(app);
+  assert.deepEqual(await charts(app), { figure: [], radar: [] });
 });
 
 // ---------- Checking a set ----------

@@ -25,36 +25,81 @@ export function animate(el, frames, options) {
 
 const FROM = { tab: 'translateY(8px)', open: 'translateX(24px)', back: 'translateX(-24px)' };
 
-/** For another screen in `main`; `kind` is unset where nothing may move (system back, same screen). */
+/**
+ * For every change of screen. `kind` is unset where nothing may move (system back, same screen); what a
+ * former screen still had to draw is dropped then too.
+ */
 export function enterScreen(main, kind) {
+  settleCharts();
   if (!FROM[kind]) return;
   animate(main, [{ opacity: 0, transform: FROM[kind] }, { opacity: 1, transform: 'none' }], { duration: 200, id: 'screen' });
   drawCharts(main);
 }
 
-// ---------- Charts, as they come on screen ----------
+// ---------- Charts, when they are first seen ----------
+
+const SEEN = 0.25; // of a chart's area
+let watcher = null;
+const waiting = new Map(); // chart -> its animations, held in their first frame
 
 const dash = (offset) => ({ strokeDasharray: '1 1', strokeDashoffset: offset });
 const FADE = [{ opacity: 0 }, { opacity: 1 }];
-const each = (root, selector, frames, options) => {
-  for (const el of root.querySelectorAll(selector)) animate(el, frames, options);
-};
+const each = (root, selector, frames, options) => [...root.querySelectorAll(selector)]
+  .map((el) => animate(el, frames, { ...options, id: 'chart' })).filter(Boolean);
 
-function drawCharts(root) {
-  each(root, '.chart .line', [dash(1), dash(0)], { duration: 450, id: 'chart' });
-  each(root, '.chart circle', FADE, { duration: 180, delay: 320, fill: 'backwards', id: 'chart' });
-  // The centre of the radar, see radarChart().
-  const centre = { transformOrigin: '170px 146px' };
-  each(root, '.radar .cur, .radar .pre, .radar circle',
-    [{ ...centre, transform: 'scale(0)' }, { ...centre, transform: 'scale(1)' }], { duration: 450, id: 'chart' });
-  each(root, '.figure path.l1, .figure path.l2, .figure path.l3, .figure path.l4', FADE, { duration: 450, id: 'chart' });
-  for (const details of root.querySelectorAll('details[open]')) growBars(details);
+function draw(chart) {
+  if (chart.matches('.chart')) {
+    return [
+      ...each(chart, '.line', [dash(1), dash(0)], { duration: 450 }),
+      ...each(chart, 'circle', FADE, { duration: 180, delay: 320, fill: 'backwards' }),
+    ];
+  }
+  if (chart.matches('.radar')) {
+    const centre = { transformOrigin: '170px 146px' }; // see radarChart()
+    return each(chart, '.cur, .pre, circle',
+      [{ ...centre, transform: 'scale(0)' }, { ...centre, transform: 'scale(1)' }], { duration: 450 });
+  }
+  // The two pictures as a whole: far less work than each muscle of them by itself.
+  if (chart.matches('.figure')) return each(chart, 'svg', FADE, { duration: 450 });
+  return growBars(chart);
 }
 
 export function growBars(root) {
   const left = { transformOrigin: '0 50%' };
-  each(root, '.muscle-bar .bar', [{ ...left, transform: 'scaleX(0)' }, { ...left, transform: 'scaleX(1)' }],
-    { duration: 400, id: 'chart' });
+  return each(root, '.muscle-bar .bar', [{ ...left, transform: 'scaleX(0)' }, { ...left, transform: 'scaleX(1)' }],
+    { duration: 400 });
+}
+
+// What has not been drawn yet shows complete.
+function settleCharts() {
+  watcher?.disconnect();
+  watcher = null;
+  for (const list of waiting.values()) for (const animation of list) animation.cancel();
+  waiting.clear();
+}
+
+// Each chart waits for its first time in view. Without a working observer, none of them is ever hidden.
+function drawCharts(root) {
+  if (reducedMotion()) return;
+  try {
+    watcher = new IntersectionObserver((entries, observer) => {
+      for (const { target, intersectionRatio } of entries) {
+        if (intersectionRatio < SEEN - 0.01) continue; // the first report comes for any overlap
+        for (const animation of waiting.get(target) ?? []) animation.play();
+        waiting.delete(target);
+        observer.unobserve(target);
+      }
+    }, { threshold: SEEN });
+    for (const chart of root.querySelectorAll('.chart, .radar, .figure, details[open] > ul')) {
+      const list = draw(chart);
+      if (!list.length) continue;
+      waiting.set(chart, list);
+      for (const animation of list) animation.pause();
+      watcher.observe(chart);
+    }
+  } catch {
+    settleCharts();
+  }
 }
 
 // ---------- Sets ----------
