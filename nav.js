@@ -74,8 +74,9 @@ export function readEntry(data) {
 
 /**
  * get() returns the current view, set(view, { tabSwitch }) shows it in the state, render(scroll)
- * draws it (scroll null keeps the position; kind is 'tab', 'open' or 'back' for another screen reached
- * within the app, and unset otherwise, as after the system's back gesture, which the system animates itself),
+ * draws it (scroll null keeps the position; kind is 'tab', 'open', 'back' or 'new' (a finished training) for
+ * another screen reached within the app, and unset otherwise, as after the system's back gesture, which the
+ * system animates itself),
  * known(view) drops ids that no longer exist, dismiss() answers
  * the back gesture for an open dialog and returns whether there was one, now() is the clock of event times.
  */
@@ -120,7 +121,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
     } else {
       show(target, { byTab });
       replace(target);
-      render(0, byTab ? 'tab' : 'back');
+      render(0, 'back');
     }
   }
 
@@ -164,7 +165,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
       if (showsList(prev(), 'history')) { // the list is already behind: no second one
         show(detail);
         replace(detail);
-        render(0, 'tab');
+        render(0, 'new');
         return;
       }
       const list = { ...detail, historyId: null };
@@ -172,7 +173,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
       replace(list);
       add(detail, list);
       show(detail);
-      render(0, 'tab');
+      render(0, 'new');
     },
 
     /** After the state changed without navigating: the current entry follows. */
@@ -216,7 +217,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
       const byTab = !!list && leavingByTab;
       show(view, { byTab });
       replace(view, entry?.prev ?? null, top ?? 0);
-      render(top, list ? (byTab ? 'tab' : 'back') : undefined);
+      render(top, list ? 'back' : undefined);
     },
   };
 }

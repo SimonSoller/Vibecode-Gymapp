@@ -92,3 +92,38 @@ appTest('the longest set text stays inside its row at 320 px, and numbers are no
   });
   assert.deepEqual(bad, []);
 });
+
+appTest('a dot and its name tell on the other tabs that a workout is running', async (app) => {
+  await app.seed();
+  const tab = app.page.getByRole('navigation').getByRole('button', { name: /^Training/ });
+  const look = () => tab.evaluate((el) => ({
+    name: el.getAttribute('aria-label'),
+    dot: getComputedStyle(el, '::after').backgroundColor,
+    height: el.getBoundingClientRect().height,
+    icon: el.querySelector('svg').getBoundingClientRect().top,
+  }));
+  const idle = await look();
+  assert.equal(idle.name, null);
+  await app.start('Ganzkörper (kurz)');
+  assert.equal((await look()).name, null, 'not while the workout is on screen');
+  await app.tab('Verlauf');
+  assert.deepEqual(await look(), { ...idle, name: 'Training, läuft gerade', dot: BLUE });
+  await app.tab('Training');
+  assert.deepEqual(await look(), idle);
+});
+
+appTest('the accent is the blue of the icon, with readable text on it', async (app) => {
+  const colours = await app.page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    const read = (name) => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+    const found = { accent: read('--accent'), on: read('--on-accent') };
+    probe.remove();
+    return found;
+  });
+  assert.equal(colours.accent, BLUE);
+  const luminance = (rgb) => {
+    const [r, g, b] = rgb.match(/\d+/g).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  assert.ok((luminance(colours.accent) + 0.05) / (luminance(colours.on) + 0.05) >= 4.5);
+});

@@ -38,6 +38,7 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Routine wählen (ein Plan kann mehrere enthalten, z. B. lang und kurz). Die App schätzt für jede die Dauer aus Sätzen, Pausen und Aufwärmsätzen.
 - Hinweis, bei welchen Übungen eine Steigerung ansteht.
 - Unterbrochenes Training fortsetzen.
+- Läuft ein Training und ist ein anderer Tab offen, trägt „Training“ einen Punkt.
 
 ### Aktives Training
 - Gesamtzeit oben fixiert, darunter ein schmaler Balken mit dem Anteil der erledigten Arbeitssätze. Anzeige nach Blöcken, Supersätze zusammengefasst.
@@ -263,6 +264,8 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 - Dunkles Design, große Tippflächen, Eingabefelder akzeptieren das Dezimalkomma. Flächen, Schatten und Rundungen sind Variablen am Anfang von `style.css`. Zahlen stehen groß, Einheiten klein und grau.
 - **Bewegung** zeigt, was sich geändert hat, und lässt nie warten: Zustand, Daten und Fokus wechseln sofort, die Animation läuft nur hinterher (meist unter 0,3 s, Diagramme bis 0,5 s) und lässt sich jederzeit überholen. Einfaches regelt `style.css`, der Rest läuft über `ui/motion.js`. Bei „Bewegung reduzieren“ im System bewegt sich nichts.
   - Dialoge und Menüs kommen vom unteren Rand; mit Textfeld bleiben sie in der Mitte, weil die Tastatur sie sonst verdeckt.
+  - Beim Tabwechsel gleitet nur die Markierung; Öffnen und Zurückgehen bewegen die Ansicht.
+  - Jedes Diagramm zeichnet sich je App-Start nur einmal (die Kurve einer anderen Übung zählt als anderes).
   - Haken und „★ Bestwert“ spielen nur beim Abhaken. Auf dem iPhone verdeckt sie der Wechsel zum Pausentimer, daher laufen sie dort bei der Rückkehr in die App.
   - „Vorschlag übernehmen“ schließt den Satz; danach läuft eine Welle über ihn und die mitgeänderten Sätze.
   - Die Zurück-Geste bekommt keine eigene Animation, weil iOS sie selbst zeigt.

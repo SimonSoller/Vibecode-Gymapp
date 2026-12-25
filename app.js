@@ -20,6 +20,11 @@ import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
 /** @typedef {import('./types.js').View} View */
 
 const main = document.getElementById('main');
+// With what the screen is about, which tells the chart of one exercise or training from that of another.
+function enter(kind) {
+  const { tab, ui } = state;
+  enterScreen(main, kind, `${tab} ${(tab === 'stats' && ui.statsId) || (tab === 'history' && ui.historyId) || ''}`);
+}
 /** @returns {Ui} */
 const freshUi = () => ({
   routineId: null,
@@ -125,7 +130,7 @@ const nav = createNav({
     app.render();
     if (scroll) fillLists(); // the position may lie beyond the first rows
     if (scroll !== null) main.scrollTop = scroll;
-    enterScreen(main, kind);
+    enter(kind);
   },
 });
 
@@ -174,12 +179,17 @@ const app = {
       if (tab.dataset.tab === state.tab) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     }
+    const training = document.querySelector('#tabs [data-tab="training"]');
+    const running = !!state.active && state.tab !== 'training';
+    training.classList.toggle('running', running); // the dot of style.css
+    if (running) training.setAttribute('aria-label', 'Training, läuft gerade');
+    else training.removeAttribute('aria-label');
     // Views ask for the top where they replace the screen: the second tap of a double tap must not land on it.
     if (top) {
       main.scrollTop = 0;
       nav.moved();
     }
-    if (move) enterScreen(main, move);
+    if (move) enter(move);
   },
 
   reveal(selector) {
@@ -197,7 +207,7 @@ const app = {
     state.ui.entries.clear();
     state.ui.bodyweight = null;
     app.persist();
-    app.render({ top: true, move: 'tab' });
+    app.render({ top: true, move: 'new' });
     syncWakeLock(true);
     db.requestPersistence();
   },
@@ -217,7 +227,7 @@ const app = {
     if (!await writeEnd(db.clearActive())) return;
     state.active = null;
     afterWorkout();
-    app.render({ top: true, move: 'tab' });
+    app.render({ top: true, move: 'new' });
   },
 
   saveSession(session) {

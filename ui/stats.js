@@ -6,7 +6,7 @@ import { exerciseStats, overview, progressSinceStart } from '../stats.js';
 import { lineChart, radarChart, sparkline } from './chart.js';
 import { h, longList, svg } from './dom.js';
 import { bodyFigure, roleFigure } from './figure.js';
-import { growBars } from './motion.js';
+import { unfoldBars } from './motion.js';
 import { METRIC_NAMES, figures, formatDate, formatValue, grouped, signed, tile } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -127,7 +127,7 @@ function muscleCard(app, stats) {
         open: ui.muscleDetails,
         ontoggle: (e) => {
           // Unfolded by hand: a new screen with the section open draws its bars with the other charts.
-          if (e.currentTarget.open && !ui.muscleDetails) growBars(e.currentTarget);
+          if (e.currentTarget.open && !ui.muscleDetails) unfoldBars(e.currentTarget);
           ui.muscleDetails = e.currentTarget.open;
         },
       },

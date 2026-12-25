@@ -471,6 +471,8 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
   white-space: nowrap;
 }
 #tabs button[aria-current="page"] { color: var(--accent); }
+/* A workout is running behind another tab. */
+#tabs button.running::after { content: ''; position: absolute; top: 8px; left: calc(50% + 10px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--card); }
 #tabs svg { width: 24px; height: 24px; margin-top: 3px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 /* The pill behind the icon of the active tab; app.js names the tab on the nav. */
 #tabs .marker { position: absolute; top: 6px; left: var(--safe-left); display: flex; justify-content: center; width: calc((100% - var(--safe-left) - var(--safe-right)) / 4); height: 30px; transition: transform .26s ease-out; }
