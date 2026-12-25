@@ -36,7 +36,7 @@ onBoth('a backup restored in a fresh profile gives identical data, with a runnin
   await app.tab('Training');
   await app.start('Ganzkörper (kurz)');
   await app.check('Kniebeuge', 'Satz 1');
-  await app.field('Notiz', app.exercise('Kabelrudern')).fill('Griff eng');
+  await (await app.note('Kabelrudern')).fill('Griff eng');
   const rows = await app.sets('Kniebeuge');
   await app.tab('Daten');
   const first = await app.shareFile('Sicherung erstellen');

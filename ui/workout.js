@@ -7,7 +7,7 @@ import { withExercise } from '../plan.js';
 import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
 import { DAY } from '../sessions.js';
 import { recordFinder } from '../stats.js';
-import { h, svg, dialog, menu, toast } from './dom.js';
+import { h, svg, dialog, dropToastAction, menu, toast } from './dom.js';
 import { celebrate, glideRows, wave } from './motion.js';
 import { pickExercise } from './picker.js';
 import { METRIC_NAMES, figures, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
@@ -87,7 +87,9 @@ function linkedSets(entry, i) {
   return entry.sets.slice(i + 1).filter((s) => s.type === 'work' && !s.done && s.weight === set.weight);
 }
 
+// Every change to the workout: an offer to undo an earlier one no longer fits.
 function changed(app) {
+  dropToastAction();
   app.persist();
   app.render();
 }
@@ -156,24 +158,47 @@ const offers = (entry, set) => !!set.suggestion
 const tick = () => svg('svg', { class: 'tick', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
   svg('path', { d: 'M5 12.5l4.5 4.5L19 7.5', pathLength: '1' }));
 
-// Takes over the suggestions for this set and the later open ones of the same type and closes the set. Then the
-// rows light up, this one first.
+// Offers to put the sets of an entry, and the highlight, back as they are now.
+function undoOffer(app, entry) {
+  const sets = structuredClone(entry.sets);
+  const { next } = app.state.ui;
+  return (message, pos) => toast(message, {
+    label: 'Rückgängig',
+    run: (hadFocus) => {
+      const glide = glideRows();
+      if (entry.sets.length !== sets.length) app.state.ui.open = null;
+      entry.sets = sets;
+      app.state.ui.next = next;
+      changed(app);
+      glide();
+      // The button that had the focus is gone.
+      if (hadFocus) rowAt(pos)?.querySelector('.set-summary').focus({ preventScroll: true });
+    },
+  });
+}
+
+// Takes over the suggestion for this set and for the later open ones of the same type whose values were not set
+// by hand, and closes the set. Then the changed rows light up, this one first.
 function applySuggestions(app, pos) {
   const { entry } = slotAt(app, pos);
-  const before = entry.sets.map(({ weight, value }) => ({ weight, value }));
-  for (const set of entry.sets.slice(pos.i)) {
-    if (set.type === entry.sets[pos.i].type && !set.done && offers(entry, set)) {
-      Object.assign(set, { weight: set.suggestion.weight, value: set.suggestion.value });
-    }
-  }
+  const offerUndo = undoOffer(app, entry);
+  const tapped = entry.sets[pos.i];
+  delete tapped.own;
+  const taken = [];
+  entry.sets.forEach((set, i) => {
+    if (i < pos.i || set.type !== tapped.type || set.done || set.own || !offers(entry, set)
+      || sameLoad(set, set.suggestion)) return;
+    Object.assign(set, { weight: set.suggestion.weight, value: set.suggestion.value });
+    taken.push(i);
+  });
   const glide = glideRows();
   // The tapped button goes away. Focused before that, the row shows a ring only if the button had one.
   rowAt(pos).querySelector('.set-summary').focus({ preventScroll: true });
   app.state.ui.open = null;
   setChanged(app, pos);
   glide(rowSelector(pos));
-  wave(entry.sets.flatMap((set, i) => (i === pos.i || (i > pos.i && !sameLoad(set, before[i]))
-    ? [rowAt({ ...pos, i })] : [])));
+  wave(taken.map((i) => rowAt({ ...pos, i })));
+  offerUndo(taken.length > 1 ? `Vorschlag für ${taken.length} Sätze übernommen` : 'Vorschlag übernommen', pos);
 }
 
 // Kept while the finished sessions stay the same, so that old bests are not computed on every tap.
@@ -271,7 +296,8 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     }, suggestionLabel(offered, taken),
     !warmup && h('small', null, hint(entry, set.action, heavier))),
     setFields({
-      entry, set, exercise, linked: () => linkedSets(entry, pos.i), onChange: () => setChanged(app, pos),
+      entry, set, exercise, linked: () => linkedSets(entry, pos.i),
+      onChange: () => { set.own = true; setChanged(app, pos); },
     }),
     !warmup && rirChips(set, () => setChanged(app, pos))));
 }
@@ -298,6 +324,7 @@ function addSet(app, pos) {
   const work = entry.sets.filter((s) => s.type === 'work');
   const last = work.at(-1) || entry.sets.at(-1);
   const newest = getHistory(app.state.sessions, entry.exerciseId)[0];
+  const glide = glideRows();
   entry.sets.push({
     type: 'work',
     weight: last?.weight ?? 0,
@@ -309,6 +336,7 @@ function addSet(app, pos) {
     previous: newest?.sets[work.length] ?? null,
   });
   changed(app);
+  glide(rowSelector({ ...pos, i: entry.sets.length - 1 }));
 }
 
 function removableSet(entry) {
@@ -321,11 +349,12 @@ function removeSet(app, pos) {
   const { entry } = slotAt(app, pos);
   const i = removableSet(entry);
   if (i < 0) return;
+  const offerUndo = undoOffer(app, entry);
   entry.sets.splice(i, 1);
   suggestAgain(app, entry);
-  app.state.ui.open = null;
-  app.state.ui.next = null;
+  forgetPositions(app);
   changed(app);
+  offerUndo('Satz entfernt', { ...pos, i });
 }
 
 const slotsOf = (session) => session.blocks.flatMap((b) => b.slots);
@@ -410,43 +439,36 @@ async function removeExercise(app, slot) {
   changed(app);
 }
 
+// Entries that cannot be used now are left out; a line says why.
 function exerciseMenu(app, slot) {
   const { entry } = slot;
+  const { session } = app.state.active;
+  const pos = positionOf(session, slot);
   const done = entry.sets.some((set) => set.done);
   const workDone = entry.sets.some((set) => set.done && set.type === 'work');
   const warmups = entry.sets.filter((set) => set.type === 'warmup');
   const full = warmups.length >= MAX_WARMUPS;
-  const only = slotsOf(app.state.active.session).length === 1;
-  const reopen = 'Nur solange kein Satz abgehakt ist';
-  const late = 'Nur solange kein Arbeitssatz abgehakt ist';
+  const only = slotsOf(session).length === 1;
+  const removable = removableSet(entry) >= 0;
+  const oneWorkSet = entry.sets.filter((set) => set.type === 'work').length <= 1;
+  const why = [
+    !removable && (oneWorkSet ? 'Der letzte Arbeitssatz bleibt.' : 'Abgehakte Sätze bleiben.'),
+    done && `Übung tauschen${only ? '' : ' oder entfernen'} geht nur, solange kein Satz abgehakt ist.`,
+    only && 'Die einzige Übung im Training bleibt.',
+    workDone && 'Aufwärmsätze ändern geht nur vor dem ersten abgehakten Arbeitssatz.',
+    !workDone && full && `Mehr als ${MAX_WARMUPS} Aufwärmsätze gehen nicht.`,
+  ].filter(Boolean);
   menu({
     title: entry.exerciseName,
+    note: why.join(' '),
     actions: [
-      {
-        label: 'Andere Übung nehmen',
-        hint: done ? reopen : 'Zum Beispiel, wenn das Gerät besetzt ist',
-        disabled: done,
-        run: () => takeOther(app, slot),
-      },
-      {
-        label: 'Aufwärmsatz hinzufügen',
-        hint: workDone ? late : full && `Höchstens ${MAX_WARMUPS}`,
-        disabled: workDone || full,
-        run: () => addOrRemoveWarmup(app, slot, 1),
-      },
-      warmups.some((set) => !set.done) && {
-        label: 'Aufwärmsatz entfernen',
-        hint: workDone && late,
-        disabled: workDone,
-        run: () => addOrRemoveWarmup(app, slot, -1),
-      },
-      {
-        label: 'Übung entfernen',
-        hint: done ? reopen : only && 'Das ist die einzige Übung im Training',
-        disabled: done || only,
-        danger: true,
-        run: () => removeExercise(app, slot),
-      },
+      { label: 'Satz hinzufügen', run: () => addSet(app, pos) },
+      removable && { label: 'Satz entfernen', run: () => removeSet(app, pos) },
+      !done && { label: 'Andere Übung nehmen', hint: 'Zum Beispiel, wenn das Gerät besetzt ist', run: () => takeOther(app, slot) },
+      !workDone && !full && { label: 'Aufwärmsatz hinzufügen', run: () => addOrRemoveWarmup(app, slot, 1) },
+      !workDone && warmups.some((set) => !set.done)
+        && { label: 'Aufwärmsatz entfernen', run: () => addOrRemoveWarmup(app, slot, -1) },
+      !done && !only && { label: 'Übung entfernen', danger: true, run: () => removeExercise(app, slot) },
     ],
   });
 }
@@ -461,6 +483,37 @@ function breakText(app, entry) {
   const days = Math.round((Date.parse(app.state.active.session.startedAt) - Date.parse(newest.startedAt)) / DAY);
   const ago = days < 60 ? `${days} Tagen` : `${Math.round(days / 30)} Monaten`;
   return `Zuletzt vor ${ago}: ${advice}`;
+}
+
+// Entries whose empty note field was asked for, or whose note was emptied: it stays until the screen is left.
+let noteFields = new WeakSet();
+
+export function leaveWorkout() {
+  noteFields = new WeakSet();
+  dropToastAction();
+}
+
+function renderNote(app, entry, id) {
+  if (entry.note) noteFields.add(entry);
+  if (!noteFields.has(entry)) {
+    return h('button', {
+      type: 'button', class: 'btn quiet add-note', 'data-key': 'add-note',
+      onclick: () => {
+        noteFields.add(entry);
+        app.render();
+        // Within the tap, or the iPhone keeps the keyboard closed.
+        document.getElementById(id).focus();
+      },
+    }, '+ Notiz');
+  }
+  return h('label', { class: 'note', 'data-key': 'note', for: id },
+    h('span', null, 'Notiz'),
+    growingTextarea({
+      id,
+      maxlength: '1000',
+      value: entry.note,
+      oninput: (e) => { entry.note = e.target.value; dropToastAction(); app.persist(); },
+    }));
 }
 
 function renderSlot(app, b, s, next) {
@@ -497,19 +550,7 @@ function renderSlot(app, b, s, next) {
     h('ul', { class: 'sets', 'data-key': `sets-${entry.exerciseId}` },
       entry.sets.map((set, i) => renderSet(app, entry, { b, s, i }, samePos(next, { b, s, i }), best,
         unknown && i === firstOpenWork && !set.weight))),
-    h('div', { class: 'row', 'data-key': 'count' },
-      h('button', {
-        type: 'button', class: 'btn quiet', disabled: removableSet(entry) < 0, onclick: () => removeSet(app, pos),
-      }, 'Satz entfernen'),
-      h('button', { type: 'button', class: 'btn quiet', onclick: () => addSet(app, pos) }, 'Satz hinzufügen')),
-    h('label', { class: 'note', 'data-key': 'note', for: id },
-      h('span', null, 'Notiz'),
-      growingTextarea({
-        id,
-        maxlength: '1000',
-        value: entry.note,
-        oninput: (e) => { entry.note = e.target.value; app.persist(); },
-      })));
+    renderNote(app, entry, id));
 }
 
 async function discard(app) {
@@ -564,7 +605,8 @@ export function renderWorkout(app) {
         h('p', null,
           h('span', { id: 'elapsed', 'aria-label': 'Trainingsdauer' }, elapsedText(session)),
           h('span', null, ` · ${done}/${total} Sätze`))),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => finish(app) }, 'Beenden'),
+      // The accent calls for it only once nothing is left to do.
+      h('button', { type: 'button', class: `btn${done === total ? ' primary' : ''}`, onclick: () => finish(app) }, 'Beenden'),
       h('div', { class: 'progress', 'aria-hidden': 'true' }, h('i', { vars: { '--share': total ? done / total : 0 } }))),
     ...session.blocks.map((block, b) => {
       const superset = block.slots.length > 1;

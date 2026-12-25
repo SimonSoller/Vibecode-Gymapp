@@ -7,7 +7,7 @@ import { exerciseStats } from './stats.js';
 import { patch, fillLists, showError, hideError, dismissDialog, holdSteps } from './ui/dom.js';
 import { enterScreen, reducedMotion } from './ui/motion.js';
 import { renderHome } from './ui/home.js';
-import { elapsedText, renderWorkout } from './ui/workout.js';
+import { elapsedText, leaveWorkout, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
 import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
@@ -164,6 +164,7 @@ const app = {
     else if (state.tab === 'stats') screen = renderStats(app);
     else if (state.tab === 'history') screen = renderHistory(app);
     else screen = state.ui.editor ? renderEditor(app) : renderData(app);
+    if (!workout) leaveWorkout();
     const name = workout ? 'workout' : state.tab;
     patch(main, screen.filter(Boolean).map((node) => {
       // Memoized nodes come back with the prefix they got the first time.

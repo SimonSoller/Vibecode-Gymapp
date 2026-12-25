@@ -239,20 +239,26 @@ appTest('alternative, adding and removing sets, note', async (app) => {
   assert.deepEqual(await app.sets('Beinpresse'), [
     'Aufwärmsatz: 25 kg × 5', 'Satz 1: 40 kg × 8, Ziel RIR 0–1', 'Satz 2: 40 kg × 8, Ziel RIR 0',
   ]);
-  await app.field('Notiz', app.exercise('Beinpresse')).fill('Sitz auf 4');
+  await (await app.note('Beinpresse')).fill('Sitz auf 4');
   await app.click(KNEE, choice);
   assert.equal((await app.sets(KNEE)).length, 4);
   await app.click('Beinpresse', choice);
   assert.equal(await value(app, 'Beinpresse', 'Notiz'), 'Sitz auf 4');
 
-  const press = app.exercise('Beinpresse');
-  await app.click('Satz hinzufügen', press);
+  const menu = async () => {
+    await app.click('Mehr zu Beinpresse');
+    return app.dialog().last();
+  };
+  await app.click('Satz hinzufügen', await menu());
   await page.getByText('0/8 Sätze').waitFor();
   assert.equal((await app.sets('Beinpresse'))[3], 'Satz 3: 40 kg × 8, Ziel RIR 0');
-  await app.click('Satz entfernen', press);
-  await app.click('Satz entfernen', press);
+  await app.click('Satz entfernen', await menu());
+  await app.click('Satz entfernen', await menu());
   await page.getByText('0/6 Sätze').waitFor();
-  assert.ok(await app.button('Satz entfernen', press).isDisabled(), 'one work set stays');
+  const last = await menu();
+  assert.equal(await app.button('Satz entfernen', last).count(), 0, 'one work set stays');
+  await last.getByText('Der letzte Arbeitssatz bleibt.').waitFor();
+  await app.click('Abbrechen', last);
   await app.check('Beinpresse', 'Satz 1');
   assert.equal(await choice.count(), 0, 'no switching once a set is done');
 });
@@ -261,7 +267,7 @@ appTest('a reload in the middle continues the workout, and the clock runs', asyn
   const { page } = app;
   await startShort(app);
   await app.check(KNEE, 'Satz 1');
-  await app.field('Notiz', app.exercise(ROW)).fill('enger Griff');
+  await (await app.note(ROW)).fill('enger Griff');
   await open(app, KNEE, 'Satz 2');
   await app.field('Gewicht (kg)', app.exercise(KNEE)).fill('27,5');
   const before = await app.sets(KNEE);
@@ -303,4 +309,67 @@ appTest('discarding asks with a delayed button; finishing without a done set off
   await app.button('Training starten').waitFor();
   await app.tab('Verlauf');
   await page.getByText('Noch keine abgeschlossenen Trainings.').waitFor();
+});
+
+appTest('„+ Notiz“ shows the field with the focus, which stays until the screen is left', async (app) => {
+  await startShort(app);
+  const row = app.exercise(ROW); // the squat has a note from the plan
+  const add = app.button('+ Notiz', row);
+  assert.equal(await app.field('Notiz', row).count(), 0);
+  assert.ok((await add.boundingBox()).height >= 44);
+  await add.click();
+  const field = app.field('Notiz', row);
+  assert.ok(await field.evaluate((el) => el === document.activeElement));
+  const next = app.set(PLANK, 'Satz 1');
+  const before = await next.boundingBox();
+  await field.blur();
+  assert.deepEqual(await next.boundingBox(), before, 'nothing jumps under the next tap');
+  await field.fill('eng');
+  await field.fill('');
+  await open(app, ROW, 'Satz 1');
+  await open(app, ROW, 'Satz 1');
+  assert.equal(await field.count(), 1, 'kept while the screen stays');
+  await app.tab('Verlauf');
+  await app.tab('Training');
+  await add.waitFor();
+  await add.click();
+  await field.fill('Stufe 4');
+  await app.tab('Verlauf');
+  await app.tab('Training');
+  assert.equal(await field.inputValue(), 'Stufe 4');
+});
+
+appTest('„Beenden“ takes the accent with the last set, in the same place; done rows stay calm', async (app) => {
+  await startShort(app);
+  const finish = app.button('Beenden');
+  const look = (locator) => locator.evaluate((el) => {
+    el.getAnimations().forEach((a) => a.finish());
+    return getComputedStyle(el).backgroundColor;
+  });
+  await app.main().evaluate((main) => Promise.all(main.getAnimations().map((a) => a.finished))); // the screen slides in
+  const [quiet, box] = [await look(finish), await finish.boundingBox()];
+  const open = await look(app.set(KNEE, 'Satz 2'));
+  await app.check(KNEE, 'Satz 1');
+  assert.equal(await look(app.set(KNEE, 'Satz 1')), open, 'a done row looks like an open one');
+  const accent = await look(app.button('Satz 1 wieder öffnen', app.exercise(KNEE)));
+  assert.notEqual(accent, open);
+  const boxes = app.main().getByRole('button', { name: /^Satz \d abhaken$/ });
+  while (await boxes.count() > 1) await boxes.first().click();
+  assert.equal(await look(finish), quiet, 'still one set open');
+  await boxes.first().click();
+  assert.equal(await look(finish), accent);
+  assert.deepEqual(await finish.boundingBox(), box);
+});
+
+appTest('the RIR label explains itself in a sheet', async (app) => {
+  await startShort(app);
+  await open(app, KNEE, 'Satz 1');
+  const help = app.button('RIR erklären', app.exercise(KNEE));
+  const size = await help.boundingBox();
+  assert.ok(size.height >= 44 && size.width >= 44 && size.width < 90, JSON.stringify(size));
+  await help.click();
+  const sheet = app.page.getByRole('dialog', { name: 'RIR', exact: true });
+  await sheet.getByText(/Reps in Reserve.*freiwillig/).waitFor();
+  await app.answer('Schließen');
+  assert.equal(await app.button('RIR 1', app.exercise(KNEE)).getAttribute('aria-pressed'), 'false');
 });

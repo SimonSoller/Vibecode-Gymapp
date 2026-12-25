@@ -45,6 +45,7 @@ onBoth('the note in the workout grows and shrinks with its text', async (app) =>
   await app.seed();
   await app.start('Ganzkörper (kurz)');
   const note = () => app.field('Notiz', app.exercise('Kniebeuge'));
+  await app.note('Kniebeuge');
   await follows(note());
   await note().fill(THREE);
   const height = await shown(note());
