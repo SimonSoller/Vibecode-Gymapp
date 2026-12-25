@@ -227,8 +227,13 @@ main > .workout-head {
 /* Taken over: nothing left to do, but still to be read. */
 .btn.suggestion:disabled { opacity: 1; background: var(--faint); box-shadow: none; color: var(--muted); }
 .suggestion-label { display: grid; }
-.suggestion-label > span, .suggestion-label::before { grid-area: 1 / 1; }
-.suggestion-label::before { content: attr(data-longest); visibility: hidden; }
+.suggestion-label > span { grid-area: 1 / 1; }
+.suggestion-room { visibility: hidden; }
+.suggestion-room [data-text]::before { content: attr(data-text); }
+.suggestion-text { align-self: center; }
+/* Wraps inside only if it is wider than the button by itself. */
+.suggestion-value { display: inline-block; }
+.suggestion-label .tick { display: inline-block; width: 1em; height: 1em; margin: 0 .25em 0 0; vertical-align: -.125em; }
 .set-summary {
   position: relative;
   flex: 1;

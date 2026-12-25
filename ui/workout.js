@@ -8,7 +8,7 @@ import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progres
 import { DAY } from '../sessions.js';
 import { recordFinder } from '../stats.js';
 import { h, svg, dialog, menu, toast } from './dom.js';
-import { celebrate, glideRows } from './motion.js';
+import { celebrate, drawTick, glideRows, roll, wave } from './motion.js';
 import { pickExercise } from './picker.js';
 import { METRIC_NAMES, figures, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
 import { isIos, startRest, stopRest } from './timer.js';
@@ -152,15 +152,33 @@ function setChanged(app, pos) {
 const offers = (entry, set) => !!set.suggestion
   && !(set.action === 'start' && !set.suggestion.weight && ['external', 'assisted'].includes(entry.loadType));
 
+// The check button and a taken suggestion show the same tick.
+const tick = () => svg('svg', { class: 'tick', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+  svg('path', { d: 'M5 12.5l4.5 4.5L19 7.5', pathLength: '1' }));
+
 // Takes over the suggestions for this set and the later open ones of the same type.
 function applySuggestions(app, pos) {
   const { entry } = slotAt(app, pos);
+  const before = entry.sets.map(({ weight, value }) => ({ weight, value }));
   for (const set of entry.sets.slice(pos.i)) {
     if (set.type === entry.sets[pos.i].type && !set.done && offers(entry, set)) {
       Object.assign(set, { weight: set.suggestion.weight, value: set.suggestion.value });
     }
   }
   setChanged(app, pos);
+  showTakenOver(entry, pos, before);
+}
+
+// The numbers roll, the tick in the button draws itself and a wave runs over the other sets that changed.
+function showTakenOver(entry, pos, before) {
+  const row = rowAt(pos);
+  const [weight, value] = row.querySelectorAll('.stepper input');
+  for (const [input, key] of [[weight, 'weight'], [value, 'value']]) {
+    const direction = Math.sign(entry.sets[pos.i][key] - before[pos.i][key]);
+    if (direction) roll(input, direction);
+  }
+  drawTick(row.querySelector('.suggestion'));
+  wave(entry.sets.flatMap((set, i) => (i > pos.i && !sameLoad(set, before[i]) ? [rowAt({ ...pos, i })] : [])));
 }
 
 // Kept while the finished sessions stay the same, so that old bests are not computed on every tap.
@@ -169,6 +187,18 @@ function bestOf(app, exerciseId) {
   const { sessions, active } = app.state;
   if (finder.sessions !== sessions) finder = { sessions, find: recordFinder(sessions) };
   return finder.find(active.session, exerciseId);
+}
+
+// The value moves to the next line as a whole. The offered text stays behind the shorter taken one, unseen, so
+// that the button keeps its height. It is drawn by CSS only, so that it is not part of the button's text.
+function suggestionLabel(value, taken) {
+  const offer = 'Vorschlag übernehmen: ';
+  const whole = (props, text) => h('span', { class: 'suggestion-value', ...props }, text);
+  return h('span', { class: 'suggestion-label' },
+    h('span', { class: 'suggestion-room', 'aria-hidden': 'true' },
+      h('span', { 'data-text': offer }), whole({ 'data-text': value })),
+    h('span', { class: 'suggestion-text' },
+      taken ? [h('span', { class: 'together' }, tick(), 'Übernommen:'), ' '] : offer, whole({}, value)));
 }
 
 // Sets are plain rows; tapping one opens the fields to change it.
@@ -233,20 +263,17 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
       'aria-label': set.done ? `${name} wieder öffnen` : `${name} abhaken`,
       'aria-pressed': String(set.done),
       onclick: () => toggleDone(app, pos),
-    }, svg('svg', { class: 'tick', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
-      svg('path', { d: 'M5 12.5l4.5 4.5L19 7.5', pathLength: '1' })))),
+    }, tick())),
   open && h('div', { class: 'set-fields', 'data-key': 'fields' },
     h('p', { class: 'muted' }, warmup ? warmupText(set) : targetText(entry, pos.i)),
     records && h('p', { class: 'record', 'data-key': 'record' }, `★ Neuer Bestwert: ${records
       .map(({ metric, value }) => `${METRIC_NAMES[metric]} ${formatValue(metric, value, entry.loadType)}`).join(', ')}`),
     set.previous && h('p', { class: 'muted' }, `Vorher: ${formatSet(entry, set.previous)}`),
-    // Stays when taken over, so that the buttons below do not move under the finger. The label reserves the
-    // room of its longer wording, so that it wraps the same way in both.
+    // Stays when taken over, so that the buttons below do not move under the finger.
     offered && h('button', {
       type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', disabled: taken,
       onclick: () => applySuggestions(app, pos),
-    }, h('span', { class: 'suggestion-label', 'data-longest': `Vorschlag übernommen: ${offered}` },
-      h('span', null, `Vorschlag ${taken ? 'übernommen' : 'übernehmen'}: ${offered}`)),
+    }, suggestionLabel(offered, taken),
     !warmup && h('small', null, hint(entry, set.action, heavier))),
     setFields({
       entry, set, exercise, linked: () => linkedSets(entry, pos.i), onChange: () => setChanged(app, pos),

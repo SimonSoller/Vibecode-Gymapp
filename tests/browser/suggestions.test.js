@@ -104,8 +104,8 @@ for (const width of [390, 320]) {
     // After a week Satz 1 is offered one repetition more; its warm-up equals its suggestion from the start.
     await start(app, [squats(7, [[30, 8], [30, 8]])]);
     const knee = app.exercise(KNEE);
-    const suggestion = app.button(/^Vorschlag über/, knee);
-    const taken = app.button(/^Vorschlag übernommen: /, knee);
+    const suggestion = app.button(/^(Vorschlag übernehmen|Übernommen): /, knee);
+    const taken = app.button(/^Übernommen: /, knee);
     const offered = app.button(/^Vorschlag übernehmen: /, knee);
     const plus = ['Gewicht (kg) erhöhen', 'Wiederholungen erhöhen'].map((name) => app.button(name, knee));
     const places = async () => {
@@ -136,7 +136,7 @@ for (const width of [390, 320]) {
     const before = await places();
     await offered.click();
     assert.ok(await taken.isDisabled());
-    assert.equal((await taken.textContent()).startsWith('Vorschlag übernommen: 30 kg × 9'), true);
+    assert.equal((await taken.textContent()).startsWith('Übernommen: 30 kg × 9'), true);
     assert.match(await taken.textContent(), /Eine Wiederholung mehr/);
     await unmoved(before, 'suggestion taken');
     await plusMinus(before);
@@ -148,5 +148,52 @@ for (const width of [390, 320]) {
     const warmup = await places();
     await plusMinus(warmup);
     assert.ok(await taken.isDisabled());
+  });
+}
+
+// How the label of the button breaks: the lines of its value and of the words before it, and whether all fits.
+const labelLines = (button) => button.evaluate((el) => {
+  const text = el.querySelector('.suggestion-text');
+  // One rectangle per piece of text, several of them on one line.
+  const lines = (node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    let count = 0;
+    let bottom = -Infinity;
+    for (const r of [...range.getClientRects()].sort((x, y) => x.top - y.top)) {
+      if ((r.top + r.bottom) / 2 <= bottom) continue;
+      count += 1;
+      bottom = r.bottom;
+    }
+    return count;
+  };
+  const box = el.getBoundingClientRect();
+  const inside = [...text.querySelectorAll('*'), text].every((node) => {
+    const r = node.getBoundingClientRect();
+    return r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
+  });
+  return { all: lines(text), value: lines(text.lastChild), inside: inside && el.scrollWidth <= el.clientWidth };
+});
+
+for (const width of [390, 375, 320]) {
+  appTest(`a long value in the suggestion button is not broken apart (${width} px)`, async (app) => {
+    await app.page.setViewportSize({ width, height: 844 });
+    const plan = demoPlan();
+    plan.exercises.find((e) => e.name === KNEE).range = [8, 15];
+    await start(app, [squats(7, [[140, 11], [140, 11]])], plan);
+    await open(app, 'Satz 1');
+    const offered = app.button(/^Vorschlag übernehmen: 140 kg × 12/, app.exercise(KNEE));
+    const check = async (button) => {
+      const { all, value, inside } = await labelLines(button);
+      assert.equal(value, 1, 'the value on one line');
+      assert.ok(inside, 'nothing sticks out');
+      if (width === 390) assert.equal(all, 1, 'all on one line');
+    };
+    await check(offered);
+    const before = await offered.boundingBox();
+    await offered.click();
+    const taken = app.button(/^Übernommen: 140 kg × 12/, app.exercise(KNEE));
+    await check(taken);
+    assert.ok(Math.abs((await taken.boundingBox()).height - before.height) < 1);
   });
 }
