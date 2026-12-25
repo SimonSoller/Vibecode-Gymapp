@@ -41,8 +41,12 @@ function hint(entry, action, heavier) {
 // The repetitions are a minimum: what ends a set is the RIR.
 function targetText(entry, i) {
   const [lo, hi] = entry.range;
-  return `Ziel ${lo === hi ? lo : `${lo}–${hi}`} ${entry.metric === 'seconds' ? 's' : 'Wdh'} · weiter bis RIR ${targetRir(entry, i)}`;
+  return [`Ziel ${lo === hi ? lo : `${lo}–${hi}`} ${entry.metric === 'seconds' ? 's' : 'Wdh'} · weiter bis `,
+    h('span', { class: 'together' }, `RIR ${targetRir(entry, i)}`)];
 }
+
+// A value that moves to the next line as a whole, not in pieces.
+const whole = (content, props) => h('span', { class: 'whole', ...props }, content);
 
 // Warm-ups of a workout started before they were computed have no suggestion.
 const warmupText = (set) => (set.suggestion
@@ -198,7 +202,7 @@ function applySuggestions(app, pos) {
   setChanged(app, pos);
   glide(rowSelector(pos));
   wave(taken.map((i) => rowAt({ ...pos, i })));
-  offerUndo(taken.length > 1 ? `Vorschlag für ${taken.length} Sätze übernommen` : 'Vorschlag übernommen', pos);
+  offerUndo(taken.length > 1 ? `${taken.length} Sätze übernommen` : 'Vorschlag übernommen', pos);
 }
 
 // Kept while the finished sessions stay the same, so that old bests are not computed on every tap.
@@ -213,12 +217,11 @@ function bestOf(app, exerciseId) {
 // that the button keeps its height. It is drawn by CSS only, so that it is not part of the button's text.
 function suggestionLabel(value, taken) {
   const offer = 'Vorschlag übernehmen: ';
-  const whole = (props, text) => h('span', { class: 'suggestion-value', ...props }, text);
   return h('span', { class: 'suggestion-label' },
     h('span', { class: 'suggestion-room', 'aria-hidden': 'true' },
-      h('span', { 'data-text': offer }), whole({ 'data-text': value })),
+      h('span', { 'data-text': offer }), whole(null, { 'data-text': value })),
     h('span', { class: 'suggestion-text' },
-      taken ? [h('span', { class: 'together' }, tick(), 'Übernommen:'), ' '] : offer, whole({}, value)));
+      taken ? [h('span', { class: 'together' }, tick(), 'Übernommen:'), ' '] : offer, whole(value)));
 }
 
 // Sets are plain rows; tapping one opens the fields to change it.
@@ -246,13 +249,13 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     && nextWeight(exercise, set.suggestion.weight, 1) !== set.suggestion.weight;
   // Once a set is done, its logged RIR is part of the set text.
   const target = !set.done && !warmup && `RIR ${targetRir(entry, pos.i)}`;
-  let info = null;
+  let info = null; // [label] or [label, value]
   if (!open && !set.done) {
     // A suggestion that answers today's sets is news; what was done last time is not.
-    if (suggested && set.action === 'adapted') info = `Vorschlag: ${suggested}`;
-    else if (estimate) info = 'Erstes Mal: Gewicht schätzen';
-    else if (edited) info = `Vorher: ${formatSet(entry, set.previous)}`;
-    else if (suggested) info = `Vorschlag: ${suggested}`;
+    if (suggested && set.action === 'adapted') info = ['Vorschlag:', suggested];
+    else if (estimate) info = ['Erstes Mal: Gewicht schätzen'];
+    else if (edited) info = ['Vorher:', formatSet(entry, set.previous)];
+    else if (suggested) info = ['Vorschlag:', suggested];
   }
   return h('li', {
     class: `set${set.done ? ' done' : ''}${warmup ? ' warmup' : ''}${isNext ? ' next' : ''}${open ? ' open' : ''}`,
@@ -262,7 +265,7 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     h('button', {
       type: 'button',
       class: 'set-summary',
-      'aria-label': `${name} ${open ? 'schließen' : 'ändern'}: ${formatSet(entry, set)}${target ? `, Ziel ${target}` : ''}${info ? `, ${info}` : ''}${records ? ', neuer Bestwert' : ''}`,
+      'aria-label': `${name} ${open ? 'schließen' : 'ändern'}: ${formatSet(entry, set)}${target ? `, Ziel ${target}` : ''}${info ? `, ${info.join(' ')}` : ''}${records ? ', neuer Bestwert' : ''}`,
       'aria-expanded': String(open),
       onclick: () => {
         const glide = glideRows();
@@ -274,7 +277,7 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     h('span', { class: 'badge' }, warmup ? 'W' : name.replace('Satz ', '')),
     h('span', { class: 'set-text' },
       h('span', null, figures(formatSet(entry, set))),
-      info && h('small', null, figures(info))),
+      info && h('small', null, figures(info[0]), info[1] && [' ', whole(figures(info[1]))])),
     target && h('span', { class: 'target-rir' }, target),
     records && h('span', { class: 'record-tag' }, '★ Bestwert', h('i', { class: 'shine', 'aria-hidden': 'true' }))),
     h('button', {
@@ -288,7 +291,7 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     h('p', { class: 'muted' }, warmup ? warmupText(set) : targetText(entry, pos.i)),
     records && h('p', { class: 'record', 'data-key': 'record' }, `★ Neuer Bestwert: ${records
       .map(({ metric, value }) => `${METRIC_NAMES[metric]} ${formatValue(metric, value, entry.loadType)}`).join(', ')}`),
-    set.previous && h('p', { class: 'muted' }, `Vorher: ${formatSet(entry, set.previous)}`),
+    set.previous && h('p', { class: 'muted' }, 'Vorher: ', whole(formatSet(entry, set.previous))),
     // Stays while the set equals it, so that plus and minus do not move the buttons below under the finger.
     offered && h('button', {
       type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', disabled: taken,
@@ -453,9 +456,10 @@ function exerciseMenu(app, slot) {
   const oneWorkSet = entry.sets.filter((set) => set.type === 'work').length <= 1;
   const why = [
     !removable && (oneWorkSet ? 'Der letzte Arbeitssatz bleibt.' : 'Abgehakte Sätze bleiben.'),
-    done && `Übung tauschen${only ? '' : ' oder entfernen'} geht nur, solange kein Satz abgehakt ist.`,
-    only && 'Die einzige Übung im Training bleibt.',
-    workDone && 'Aufwärmsätze ändern geht nur vor dem ersten abgehakten Arbeitssatz.',
+    // A checked work set stops both: one sentence says it, and the only exercise needs no further reason.
+    workDone && 'Übung und Aufwärmsätze ändern geht nur vor dem ersten Satz.',
+    !workDone && done && `Übung tauschen${only ? '' : ' oder entfernen'} geht nur vor dem ersten Satz.`,
+    !workDone && only && 'Die einzige Übung im Training bleibt.',
     !workDone && full && `Mehr als ${MAX_WARMUPS} Aufwärmsätze gehen nicht.`,
   ].filter(Boolean);
   menu({

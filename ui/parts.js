@@ -187,9 +187,9 @@ export function setFields({ entry, set, exercise, linked, onChange }) {
 
 const explainRir = () => dialog({
   title: 'RIR',
-  text: 'RIR heißt „Reps in Reserve“: wie viele Wiederholungen du noch geschafft hättest. '
-    + '0 = keine mehr, 1 = eine mehr, 2+ = zwei oder mehr. '
-    + 'Der Eintrag ist freiwillig, mit ihm passen die Vorschläge aber besser.',
+  text: 'RIR heißt „Reps in Reserve“: so viele Wiederholungen hättest du noch geschafft.',
+  items: ['0: keine mehr', '1: eine mehr', '2+: zwei oder mehr'],
+  content: h('p', null, 'Die Angabe ist freiwillig, macht die Vorschläge aber genauer.'),
   ok: null,
   cancel: 'Schließen',
 });

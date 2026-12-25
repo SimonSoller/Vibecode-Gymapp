@@ -224,7 +224,7 @@ main > .workout-head {
 .suggestion-room [data-text]::before { content: attr(data-text); }
 .suggestion-text { align-self: center; }
 /* Wraps inside only if it is wider than the button by itself. */
-.suggestion-value { display: inline-block; }
+.whole { display: inline-block; }
 .suggestion-label .tick { display: inline-block; width: 1em; height: 1em; margin: 0 .25em 0 0; vertical-align: -.125em; }
 .set-summary {
   position: relative;
@@ -251,7 +251,7 @@ main > .workout-head {
 .together { white-space: nowrap; }
 /* In the hint below a set, figures() only keeps the lines from breaking badly. */
 .set-text small :is(.num, .unit) { color: inherit; font: inherit; }
-.target-rir { flex: none; color: var(--muted); font-size: .875rem; }
+.target-rir { flex: none; white-space: nowrap; color: var(--muted); font-size: .875rem; }
 /* Sits on the upper edge of the row, so that it moves nothing. */
 .record-tag {
   position: absolute;
@@ -339,6 +339,8 @@ a.btn { display: flex; align-items: center; justify-content: center; color: inhe
 .tile strong { display: block; font-size: clamp(1.25rem, 6.5vw, 1.75rem); line-height: 1.2; letter-spacing: -.02em; }
 .tile .together { white-space: normal; }
 .tile > span { color: var(--muted); font-size: .8125rem; }
+/* „Bestleistungen“ would break inside the word. */
+@media (max-width: 359px) { .tile > span { font-size: .75rem; } }
 .sessions .stat { flex-direction: row; align-items: center; gap: 12px; }
 .stat-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .stat-trend { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 4px; font-size: .875rem; }
@@ -517,6 +519,12 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 #toast.actionable { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 14px; text-align: left; }
 #toast.actionable span { flex: 1; min-width: 0; }
 #toast .btn { flex: none; min-height: 44px; color: var(--accent); font-weight: 600; pointer-events: auto; }
+/* „2 Sätze übernommen“ stays on one line beside the button. */
+@media (max-width: 359px) {
+  #toast.actionable { gap: 4px; padding-left: 10px; }
+  #toast.actionable span { font-size: .9375rem; }
+  #toast.actionable .btn { padding-inline: 8px; }
+}
 
 dialog {
   width: min(92vw, 26rem);

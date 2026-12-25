@@ -94,8 +94,7 @@ appTest('another exercise can be taken until a set is done; the former one stays
   await app.check('Kniebeuge', 'Satz 1');
   dialog = await menu(app, 'Kniebeuge');
   assert.deepEqual(await entries(dialog), ['Satz hinzufügen', 'Satz entfernen', 'Abbrechen']);
-  await dialog.getByText('Übung tauschen oder entfernen geht nur, solange kein Satz abgehakt ist. '
-    + 'Aufwärmsätze ändern geht nur vor dem ersten abgehakten Arbeitssatz.', { exact: true }).waitFor();
+  await dialog.getByText('Übung und Aufwärmsätze ändern geht nur vor dem ersten Satz.', { exact: true }).waitFor();
   await app.click('Abbrechen', dialog);
 });
 

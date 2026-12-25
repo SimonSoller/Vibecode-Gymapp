@@ -221,7 +221,7 @@ appTest('taking over leaves later sets set by hand alone, also after a reload', 
   await open(app, 'Satz 2');
   await app.reload();
   await take(app, 'Satz 1');
-  await toast(app).getByText('Vorschlag für 2 Sätze übernommen').waitFor();
+  await toast(app).getByText('2 Sätze übernommen', { exact: true }).waitFor();
   const sets = await workSets(app);
   assert.match(sets[0], /^Satz 1: 30 kg × 9/);
   assert.match(sets[1], /^Satz 2: 30 kg × 5/);

@@ -369,7 +369,9 @@ appTest('the RIR label explains itself in a sheet', async (app) => {
   assert.ok(size.height >= 44 && size.width >= 44 && size.width < 90, JSON.stringify(size));
   await help.click();
   const sheet = app.page.getByRole('dialog', { name: 'RIR', exact: true });
-  await sheet.getByText(/Reps in Reserve.*freiwillig/).waitFor();
+  await sheet.getByText(/Reps in Reserve/).waitFor();
+  assert.deepEqual(await sheet.getByRole('listitem').allTextContents(), ['0: keine mehr', '1: eine mehr', '2+: zwei oder mehr']);
+  await sheet.getByText(/freiwillig/).waitFor();
   await app.answer('Schließen');
   assert.equal(await app.button('RIR 1', app.exercise(KNEE)).getAttribute('aria-pressed'), 'false');
 });
