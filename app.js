@@ -4,7 +4,8 @@ import { library } from './plan.js';
 import { compact, createNav, knownEditor, sameView } from './nav.js';
 import { DAY, newestFirst } from './sessions.js';
 import { exerciseStats } from './stats.js';
-import { patch, fillLists, showError, hideError, dismissDialog } from './ui/dom.js';
+import { patch, fillLists, showError, hideError, dismissDialog, holdSteps } from './ui/dom.js';
+import { enterScreen, reducedMotion } from './ui/motion.js';
 import { renderHome } from './ui/home.js';
 import { elapsedText, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
@@ -121,10 +122,11 @@ const nav = createNav({
   known: knownView,
   dismiss: dismissDialog,
   scroll: () => main.scrollTop,
-  render(scroll) {
+  render(scroll, kind) {
     app.render();
     if (scroll) fillLists(); // the position may lie beyond the first rows
     if (scroll !== null) main.scrollTop = scroll;
+    enterScreen(main, kind);
   },
 });
 
@@ -148,7 +150,7 @@ const app = {
 
   exercise: (id) => state.plan?.exercises.find((e) => e.id === id) || rebuiltExercise(id),
 
-  render({ top = false } = {}) {
+  render({ top = false, move } = {}) {
     // A workout or a changed plan can take away what the editor shows.
     const known = knownEditor(currentView(), state.plan, state.active);
     if (!sameView(known, currentView())) {
@@ -177,11 +179,11 @@ const app = {
       main.scrollTop = 0;
       nav.moved();
     }
+    enterScreen(main, move);
   },
 
   reveal(selector) {
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    main.querySelector(selector)?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+    main.querySelector(selector)?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
   },
 
   persist() {
@@ -195,7 +197,7 @@ const app = {
     state.ui.entries.clear();
     state.ui.bodyweight = null;
     app.persist();
-    app.render({ top: true });
+    app.render({ top: true, move: 'tab' });
     syncWakeLock(true);
     db.requestPersistence();
   },
@@ -215,7 +217,7 @@ const app = {
     if (!await writeEnd(db.clearActive())) return;
     state.active = null;
     afterWorkout();
-    app.render({ top: true });
+    app.render({ top: true, move: 'tab' });
   },
 
   saveSession(session) {
@@ -386,6 +388,7 @@ async function start() {
     e.preventDefault(); // no link, no unfolding, no focus and keyboard
   };
   for (const type of ['pointerdown', 'mousedown', 'click']) main.addEventListener(type, settle, true);
+  holdSteps();
   nav.start();
   window.addEventListener('popstate', (e) => nav.pop(e.state));
   app.render();

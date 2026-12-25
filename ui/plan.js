@@ -3,6 +3,7 @@ import { formatNumber, parseNumber } from '../logic.js';
 import * as P from '../plan.js';
 import { sharePlan } from './actions.js';
 import { h, dialog, menu, showError, toast } from './dom.js';
+import { roll } from './motion.js';
 import { growingTextarea, LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
 import { pickExercise } from './picker.js';
 
@@ -97,7 +98,12 @@ function stepper(app, { key, label, value, min, max, whole = true, step = 1, app
   const change = (next, sign, text) => h('button', {
     type: 'button', class: 'btn step', 'aria-label': `${label} ${text}`, 'data-key': text,
     disabled: next === null || !(sign * (next - value) > 0),
-    onclick: () => { app.state.ui.draft = null; apply(next); },
+    onclick: (e) => {
+      const number = e.currentTarget.parentNode.querySelector('.number input');
+      app.state.ui.draft = null;
+      apply(next);
+      roll(number, sign);
+    },
   }, sign > 0 ? '+' : '−');
   const [field, error] = input(app, {
     key,
@@ -117,7 +123,7 @@ function stepper(app, { key, label, value, min, max, whole = true, step = 1, app
   return h('div', { class: 'stepper', 'data-key': key },
     h('span', { class: 'stepper-label', 'data-key': 'label' }, label),
     change(down, -1, 'verringern'),
-    field,
+    h('div', { class: 'number', 'data-key': 'number' }, field),
     change(up, 1, 'erhöhen'),
     error);
 }

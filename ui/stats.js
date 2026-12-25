@@ -6,6 +6,7 @@ import { exerciseStats, overview, progressSinceStart } from '../stats.js';
 import { lineChart, radarChart, sparkline } from './chart.js';
 import { h, longList, svg } from './dom.js';
 import { bodyFigure, roleFigure } from './figure.js';
+import { growBars } from './motion.js';
 import { METRIC_NAMES, formatDate, formatValue, grouped, signed } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -121,7 +122,15 @@ function muscleCard(app, stats) {
       before && h('div', { class: 'legend', 'data-key': 'legend' },
         h('span', null, h('i'), `letzte ${label}`), h('span', null, h('i', { class: 'previous' }), `${label} davor`)),
       h('p', { class: 'muted explain', 'data-key': 'explain' }, 'Arbeitssätze pro Woche. Mittrainierte Muskeln zählen als halber Satz.'),
-      h('details', { 'data-key': 'details', open: ui.muscleDetails, ontoggle: (e) => { ui.muscleDetails = e.currentTarget.open; } },
+      h('details', {
+        'data-key': 'details',
+        open: ui.muscleDetails,
+        ontoggle: (e) => {
+          // Unfolded by hand: a new screen with the section open draws its bars with the other charts.
+          if (e.currentTarget.open && !ui.muscleDetails) growBars(e.currentTarget);
+          ui.muscleDetails = e.currentTarget.open;
+        },
+      },
         h('summary', null, 'Im Detail'),
         h('ul', null, bars.map(([name, v]) => h('li', { 'data-key': name },
           h('button', { type: 'button', class: 'muscle-bar', 'aria-pressed': String(name === ui.muscle), onclick: () => pick(name) },

@@ -14,6 +14,7 @@ const PRECACHE = [
   'muscles.js',
   'links.js',
   'ui/dom.js',
+  'ui/motion.js',
   'ui/parts.js',
   'ui/actions.js',
   'ui/picker.js',

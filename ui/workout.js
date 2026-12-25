@@ -7,10 +7,11 @@ import { withExercise } from '../plan.js';
 import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
 import { DAY } from '../sessions.js';
 import { recordFinder } from '../stats.js';
-import { h, dialog, menu, toast } from './dom.js';
+import { h, svg, dialog, menu, toast } from './dom.js';
+import { celebrate, glideRows } from './motion.js';
 import { pickExercise } from './picker.js';
 import { METRIC_NAMES, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
-import { startRest, stopRest } from './timer.js';
+import { isIos, startRest, stopRest } from './timer.js';
 
 /** @typedef {import('../types.js').App} App */
 /** @typedef {import('../types.js').Entry} Entry */
@@ -94,10 +95,27 @@ function changed(app) {
 const samePos = (a, b) => !!a && !!b && a.b === b.b && a.s === b.s && a.i === b.i;
 const sameLoad = (a, b) => a.weight === b.weight && a.value === b.value;
 
+const rowAt = ({ b, s, i }) => document.querySelector(
+  `[data-key="workout:block-${b}"] [data-key="slot-${s}"] .sets > [data-key="set-${i}"]`);
+
+// A check still to be shown: the rest timer of the iPhone leaves the app within the tap.
+let unseen = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  unseen?.();
+  unseen = null;
+});
+
+// Plays the check of a set if it is still there and done. Only ever called for the set just checked.
+function showCheck(app, pos, set, delay) {
+  if (set.done && app.state.active && slotAt(app, pos)?.entry.sets[pos.i] === set) celebrate(rowAt(pos), delay);
+}
+
 function toggleDone(app, pos) {
   const { entry } = slotAt(app, pos);
   const set = entry.sets[pos.i];
   const { active, ui } = app.state;
+  const glide = glideRows();
   set.done = !set.done;
   if (set.type === 'work') suggestAgain(app, entry);
   if (samePos(ui.open, pos)) ui.open = null;
@@ -106,12 +124,13 @@ function toggleDone(app, pos) {
   const { done, total } = countDoneSets(active.session);
   // No rest after warmups or after the last set of the workout.
   // Must run directly in the tap: iOS ignores app switches requested later, e.g. after saving.
-  if (set.done && set.type === 'work' && entry.restSeconds > 0 && done < total) {
-    startRest(entry.restSeconds);
-  } else {
-    stopRest();
-  }
-  if (set.done) app.reveal('.set.next');
+  const rest = set.done && set.type === 'work' && entry.restSeconds > 0 && done < total;
+  if (rest) startRest(entry.restSeconds);
+  else stopRest();
+  glide(set.done ? '.set.next' : null);
+  unseen = null;
+  if (rest && isIos) unseen = () => showCheck(app, pos, set, 200);
+  else showCheck(app, pos, set);
 }
 
 // What the work sets done so far say about the open ones.
@@ -193,21 +212,27 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
       class: 'set-summary',
       'aria-label': `${name} ${open ? 'schließen' : 'ändern'}: ${formatSet(entry, set)}${target ? `, Ziel ${target}` : ''}${info ? `, ${info}` : ''}${records ? ', neuer Bestwert' : ''}`,
       'aria-expanded': String(open),
-      onclick: () => { ui.open = open ? null : pos; app.render(); },
+      onclick: () => {
+        const glide = glideRows();
+        ui.open = open ? null : pos;
+        app.render();
+        glide();
+      },
     },
     h('span', { class: 'badge' }, warmup ? 'W' : name.replace('Satz ', '')),
     h('span', { class: 'set-text' },
       h('span', null, formatSet(entry, set)),
       info && h('small', null, info)),
     target && h('span', { class: 'target-rir' }, target),
-    records && h('span', { class: 'record-tag' }, '★ Bestwert')),
+    records && h('span', { class: 'record-tag' }, '★ Bestwert', h('i', { class: 'shine', 'aria-hidden': 'true' }))),
     h('button', {
       type: 'button',
       class: 'btn check',
       'aria-label': set.done ? `${name} wieder öffnen` : `${name} abhaken`,
       'aria-pressed': String(set.done),
       onclick: () => toggleDone(app, pos),
-    }, '✓')),
+    }, svg('svg', { class: 'tick', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+      svg('path', { d: 'M5 12.5l4.5 4.5L19 7.5', pathLength: '1' })))),
   open && h('div', { class: 'set-fields', 'data-key': 'fields' },
     h('p', { class: 'muted' }, warmup ? warmupText(set) : targetText(entry, pos.i)),
     records && h('p', { class: 'record', 'data-key': 'record' }, `★ Neuer Bestwert: ${records

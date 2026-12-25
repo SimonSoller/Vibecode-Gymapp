@@ -375,3 +375,11 @@ test('changeWarmup: done and hand-changed sets keep their values, done work sets
   assert.equal(L.changeWarmup(entry, 1, exercise, [], null), false);
   assert.equal(L.changeWarmup(entry, -1, exercise, [], null), false);
 });
+
+test('the share of a rest that is left', () => {
+  assert.equal(L.restShare(10000, 8000, 2000), 1);
+  assert.equal(L.restShare(10000, 8000, 6000), 0.5);
+  assert.equal(L.restShare(10000, 8000, 12000), 0);
+  assert.equal(L.restShare(10000, 8000, 0), 1); // a clock set back
+  assert.equal(L.restShare(10000, 0, 2000), 0); // stored without a total
+});

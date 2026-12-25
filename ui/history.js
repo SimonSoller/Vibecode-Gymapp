@@ -4,6 +4,7 @@ import { roleLevels } from '../muscles.js';
 import { sessionSummary } from '../stats.js';
 import { h, dialog, longList } from './dom.js';
 import { roleFigure } from './figure.js';
+import { glideRows } from './motion.js';
 import { METRIC_NAMES, formatValue, rirChips, setFields, setName, signed } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -132,7 +133,12 @@ function renderDetail(app, session) {
               type: 'button', class: 'set-summary', 'data-key': 'summary',
               'aria-expanded': String(open),
               'aria-label': `${name} ${open ? 'schließen' : 'bearbeiten'}: ${formatSet(entry, set)}`,
-              onclick: () => { ui.editing = open ? null : key; app.render(); },
+              onclick: () => {
+                const glide = glideRows();
+                ui.editing = open ? null : key;
+                app.render();
+                glide();
+              },
             },
             h('span', { class: 'badge' }, set.type === 'warmup' ? 'W' : name.replace('Satz ', '')),
             h('span', { class: 'set-text' }, h('span', null, formatSet(entry, set))),

@@ -249,6 +249,9 @@ export function countDoneSets(session) {
   return { done: work.filter((s) => s.done).length, total: work.length };
 }
 
+/** The part of a rest of `total` ms that is left, from 1 to 0; 0 without a known total. */
+export const restShare = (endsAt, total, now) => (total > 0 ? Math.min(1, Math.max(0, (endsAt - now) / total)) : 0);
+
 export function remainingSeconds(endAtMs, nowMs) {
   return Math.max(0, Math.ceil((endAtMs - nowMs) / 1000));
 }

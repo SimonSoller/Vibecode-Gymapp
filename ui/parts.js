@@ -2,6 +2,7 @@
 import { formatNumber, formatWeight, parseNumber } from '../logic.js';
 import { nextWeight } from '../progression.js';
 import { h } from './dom.js';
+import { roll } from './motion.js';
 
 /** @typedef {import('../types.js').Entry} Entry */
 /** @typedef {import('../types.js').Exercise} Exercise */
@@ -72,12 +73,17 @@ function setWeight(set, linked, weight) {
 /** @param {{ key: string, label: string, text: string, placeholder?: string, inputmode: string,
  *   minus: (() => void) | null, plus: (() => void) | null, onfocus?: () => void, oninput: (e: any) => void }} options */
 function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
+  const step = (action, direction) => action && ((e) => {
+    const input = e.currentTarget.parentNode.querySelector('input');
+    action();
+    roll(input, direction);
+  });
   return h('div', { class: 'stepper', 'data-key': key },
     h('span', { class: 'stepper-label' }, label),
     h('button', {
-      type: 'button', class: 'btn step', 'aria-label': `${label} verringern`, disabled: !minus, onclick: minus,
+      type: 'button', class: 'btn step', 'aria-label': `${label} verringern`, disabled: !minus, onclick: step(minus, -1),
     }, '−'),
-    h('input', {
+    h('div', { class: 'number' }, h('input', {
       type: 'text',
       inputmode,
       autocomplete: 'off',
@@ -88,9 +94,9 @@ function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, on
       onfocus: (e) => { onfocus?.(); e.target.select(); },
       oninput,
       onblur: (e) => { e.target.value = e.target._value; },
-    }),
+    })),
     h('button', {
-      type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: plus,
+      type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: step(plus, 1),
     }, '+'));
 }
 
