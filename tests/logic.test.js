@@ -383,3 +383,14 @@ test('the share of a rest that is left', () => {
   assert.equal(L.restShare(10000, 8000, 0), 1); // a clock set back
   assert.equal(L.restShare(10000, 0, 2000), 0); // stored without a total
 });
+
+test('marks of values set by hand stay out of finished sessions and backups', () => {
+  const plan = validatePlan(JSON.parse(readFileSync(new URL('../demo-plan.json', import.meta.url), 'utf8'))).plan;
+  const session = L.createSession(plan, plan.routines[0].id, [], { id: 'marked', now: '2030-01-01T10:00:00Z' });
+  const set = session.blocks[0].slots[0].entry.sets.at(-1);
+  Object.assign(set, { own: true, done: true });
+  const backup = createBackup({ plan, sessions: [], active: { session } }, '2030-01-01T11:00:00Z');
+  assert.doesNotMatch(JSON.stringify(backup), /"own"/);
+  assert.doesNotMatch(JSON.stringify(L.finishSession(session, '2030-01-01T11:00:00Z')), /"own"/);
+  assert.equal(set.own, true, 'the running workout keeps it');
+});
