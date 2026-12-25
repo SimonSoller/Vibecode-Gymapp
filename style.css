@@ -228,7 +228,10 @@ main > .workout-head {
 .btn.suggestion:disabled { opacity: 1; background: var(--faint); box-shadow: none; color: var(--muted); }
 .suggestion-label { display: grid; }
 .suggestion-label > span, .suggestion-label::before { grid-area: 1 / 1; }
-.suggestion-label::before { content: attr(data-longest); visibility: hidden; }
+/* The tick and its gap are 1.25em. Without the tick, padding takes the same room and keeps the text centred. */
+.btn.suggestion:not(:disabled) .suggestion-label > span { padding-inline: .625em; }
+.suggestion-label::before { content: attr(data-longest); visibility: hidden; text-indent: 1.25em; }
+.suggestion-label .tick { display: inline-block; width: 1em; height: 1em; margin: 0 .25em 0 0; vertical-align: -.125em; }
 .set-summary {
   position: relative;
   flex: 1;

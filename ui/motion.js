@@ -141,12 +141,30 @@ export function glideRows() {
   };
 }
 
+/** The tick within `root` draws itself. */
+export function drawTick(root, timing) {
+  animate(root?.querySelector('.tick path'), [dash(1), dash(0)], { ...timing, duration: 200, id: 'tick' });
+}
+
+/** Set rows that a tap elsewhere has changed light up one after another. */
+export function wave(rows) {
+  rows.forEach((row, k) => {
+    const summary = row?.querySelector('.set-summary');
+    if (!summary) return;
+    // Resolved here, so that the keyframes need neither var() nor color-mix.
+    const accent = getComputedStyle(summary).getPropertyValue('--accent').trim();
+    const lit = (color) => ({ boxShadow: `inset 0 0 0 1.5px ${color}, inset 0 0 24px ${color}` });
+    animate(summary, [lit('transparent'), { ...lit(accent), offset: 0.35 }, lit('transparent')],
+      { delay: 120 + 70 * k, duration: 350, easing: 'ease-in-out', id: 'wave' });
+  });
+}
+
 /** The set row that was just checked: the tick draws itself, a new record pops in. */
 export function celebrate(row, delay = 0) {
   if (!row) return;
   const timing = { delay, fill: 'backwards' };
   const check = row.querySelector('.check');
-  animate(check?.querySelector('.tick path'), [dash(1), dash(0)], { ...timing, duration: 200, id: 'tick' });
+  drawTick(check, timing);
   animate(check, [{ transform: 'scale(.86)' }, { transform: 'scale(1)' }], { ...timing, duration: 240, easing: POP, id: 'pop' });
   const tag = row.querySelector('.record-tag');
   animate(tag, [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(1)' }],

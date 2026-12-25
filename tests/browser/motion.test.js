@@ -1,7 +1,7 @@
 // Motion: it follows what already happened, leaves nothing behind and stands still on request. And what
 // came with it: holding plus or minus, sheets that close at once, the bar of the rest timer.
 import assert from 'node:assert/strict';
-import { ANDROID, appTest, daysAgo, IPHONE, NOW, training } from './helpers.js';
+import { ANDROID, appTest, daysAgo, demoPlan, IPHONE, NOW, training } from './helpers.js';
 
 const KNEE = 'Kniebeuge';
 
@@ -374,4 +374,92 @@ appTest('a rest stored by an older version has no bar and no error', async (app)
   await app.page.getByRole('timer').getByText('Pause 1:30').waitFor();
   assert.equal(await app.page.locator('.rest-bar rect').getAttribute('width'), '0.0%');
   assert.equal(await drained(app), null);
+});
+
+// ---------- Taking over a suggestion ----------
+
+// Four work sets; the third already has the weight and repetitions that will be offered to it.
+async function takeOver(app) {
+  const plan = demoPlan();
+  const squat = plan.exercises.find((e) => e.name === KNEE);
+  squat.sets = 4;
+  plan.routines.find((r) => r.name === 'Ganzkörper (kurz)').blocks[0].slots[0].setCount = 4;
+  await app.seed({ plan, sessions: [training({ id: 'four', date: daysAgo(7), done: { 'demo-kniebeuge': Array(4).fill([30, 8]) } })] });
+  await app.start('Ganzkörper (kurz)');
+  await app.set(KNEE, 'Satz 3').click();
+  await app.field('Wiederholungen', app.exercise(KNEE)).fill('9');
+}
+
+const offered = (app) => app.button(/^Vorschlag übernehmen: /, app.exercise(KNEE));
+/** Taps the suggestion and describes what starts with it: the field, set or button each animation is on. */
+const tapAndSee = (locator) => locator.evaluate((el) => {
+  el.click();
+  return document.getAnimations().filter((a) => ['roll', 'tick', 'wave'].includes(a.id)).map((a) => {
+    const { target } = a.effect;
+    if (a.id === 'tick') return { id: 'tick', in: target.closest('button').textContent.slice(0, 22) };
+    if (a.id === 'wave') {
+      return { id: 'wave', set: target.querySelector('.badge').textContent, delay: a.effect.getTiming().delay };
+    }
+    const from = a.effect.getKeyframes()[0].transform;
+    return { id: 'roll', field: target.getAttribute('aria-label'), from: from.includes('-') ? 'above' : 'below' };
+  });
+});
+const of = (seen, id) => seen.filter((a) => a.id === id).map(({ id: _, ...rest }) => rest);
+
+appTest('taking over rolls what changed, draws the tick and runs a wave over the other changed sets', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await still(app);
+  const seen = await tapAndSee(offered(app));
+  assert.deepEqual(of(seen, 'roll'), [{ field: 'Wiederholungen', from: 'below' }], 'the weight stays');
+  assert.deepEqual(of(seen, 'tick'), [{ in: 'Vorschlag übernommen: ' }]);
+  assert.deepEqual(of(seen, 'wave'), [{ set: '2', delay: 120 }, { set: '4', delay: 190 }], 'set 3 had it already');
+  await still(app);
+  assert.deepEqual(await running(app), []);
+  assert.deepEqual(await leftovers(app), []);
+});
+
+appTest('numbers roll from above when they shrink, and no wave without other changed sets', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 4').click();
+  await app.field('Gewicht (kg)', app.exercise(KNEE)).fill('40');
+  await still(app);
+  const seen = await tapAndSee(offered(app));
+  assert.deepEqual(of(seen, 'roll'), [{ field: 'Gewicht (kg)', from: 'above' }, { field: 'Wiederholungen', from: 'below' }]);
+  assert.deepEqual(of(seen, 'wave'), []);
+});
+
+appTest('the tick is simply there when plus, minus or the start make a set equal its suggestion', async (app) => {
+  await takeOver(app);
+  const knee = app.exercise(KNEE);
+  const taken = app.button(/^Vorschlag übernommen: /, knee);
+  const quiet = async () => {
+    await taken.waitFor();
+    assert.equal(await taken.locator('svg[aria-hidden="true"]').count(), 1);
+    assert.ok(!(await running(app)).some((id) => id === 'tick' || id === 'wave'));
+  };
+  await app.click('Wiederholungen verringern', knee);
+  await app.click('Wiederholungen erhöhen', knee);
+  await quiet();
+  assert.equal(await offered(app).count(), 0);
+  await app.button(/^Aufwärmsatz ändern/, knee).first().click();
+  await quiet();
+});
+
+appTest('checking off right after taking over works', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await tapAndSee(offered(app));
+  await app.button('Satz 1 abhaken', app.exercise(KNEE)).evaluate((el) => el.click());
+  assert.equal(await app.button('Satz 1 wieder öffnen', app.exercise(KNEE)).getAttribute('aria-pressed'), 'true');
+  await still(app);
+  assert.deepEqual(await leftovers(app), []);
+});
+
+appTest('with reduced motion taking over moves nothing', async (app) => {
+  await app.page.emulateMedia({ reducedMotion: 'reduce' });
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  assert.deepEqual(await tapAndSee(offered(app)), []);
+  assert.equal(await app.button(/^Vorschlag übernommen: /, app.exercise(KNEE)).locator('svg').count(), 1);
 });
