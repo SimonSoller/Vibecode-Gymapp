@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { appTest, demoPlan, onBoth } from './helpers.js';
 
+const BLUE = 'rgb(108, 176, 255)';
+
 const TABS = ['Training', 'Auswertung', 'Verlauf', 'Daten'];
 
 /** Which tab the pill lies under, once it has stopped sliding. */

@@ -13,7 +13,6 @@ import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
 import { renderEditor } from './ui/plan.js';
 import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
-import { BUILD } from './version.js';
 
 /** @typedef {import('./types.js').App} App */
 /** @typedef {import('./types.js').State} State */
@@ -368,7 +367,6 @@ async function registerServiceWorker() {
 }
 
 async function start() {
-  document.documentElement.dataset.accent = String(BUILD % 4);
   document.querySelector('#error button').onclick = hideError;
   document.querySelector('#rest button').onclick = stopRest;
   window.addEventListener('unhandledrejection', (e) => showError('Unerwarteter Fehler.', e.reason));

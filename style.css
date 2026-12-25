@@ -8,8 +8,8 @@
   --faint: rgb(255 255 255 / .04);
   --text: #eceef2;
   --muted: #9aa3b2;
-  --accent: #5ec8a0;
-  --on-accent: #07130e;
+  --accent: #6cb0ff; /* the blue of the app icon */
+  --on-accent: #06111f;
   --danger: #ff8a80;
   /* Accent tints; browsers without color-mix keep these plain surfaces. */
   --tint-soft: var(--row);
@@ -30,10 +30,6 @@
   color-scheme: dark;
 }
 
-/* Accent colour by version number modulo 4; green (above) is 3. */
-:root[data-accent="0"] { --accent: #6cb0ff; }
-:root[data-accent="1"] { --accent: #f2b84b; }
-:root[data-accent="2"] { --accent: #c99bff; }
 @supports (color: color-mix(in srgb, red, blue)) {
   :root {
     --tint-soft: color-mix(in srgb, var(--accent) 12%, var(--card));
