@@ -105,6 +105,7 @@ function drawCharts(root) {
 // ---------- Sets ----------
 
 const FIELDS = '.set-fields, .set > .stepper, .set-actions';
+const ROWS_MS = 220; // the opening and closing of a set
 // Clips what is below the row's height; the record tag sticks out above and must stay whole.
 const CLIP = 'inset(-10px -8px 0 -8px)';
 
@@ -133,20 +134,15 @@ export function glideRows() {
     const target = main.scrollTop;
     for (const [row, from, to] of changes) {
       animate(row, [{ height: `${from}px`, clipPath: CLIP }, { height: `${to}px`, clipPath: CLIP }],
-        { duration: 220, id: 'rows' });
+        { duration: ROWS_MS, id: 'rows' });
     }
-    for (const el of main.querySelectorAll(FIELDS)) if (!fields.has(el)) animate(el, FADE, { duration: 220 });
+    for (const el of main.querySelectorAll(FIELDS)) if (!fields.has(el)) animate(el, FADE, { duration: ROWS_MS });
     main.scrollTop = top;
     if (main.scrollTop !== target) main.scrollTo({ top: target, behavior: 'smooth' });
   };
 }
 
-/** The tick within `root` draws itself. */
-export function drawTick(root, timing) {
-  animate(root?.querySelector('.tick path'), [dash(1), dash(0)], { ...timing, duration: 200, id: 'tick' });
-}
-
-/** Set rows that a tap elsewhere has changed light up one after another. */
+/** Set rows light up one after another, once the rows that glideRows() moves have come to rest. */
 export function wave(rows) {
   rows.forEach((row, k) => {
     const summary = row?.querySelector('.set-summary');
@@ -155,7 +151,7 @@ export function wave(rows) {
     const accent = getComputedStyle(summary).getPropertyValue('--accent').trim();
     const lit = (color) => ({ boxShadow: `inset 0 0 0 1.5px ${color}, inset 0 0 24px ${color}` });
     animate(summary, [lit('transparent'), { ...lit(accent), offset: 0.35 }, lit('transparent')],
-      { delay: 120 + 70 * k, duration: 350, easing: 'ease-in-out', id: 'wave' });
+      { delay: ROWS_MS + 130 * k, duration: 600, easing: 'ease-in-out', id: 'wave' });
   });
 }
 
@@ -164,7 +160,7 @@ export function celebrate(row, delay = 0) {
   if (!row) return;
   const timing = { delay, fill: 'backwards' };
   const check = row.querySelector('.check');
-  drawTick(check, timing);
+  animate(check?.querySelector('.tick path'), [dash(1), dash(0)], { ...timing, duration: 200, id: 'tick' });
   animate(check, [{ transform: 'scale(.86)' }, { transform: 'scale(1)' }], { ...timing, duration: 240, easing: POP, id: 'pop' });
   const tag = row.querySelector('.record-tag');
   animate(tag, [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(1)' }],

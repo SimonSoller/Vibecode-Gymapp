@@ -8,7 +8,7 @@ import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progres
 import { DAY } from '../sessions.js';
 import { recordFinder } from '../stats.js';
 import { h, svg, dialog, menu, toast } from './dom.js';
-import { celebrate, drawTick, glideRows, roll, wave } from './motion.js';
+import { celebrate, glideRows, wave } from './motion.js';
 import { pickExercise } from './picker.js';
 import { METRIC_NAMES, figures, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
 import { isIos, startRest, stopRest } from './timer.js';
@@ -95,8 +95,8 @@ function changed(app) {
 const samePos = (a, b) => !!a && !!b && a.b === b.b && a.s === b.s && a.i === b.i;
 const sameLoad = (a, b) => a.weight === b.weight && a.value === b.value;
 
-const rowAt = ({ b, s, i }) => document.querySelector(
-  `[data-key="workout:block-${b}"] [data-key="slot-${s}"] .sets > [data-key="set-${i}"]`);
+const rowSelector = ({ b, s, i }) => `[data-key="workout:block-${b}"] [data-key="slot-${s}"] .sets > [data-key="set-${i}"]`;
+const rowAt = (pos) => document.querySelector(rowSelector(pos));
 
 // A check still to be shown: the rest timer of the iPhone leaves the app within the tap.
 let unseen = null;
@@ -156,7 +156,8 @@ const offers = (entry, set) => !!set.suggestion
 const tick = () => svg('svg', { class: 'tick', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
   svg('path', { d: 'M5 12.5l4.5 4.5L19 7.5', pathLength: '1' }));
 
-// Takes over the suggestions for this set and the later open ones of the same type.
+// Takes over the suggestions for this set and the later open ones of the same type and closes the set. Then the
+// rows light up, this one first.
 function applySuggestions(app, pos) {
   const { entry } = slotAt(app, pos);
   const before = entry.sets.map(({ weight, value }) => ({ weight, value }));
@@ -165,20 +166,14 @@ function applySuggestions(app, pos) {
       Object.assign(set, { weight: set.suggestion.weight, value: set.suggestion.value });
     }
   }
+  const glide = glideRows();
+  // The tapped button goes away. Focused before that, the row shows a ring only if the button had one.
+  rowAt(pos).querySelector('.set-summary').focus({ preventScroll: true });
+  app.state.ui.open = null;
   setChanged(app, pos);
-  showTakenOver(entry, pos, before);
-}
-
-// The numbers roll, the tick in the button draws itself and a wave runs over the other sets that changed.
-function showTakenOver(entry, pos, before) {
-  const row = rowAt(pos);
-  const [weight, value] = row.querySelectorAll('.stepper input');
-  for (const [input, key] of [[weight, 'weight'], [value, 'value']]) {
-    const direction = Math.sign(entry.sets[pos.i][key] - before[pos.i][key]);
-    if (direction) roll(input, direction);
-  }
-  drawTick(row.querySelector('.suggestion'));
-  wave(entry.sets.flatMap((set, i) => (i > pos.i && !sameLoad(set, before[i]) ? [rowAt({ ...pos, i })] : [])));
+  glide(rowSelector(pos));
+  wave(entry.sets.flatMap((set, i) => (i === pos.i || (i > pos.i && !sameLoad(set, before[i]))
+    ? [rowAt({ ...pos, i })] : [])));
 }
 
 // Kept while the finished sessions stay the same, so that old bests are not computed on every tap.
@@ -269,7 +264,7 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     records && h('p', { class: 'record', 'data-key': 'record' }, `★ Neuer Bestwert: ${records
       .map(({ metric, value }) => `${METRIC_NAMES[metric]} ${formatValue(metric, value, entry.loadType)}`).join(', ')}`),
     set.previous && h('p', { class: 'muted' }, `Vorher: ${formatSet(entry, set.previous)}`),
-    // Stays when taken over, so that the buttons below do not move under the finger.
+    // Stays while the set equals it, so that plus and minus do not move the buttons below under the finger.
     offered && h('button', {
       type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', disabled: taken,
       onclick: () => applySuggestions(app, pos),

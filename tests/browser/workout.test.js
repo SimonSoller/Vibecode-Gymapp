@@ -76,6 +76,7 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   const suggestion = app.button(/^Vorschlag übernehmen: 32,5 kg × 7/);
   assert.match(await suggestion.textContent(), /Steigern: mehr Gewicht/);
   await suggestion.click();
+  await open(app, KNEE, 'Satz 1');
   assert.equal(await value(app, KNEE, 'Gewicht (kg)'), '32,5');
   assert.equal(await value(app, KNEE, 'Wiederholungen'), '7');
   assert.match((await app.sets(KNEE))[3], /^Satz 2: 32,5 kg × 7/);

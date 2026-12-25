@@ -39,6 +39,7 @@ appTest('the first time: the weight is estimated, the next set gets a computed o
   const suggestion = app.button(/^Vorschlag übernehmen: 22,5 kg × 7/);
   assert.match(await suggestion.textContent(), /Passend zu deinem letzten Satz/);
   await suggestion.click();
+  await open(app, 'Satz 2');
   assert.equal(await field(app, 'Gewicht (kg)').inputValue(), '22,5');
   assert.equal(await field(app, 'Wiederholungen').inputValue(), '7');
 });
@@ -134,7 +135,7 @@ for (const width of [390, 320]) {
     await centre();
     assert.ok(await offered.isEnabled());
     const before = await places();
-    await offered.click();
+    await app.click('Wiederholungen erhöhen', knee);
     assert.ok(await taken.isDisabled());
     assert.equal((await taken.textContent()).startsWith('Übernommen: 30 kg × 9'), true);
     assert.match(await taken.textContent(), /Eine Wiederholung mehr/);
@@ -192,6 +193,7 @@ for (const width of [390, 375, 320]) {
     await check(offered);
     const before = await offered.boundingBox();
     await offered.click();
+    await open(app, 'Satz 1');
     const taken = app.button(/^Übernommen: 140 kg × 12/, app.exercise(KNEE));
     await check(taken);
     assert.ok(Math.abs((await taken.boundingBox()).height - before.height) < 1);

@@ -263,7 +263,7 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 - **Bewegung** zeigt, was sich geändert hat, und lässt nie warten: Zustand, Daten und Fokus wechseln sofort, die Animation läuft nur hinterher (meist unter 0,3 s, Diagramme bis 0,5 s) und lässt sich jederzeit überholen. Einfaches regelt `style.css`, der Rest läuft über `ui/motion.js`. Bei „Bewegung reduzieren“ im System bewegt sich nichts.
   - Dialoge und Menüs kommen vom unteren Rand; mit Textfeld bleiben sie in der Mitte, weil die Tastatur sie sonst verdeckt.
   - Haken und „★ Bestwert“ spielen nur beim Abhaken. Auf dem iPhone verdeckt sie der Wechsel zum Pausentimer, daher laufen sie dort bei der Rückkehr in die App.
-  - „Vorschlag übernehmen“: Zahlen rollen, der Haken im Knopf zeichnet sich, und eine Welle läuft über die mitgeänderten Sätze.
+  - „Vorschlag übernehmen“ schließt den Satz; danach läuft eine Welle über ihn und die mitgeänderten Sätze.
   - Die Zurück-Geste bekommt keine eigene Animation, weil iOS sie selbst zeigt.
 - Hosting über GitHub Pages. Die Adresse soll sich nicht mehr ändern, weil der Speicher an sie gebunden ist.
 - Erst auf dem Home-Bildschirm installieren, dann eintragen: Safari und die installierte App haben getrennte Speicher.

@@ -391,42 +391,91 @@ async function takeOver(app) {
 }
 
 const offered = (app) => app.button(/^Vorschlag übernehmen: /, app.exercise(KNEE));
-/** Taps the suggestion and describes what starts with it: the field, set or button each animation is on. */
+/** Taps the suggestion and describes what moves from then on: the closing rows and the rows that light up. */
 const tapAndSee = (locator) => locator.evaluate((el) => {
   el.click();
-  return document.getAnimations().filter((a) => ['roll', 'tick', 'wave'].includes(a.id)).map((a) => {
-    const { target } = a.effect;
-    if (a.id === 'tick') return { id: 'tick', in: target.closest('button').textContent.slice(0, 11) };
-    if (a.id === 'wave') {
-      return { id: 'wave', set: target.querySelector('.badge').textContent, delay: a.effect.getTiming().delay };
-    }
-    const from = a.effect.getKeyframes()[0].transform;
-    return { id: 'roll', field: target.getAttribute('aria-label'), from: from.includes('-') ? 'above' : 'below' };
-  });
+  const animations = document.getAnimations().filter((a) => !a.transitionProperty);
+  const of = (id) => animations.filter((a) => a.id === id);
+  return {
+    closing: of('rows').map((a) => a.effect.getComputedTiming().endTime),
+    wave: of('wave').map((a) => [a.effect.target.querySelector('.badge').textContent, a.effect.getTiming().delay]),
+    duration: [...new Set(of('wave').map((a) => a.effect.getTiming().duration))],
+    others: animations.map((a) => a.id).filter((id) => ['roll', 'tick'].includes(id)),
+  };
 });
-const of = (seen, id) => seen.filter((a) => a.id === id).map(({ id: _, ...rest }) => rest);
+const fields = (app) => app.page.locator('.set-fields');
+const focused = (app) => app.page.evaluate(() => ({
+  label: document.activeElement.getAttribute('aria-label')?.split(':')[0],
+  ring: document.activeElement.matches(':focus-visible'),
+}));
+/** The place of a set row below the workout header, once nothing moves or scrolls any more. */
+const rowPlace = async (app, set) => {
+  await still(app);
+  await new Promise((done) => setTimeout(done, 700)); // a smooth scroll has no end to wait for
+  return app.set(KNEE, set).evaluate((el) => {
+    const main = document.getElementById('main');
+    const header = [...main.querySelectorAll('*')].find((node) => getComputedStyle(node).position === 'sticky');
+    return { top: el.getBoundingClientRect().top - header.getBoundingClientRect().bottom, scroll: main.scrollTop };
+  });
+};
 
-appTest('taking over rolls what changed, draws the tick and runs a wave over the other changed sets', async (app) => {
+appTest('taking over closes the set, then this row and the changed ones light up', async (app) => {
   await takeOver(app);
   await app.set(KNEE, 'Satz 1').click();
   await still(app);
   const seen = await tapAndSee(offered(app));
-  assert.deepEqual(of(seen, 'roll'), [{ field: 'Wiederholungen', from: 'below' }], 'the weight stays');
-  assert.deepEqual(of(seen, 'tick'), [{ in: 'Übernommen:' }]);
-  assert.deepEqual(of(seen, 'wave'), [{ set: '2', delay: 120 }, { set: '4', delay: 190 }], 'set 3 had it already');
+  assert.equal(await fields(app).count(), 0, 'closed at once');
+  assert.equal(seen.closing.length, 1);
+  assert.deepEqual(seen.wave.map(([set]) => set), ['1', '2', '4'], 'set 3 had it already');
+  assert.equal(seen.wave[0][1], seen.closing[0], 'not before the set is closed');
+  assert.deepEqual(seen.wave.map(([, delay]) => delay - seen.wave[0][1]), [0, 130, 260]);
+  assert.deepEqual(seen.duration, [600]);
+  assert.deepEqual(seen.others, []);
+  assert.deepEqual(await focused(app), { label: 'Satz 1 ändern', ring: false });
   await still(app);
   assert.deepEqual(await running(app), []);
   assert.deepEqual(await leftovers(app), []);
 });
 
-appTest('numbers roll from above when they shrink, and no wave without other changed sets', async (app) => {
+appTest('after the keyboard the closed row shows the focus ring', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await offered(app).focus();
+  await app.page.keyboard.press('Enter');
+  assert.deepEqual(await focused(app), { label: 'Satz 1 ändern', ring: true });
+});
+
+appTest('only the tapped row lights up when no later set changes, also for a warm-up', async (app) => {
   await takeOver(app);
   await app.set(KNEE, 'Satz 4').click();
   await app.field('Gewicht (kg)', app.exercise(KNEE)).fill('40');
   await still(app);
+  assert.deepEqual((await tapAndSee(offered(app))).wave.map(([set]) => set), ['4']);
+  await app.button(/^Aufwärmsatz ändern/, app.exercise(KNEE)).first().click();
+  await app.click('Wiederholungen erhöhen', app.exercise(KNEE));
+  await still(app);
   const seen = await tapAndSee(offered(app));
-  assert.deepEqual(of(seen, 'roll'), [{ field: 'Gewicht (kg)', from: 'above' }, { field: 'Wiederholungen', from: 'below' }]);
-  assert.deepEqual(of(seen, 'wave'), []);
+  assert.deepEqual(seen.wave, [['W', seen.closing[0]]]);
+  assert.equal(await fields(app).count(), 0);
+  assert.equal((await focused(app)).label, 'Aufwärmsatz ändern');
+});
+
+appTest('the closed row stays in place, or comes into view from above', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await offered(app).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const open = await rowPlace(app, 'Satz 1');
+  assert.ok(open.top >= 0, 'the row is in view');
+  await tapAndSee(offered(app));
+  assert.equal((await rowPlace(app, 'Satz 1')).scroll, open.scroll);
+
+  await app.set(KNEE, 'Satz 1').click();
+  await app.click('Wiederholungen verringern', app.exercise(KNEE));
+  await offered(app).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  assert.ok((await rowPlace(app, 'Satz 1')).top < 0, 'the row is above');
+  await offered(app).evaluate((el) => el.click());
+  const { top } = await rowPlace(app, 'Satz 1');
+  assert.ok(top >= 0 && top < 40, `brought below the header: ${top}`);
 });
 
 appTest('the tick is simply there when plus, minus or the start make a set equal its suggestion', async (app) => {
@@ -446,20 +495,26 @@ appTest('the tick is simply there when plus, minus or the start make a set equal
   await quiet();
 });
 
-appTest('checking off right after taking over works', async (app) => {
+appTest('the next tap works during the closing and the wave', async (app) => {
   await takeOver(app);
   await app.set(KNEE, 'Satz 1').click();
+  const knee = app.exercise(KNEE);
   await tapAndSee(offered(app));
-  await app.button('Satz 1 abhaken', app.exercise(KNEE)).evaluate((el) => el.click());
-  assert.equal(await app.button('Satz 1 wieder öffnen', app.exercise(KNEE)).getAttribute('aria-pressed'), 'true');
+  await app.button('Satz 1 abhaken', knee).evaluate((el) => el.click());
+  assert.equal(await app.button('Satz 1 wieder öffnen', knee).getAttribute('aria-pressed'), 'true');
+  await app.set(KNEE, 'Satz 2').evaluate((el) => el.click());
+  assert.equal(await app.button(/^Übernommen: /, knee).count(), 1, 'opened again');
+  await app.set(KNEE, 'Satz 3').evaluate((el) => el.click());
+  assert.equal(await fields(app).count(), 1, 'another one');
   await still(app);
   assert.deepEqual(await leftovers(app), []);
 });
 
-appTest('with reduced motion taking over moves nothing', async (app) => {
+appTest('with reduced motion taking over closes at once and nothing lights up', async (app) => {
   await app.page.emulateMedia({ reducedMotion: 'reduce' });
   await takeOver(app);
   await app.set(KNEE, 'Satz 1').click();
-  assert.deepEqual(await tapAndSee(offered(app)), []);
-  assert.equal(await app.button(/^Übernommen: /, app.exercise(KNEE)).locator('svg').count(), 1);
+  assert.deepEqual(await tapAndSee(offered(app)), { closing: [], wave: [], duration: [], others: [] });
+  assert.equal(await fields(app).count(), 0);
+  assert.equal((await focused(app)).label, 'Satz 1 ändern');
 });

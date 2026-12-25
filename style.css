@@ -207,18 +207,16 @@ main > .workout-head {
 .alternatives .btn { flex: 1 1 8rem; }
 
 /* The margins of its content stay inside, so that the height alone says how much room a row takes while it opens. */
-.set { display: flow-root; margin-bottom: 6px; border-radius: var(--r); }
+.set { display: flow-root; margin-bottom: 6px; border-radius: var(--r); scroll-margin: calc(var(--safe-top) + 90px) 0 16px; }
 .set.compact { display: flex; align-items: flex-start; gap: 8px; }
 .set.current {
   padding: 8px;
   border: 1.5px solid var(--accent);
   border-radius: calc(var(--r) + 8px);
   background: rgb(0 0 0 / .22);
-  scroll-margin: calc(var(--safe-top) + 90px) 0 16px;
 }
 .set-row { display: flex; align-items: stretch; gap: 8px; }
 .set.next .set-summary { border-color: var(--accent); }
-.set.next { scroll-margin: calc(var(--safe-top) + 90px) 0 16px; }
 .set-fields { margin: 6px 0; padding: 10px; border-radius: var(--r); background: rgb(0 0 0 / .22); }
 .set.current .set-fields { margin-bottom: 8px; padding: 4px 2px; background: none; }
 .set-fields p { margin-bottom: 4px; }
