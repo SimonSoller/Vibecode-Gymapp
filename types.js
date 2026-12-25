@@ -48,7 +48,11 @@
 /** @typedef {{ weight: number, value: number }} Values */
 /** @typedef {{ weight: number, value: number, rir: Rir }} DoneValues */
 
-/** @typedef {'start' | 'increase' | 'more-reps' | 'plus-one' | 'repeat' | 'decrease' | 'hold'} Action */
+/**
+ * 'repeat' is no longer suggested; older workouts and files have it.
+ * @typedef {'start' | 'increase' | 'more-reps' | 'plus-one' | 'repeat' | 'decrease' | 'hold' | 'reps-first'
+ *   | 'after-break' | 'after-long-break' | 'adapted'} Action
+ */
 
 /**
  * @typedef {object} WorkoutSet

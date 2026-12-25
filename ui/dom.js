@@ -1,5 +1,6 @@
 // Small DOM helpers: element builder, in-place patching, long lists, dialogs and the error banner.
 import { parseNumber } from '../logic.js';
+import { animate, reducedMotion } from './motion.js';
 
 const EVENTS = ['click', 'input', 'change', 'focus', 'blur', 'pointerdown', 'pointermove', 'toggle'];
 
@@ -11,6 +12,8 @@ function build(el, props, ...children) {
     if (val === null || val === undefined || val === false) continue;
     if (key.startsWith('on')) el[key] = val;
     else if (key === 'value') { el.value = val; el._value = String(val); }
+    // Custom properties for style.css. The security policy blocks the style attribute, not setProperty.
+    else if (key === 'vars') for (const [name, v] of Object.entries(val)) el.style.setProperty(name, v);
     else el.setAttribute(key, val === true ? '' : val);
   }
   for (const child of children.flat(Infinity)) {
@@ -56,16 +59,23 @@ function morph(prev, next) {
     if (prev.data !== next.data) prev.data = next.data;
     return;
   }
-  for (const { name } of [...prev.attributes]) if (!next.hasAttribute(name)) prev.removeAttribute(name);
+  for (const { name } of [...prev.attributes]) if (name !== 'style' && !next.hasAttribute(name)) prev.removeAttribute(name);
   for (const { name, value } of [...next.attributes]) {
-    if (prev.getAttribute(name) !== value) prev.setAttribute(name, value);
+    if (name !== 'style' && prev.getAttribute(name) !== value) prev.setAttribute(name, value);
   }
+  if (prev.hasAttribute('style') || next.hasAttribute('style')) morphStyle(prev.style, next.style);
   for (const ev of EVENTS) prev[`on${ev}`] = next[`on${ev}`];
   if (prev.tagName === 'TEXTAREA' || prev.tagName === 'INPUT') {
     if (next._value !== undefined) syncValue(prev, next);
   } else {
     patch(prev, [...next.childNodes]);
   }
+}
+
+// Property by property: copying the style attribute would break the security policy.
+function morphStyle(prev, next) {
+  for (const name of [...prev]) if (!next.getPropertyValue(name)) prev.removeProperty(name);
+  for (const name of [...next]) prev.setProperty(name, next.getPropertyValue(name));
 }
 
 function syncValue(prev, next) {
@@ -141,9 +151,9 @@ export function dialog({ title, text, items, content, actions = [], ok = 'OK', c
           h('button', { type: 'button', class: `btn${primary ? ' primary' : ''}`, onclick }, label)),
         cancel && h('button', { type: 'button', class: 'btn', onclick: () => el.close() }, cancel),
         confirm));
-    el.addEventListener('close', () => { el.remove(); resolve(result); });
-    document.body.append(el);
-    el.showModal();
+    el.addEventListener('close', () => resolve(result));
+    // The iPhone's keyboard would cover a sheet at the lower edge.
+    present(el, !el.querySelector('input, textarea'));
     // The second tap of a double tap on the button that opened this dialog must not confirm it.
     if (danger) setTimeout(() => { confirm.disabled = false; }, 700);
   });
@@ -161,16 +171,106 @@ export function menu({ title, actions }) {
         type: 'button',
         class: `btn wide${danger ? ' danger-quiet' : ''}`,
         disabled: disabled || danger,
-        onclick: () => { el.close(); el.remove(); run(); },
+        onclick: () => { el.close(); run(); },
       }, h('span', null, label), hint && h('small', null, hint));
       // The second tap of a double tap on the button that opened the menu must not delete anything.
       if (danger && !disabled) setTimeout(() => { button.disabled = false; }, 700);
       return button;
     }),
     h('button', { type: 'button', class: 'btn quiet wide', onclick: () => el.close() }, 'Abbrechen'));
-  el.addEventListener('close', () => el.remove());
+  present(el, true);
+}
+
+/** Shows a modal dialog, at the lower edge as a `sheet`. Once closed it leaves the page by itself. */
+export function present(el, sheet) {
+  if (sheet) el.classList.add('sheet');
+  el.close = () => {
+    if (!el.open) return;
+    HTMLDialogElement.prototype.close.call(el);
+    leave(el);
+  };
+  el.addEventListener('close', () => leave(el)); // the Escape key closes without close()
   document.body.append(el);
   el.showModal();
+}
+
+// The dialog is closed at once. For the animation it stays as a picture that nothing can find or touch.
+function leave(el) {
+  if (!el.isConnected || el.classList.contains('leaving')) return;
+  if (reducedMotion()) {
+    el.remove();
+    return;
+  }
+  el.classList.add('leaving');
+  el.setAttribute('inert', '');
+  el.setAttribute('aria-hidden', 'true');
+  el.removeAttribute('aria-labelledby');
+  for (const node of el.querySelectorAll('[id]')) node.removeAttribute('id'); // the next dialog uses them
+  if (el.contains(document.activeElement)) document.activeElement.blur();
+  const low = el.classList.contains('sheet') || el.classList.contains('picker');
+  // The backdrop is gone with the open state: a wide shadow fades in its place.
+  const shade = (alpha) => `0 0 0 100vmax rgb(0 0 0 / ${alpha})`;
+  const animation = animate(el, [
+    { transform: 'none', opacity: 1, boxShadow: shade(0.7) },
+    { transform: low ? 'translateY(100%)' : 'translateY(12px)', opacity: low ? 1 : 0, boxShadow: shade(0) },
+  ], { duration: 180, easing: 'ease-in', fill: 'forwards' });
+  const gone = () => el.remove();
+  if (!animation) {
+    gone();
+    return;
+  }
+  animation.onfinish = gone;
+  animation.oncancel = gone;
+  setTimeout(gone, 500); // in case it never finishes
+}
+
+const HOLD_MS = 400;
+const REPEAT_MS = 90;
+const SLOP = 10; // px a resting finger may move
+
+/**
+ * Holding a plus or minus button counts on. Each repetition clicks the button, which runs its handler of
+ * the latest render and does nothing once it is disabled.
+ */
+export function holdSteps() {
+  let hold = null; // { button, x, y, timer }
+  let counted = false; // whether the click of the finger that is lifting must not add a step
+  const stop = () => {
+    clearTimeout(hold?.timer);
+    hold = null;
+  };
+  const repeat = () => {
+    const { button } = hold;
+    if (!button.isConnected || button.disabled || document.visibilityState !== 'visible') {
+      stop();
+      return;
+    }
+    counted = true;
+    hold.timer = setTimeout(repeat, REPEAT_MS); // before the click: its render must not slow the count
+    button.click();
+  };
+  const stepButton = (e) => e.target.closest?.('.btn.step');
+  document.addEventListener('pointerdown', (e) => {
+    stop();
+    counted = false;
+    const button = stepButton(e);
+    if (!button || button.disabled || !e.isPrimary || e.button !== 0) return;
+    hold = { button, x: e.clientX, y: e.clientY, timer: setTimeout(repeat, HOLD_MS) };
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > SLOP) stop(); // scrolling, or slid off
+  }, true);
+  for (const type of ['pointerup', 'pointercancel', 'visibilitychange']) document.addEventListener(type, stop, true);
+  window.addEventListener('blur', stop);
+  document.addEventListener('click', (e) => {
+    // Keyboard and screen reader clicks have no detail, the clicks of repeat() are not trusted. A pointer click
+    // without a pointerdown since is the one of the hold, wherever the render has moved the buttons to.
+    if (!counted || !e.isTrusted || !e.detail) return;
+    counted = false;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+  document.addEventListener('contextmenu', (e) => { if (stepButton(e)) e.preventDefault(); });
 }
 
 /**

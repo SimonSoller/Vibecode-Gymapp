@@ -1,6 +1,8 @@
 // Building blocks and wording that several views share.
-import { formatNumber, formatWeight, nextWeight, parseNumber } from '../logic.js';
+import { formatNumber, formatWeight, parseNumber } from '../logic.js';
+import { nextWeight } from '../progression.js';
 import { h } from './dom.js';
+import { roll } from './motion.js';
 
 /** @typedef {import('../types.js').Entry} Entry */
 /** @typedef {import('../types.js').Exercise} Exercise */
@@ -32,6 +34,34 @@ export function formatValue(metric, value, loadType) {
   if (metric === 'reps') return `${value} Wdh`;
   return `${formatNumber(value)} s`;
 }
+
+// Runs that must not break across lines: a number with its unit, „× 12“ and the RIR.
+const GROUP = /(@ \d\+? RIR|× \d+(?:[.,]\d+)*(?: s\b)?|[+−±]?\d+(?:[.,]\d+)*(?: (?:kg|Wdh|s\b|%))?)/;
+const NUMBER = /([+−±]?\d+(?:[.,]\d+)*)/;
+
+/**
+ * A formatted set or value cut into numbers and the rest (units and signs); joined, it is the same text.
+ * @param {string} text
+ * @returns {{ keep: boolean, parts: { num: boolean, text: string }[] }[]} `keep`: stays on one line
+ */
+export function splitFigures(text) {
+  return text.split(GROUP).map((run, i) => {
+    const keep = i % 2 === 1;
+    // The number in „@ 1 RIR“ is a note, not a value.
+    const pieces = run.startsWith('@') ? [run] : run.split(NUMBER);
+    return { keep, parts: pieces.map((piece, k) => ({ num: k % 2 === 1, text: piece })).filter((p) => p.text) };
+  }).filter((group) => group.parts.length);
+}
+
+/** `text` as nodes, numbers large and units small. */
+export function figures(text) {
+  return splitFigures(String(text)).map(({ keep, parts }) => {
+    const nodes = parts.map((p) => (p.text.trim() ? h('span', { class: p.num ? 'num' : 'unit' }, p.text) : p.text));
+    return keep ? h('span', { class: 'together' }, nodes) : nodes;
+  });
+}
+
+export const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, figures(value)), h('span', null, label));
 
 export const WEIGHT_LABEL = {
   external: 'Gewicht (kg)',
@@ -71,12 +101,17 @@ function setWeight(set, linked, weight) {
 /** @param {{ key: string, label: string, text: string, placeholder?: string, inputmode: string,
  *   minus: (() => void) | null, plus: (() => void) | null, onfocus?: () => void, oninput: (e: any) => void }} options */
 function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
+  const step = (action, direction) => action && ((e) => {
+    const input = e.currentTarget.parentNode.querySelector('input');
+    action();
+    roll(input, direction);
+  });
   return h('div', { class: 'stepper', 'data-key': key },
     h('span', { class: 'stepper-label' }, label),
     h('button', {
-      type: 'button', class: 'btn step', 'aria-label': `${label} verringern`, disabled: !minus, onclick: minus,
+      type: 'button', class: 'btn step', 'aria-label': `${label} verringern`, disabled: !minus, onclick: step(minus, -1),
     }, '−'),
-    h('input', {
+    h('div', { class: 'number' }, h('input', {
       type: 'text',
       inputmode,
       autocomplete: 'off',
@@ -87,9 +122,9 @@ function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, on
       onfocus: (e) => { onfocus?.(); e.target.select(); },
       oninput,
       onblur: (e) => { e.target.value = e.target._value; },
-    }),
+    })),
     h('button', {
-      type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: plus,
+      type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: step(plus, 1),
     }, '+'));
 }
 

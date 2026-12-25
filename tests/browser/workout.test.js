@@ -32,7 +32,7 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   const { page } = app;
   await app.seed({ sessions: [lastWeek()] });
   await page.getByRole('heading', { name: 'Steigerung steht an' }).waitFor();
-  assert.deepEqual(await page.getByRole('listitem').allTextContents(), [KNEE, ROW, PLANK]);
+  assert.deepEqual(await page.getByRole('listitem').allTextContents(), [KNEE, PLANK]);
   await app.click(/^Ganzkörper \(kurz\)/);
   const bodyweight = app.field('Körpergewicht (kg)');
   assert.equal(await bodyweight.inputValue(), '80');
@@ -49,19 +49,19 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   assert.deepEqual(await app.sets(KNEE), [
     'Aufwärmsatz: 15 kg × 5',
     'Aufwärmsatz: 22,5 kg × 3',
-    'Satz 1: 30 kg × 10, Ziel RIR 0–1, Vorschlag: 32,5 kg × 6',
-    'Satz 2: 30 kg × 10, Ziel RIR 0, Vorschlag: 32,5 kg × 6',
+    'Satz 1: 30 kg × 10, Ziel RIR 0–1, Vorschlag: 32,5 kg × 7',
+    'Satz 2: 30 kg × 10, Ziel RIR 0, Vorschlag: 32,5 kg × 7',
   ]);
   assert.deepEqual(await app.sets(PUSH), [
     'Satz 1: - × 12, Ziel RIR 0–1, Vorschlag: - × 13',
     'Satz 2: - × 11, Ziel RIR 0, Vorschlag: - × 12',
   ]);
   assert.deepEqual(await app.sets(ROW), [
-    'Satz 1: 15 kg × 12, Ziel RIR 0–1, Vorschlag: 20 kg × 8',
+    'Satz 1: 15 kg × 12, Ziel RIR 0–1, Vorschlag: 15 kg × 13',
     'Satz 2: 15 kg × 9, Ziel RIR 0, Vorschlag: 15 kg × 11',
   ]);
   assert.deepEqual(await app.sets(PLANK), ['Satz 1: - × 60 s, Ziel RIR 0, Vorschlag: KG + 2,5 kg × 30 s']);
-  assert.match(await app.set(KNEE, 'Satz 1').textContent(), /Vorschlag: 32,5 kg × 6/);
+  assert.match(await app.set(KNEE, 'Satz 1').textContent(), /Vorschlag: 32,5 kg × 7/);
 
   assert.deepEqual(await app.highlighted(SHORT), ['Kniebeuge: Aufwärmsatz']);
   await app.check(KNEE, 'Aufwärmsatz', 0);
@@ -71,15 +71,15 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   assert.deepEqual(await app.highlighted(SHORT), ['Kniebeuge: Satz 1']);
 
   await open(app, KNEE, 'Satz 1');
-  await app.exercise(KNEE).getByText('Ziel 6–10 Wdh · RIR 0–1').waitFor();
+  await app.exercise(KNEE).getByText('Ziel 6–10 Wdh · weiter bis RIR 0–1').waitFor();
   await app.exercise(KNEE).getByText('Vorher: 30 kg × 10 @ 1 RIR').waitFor();
-  const suggestion = app.button(/^Vorschlag übernehmen: 32,5 kg × 6/);
+  const suggestion = app.button(/^Vorschlag übernehmen: 32,5 kg × 7/);
   assert.match(await suggestion.textContent(), /Steigern: mehr Gewicht/);
   await suggestion.click();
   assert.equal(await value(app, KNEE, 'Gewicht (kg)'), '32,5');
-  assert.equal(await value(app, KNEE, 'Wiederholungen'), '6');
-  assert.match((await app.sets(KNEE))[3], /^Satz 2: 32,5 kg × 6/);
-  for (let i = 0; i < 4; i += 1) await app.click('Wiederholungen erhöhen');
+  assert.equal(await value(app, KNEE, 'Wiederholungen'), '7');
+  assert.match((await app.sets(KNEE))[3], /^Satz 2: 32,5 kg × 7/);
+  for (let i = 0; i < 3; i += 1) await app.click('Wiederholungen erhöhen');
   await app.click('RIR 1');
   assert.equal(await app.button('RIR 1').getAttribute('aria-pressed'), 'true');
   await app.check(KNEE, 'Satz 1');
@@ -99,7 +99,9 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   await app.check(PUSH, 'Satz 1');
   assert.deepEqual(await app.highlighted(SHORT), ['Kabelrudern: Satz 1']);
   await open(app, ROW, 'Satz 1');
-  await app.button(/^Vorschlag übernehmen: 20 kg × 8/).click();
+  const reps = app.button(/^Vorschlag übernehmen: 15 kg × 13/);
+  assert.match(await reps.textContent(), /Erst mehr Wiederholungen, dann mehr Gewicht/);
+  await reps.click();
   await app.check(ROW, 'Satz 1');
   assert.deepEqual(await app.highlighted(SHORT), ['Liegestütz: Satz 2']);
   await app.check(PUSH, 'Satz 2');
@@ -118,11 +120,11 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
 
   await page.getByRole('heading', { name: 'Zusammenfassung' }).waitFor();
   const text = await app.main().innerText();
-  assert.match(text, /1\.941 kg\s+Volumen/);
-  assert.match(text, /−8 %\s+Volumen zum letzten Mal/);
+  assert.match(text, /1\.976 kg\s+Volumen/);
+  assert.match(text, /−6 %\s+Volumen zum letzten Mal/);
   assert.match(text, /2\s+neue Bestleistungen/);
   assert.match(text, /★ Kniebeuge: Maximalkraft 43,3 kg, Gewicht 32,5 kg/);
-  assert.match(text, /★ Kabelrudern: Maximalkraft 25,3 kg, Gewicht 20 kg/);
+  assert.match(text, /★ Kabelrudern: Maximalkraft 21,5 kg/);
   assert.match(text, /Kniebeuge\s+↗ \+8 %/);
   assert.match(text, /Liegestütz\s+→ gleich/);
   assert.doesNotMatch(text, /Unterarmstütz/, 'the exercise without a done set is not stored');
@@ -133,7 +135,7 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   const next = await app.sets(KNEE);
   assert.match(next[2], /^Satz 1: 32,5 kg × 10, /);
   assert.match(next[3], /^Satz 2: 32,5 kg × 8, /);
-  assert.match((await app.sets(ROW))[0], /^Satz 1: 20 kg × 8, /);
+  assert.match((await app.sets(ROW))[0], /^Satz 1: 15 kg × 13, /);
 });
 
 appTest('buttons and typing change sets; later sets and warm-ups follow; focus and caret stay', async (app) => {

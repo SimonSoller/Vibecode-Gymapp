@@ -1,7 +1,7 @@
 // Choosing an exercise from all known ones, or creating a new one. Nothing is saved here.
 import { searchExercises } from '../logic.js';
 import { LIMITS, findByName, library, newExercise } from '../plan.js';
-import { h } from './dom.js';
+import { h, present } from './dom.js';
 import { LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -128,9 +128,8 @@ export function pickExercise(app, { title, exclude = [] }) {
       e.preventDefault();
       backToList();
     });
-    el.addEventListener('close', () => { el.remove(); resolve(result); });
-    document.body.append(el);
+    el.addEventListener('close', () => resolve(result));
     list();
-    el.showModal();
+    present(el, false);
   });
 }

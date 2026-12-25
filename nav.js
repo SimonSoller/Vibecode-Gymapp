@@ -74,7 +74,9 @@ export function readEntry(data) {
 
 /**
  * get() returns the current view, set(view, { tabSwitch }) shows it in the state, render(scroll)
- * draws it (null keeps the position), known(view) drops ids that no longer exist, dismiss() answers
+ * draws it (scroll null keeps the position; kind is 'tab', 'open' or 'back' for another screen reached
+ * within the app, and unset otherwise, as after the system's back gesture, which the system animates itself),
+ * known(view) drops ids that no longer exist, dismiss() answers
  * the back gesture for an open dialog and returns whether there was one, now() is the clock of event times.
  */
 export function createNav({ history, get, set, known, scroll, render, dismiss = () => false, now = () => performance.now() }) {
@@ -98,7 +100,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
     replace(from, prev(), scroll());
     show(view);
     add(view, from);
-    render(0);
+    render(0, 'open');
   }
 
   // Goes to `target`, an ancestor of the current view: back through the history where its entries are known.
@@ -118,7 +120,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
     } else {
       show(target, { byTab });
       replace(target);
-      render(0);
+      render(0, byTab ? 'tab' : 'back');
     }
   }
 
@@ -153,7 +155,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
       const view = { ...get(), tab };
       show(view, { tabSwitch: true, byTab: true });
       replace(view);
-      render(0);
+      render(0, 'tab');
     },
 
     /** Shows a training in such a way that going back leads to the list of trainings. */
@@ -162,7 +164,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
       if (showsList(prev(), 'history')) { // the list is already behind: no second one
         show(detail);
         replace(detail);
-        render(0);
+        render(0, 'tab');
         return;
       }
       const list = { ...detail, historyId: null };
@@ -170,7 +172,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
       replace(list);
       add(detail, list);
       show(detail);
-      render(0);
+      render(0, 'tab');
     },
 
     /** After the state changed without navigating: the current entry follows. */
@@ -211,9 +213,10 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
         top = there ? entry.scroll : 0;
       }
       view = known(view);
-      show(view, { byTab: !!list && leavingByTab });
+      const byTab = !!list && leavingByTab;
+      show(view, { byTab });
       replace(view, entry?.prev ?? null, top ?? 0);
-      render(top);
+      render(top, list ? (byTab ? 'tab' : 'back') : undefined);
     },
   };
 }

@@ -4,7 +4,8 @@ import { roleLevels } from '../muscles.js';
 import { sessionSummary } from '../stats.js';
 import { h, dialog, longList } from './dom.js';
 import { roleFigure } from './figure.js';
-import { METRIC_NAMES, formatValue, rirChips, setFields, setName, signed } from './parts.js';
+import { glideRows } from './motion.js';
+import { METRIC_NAMES, figures, formatValue, rirChips, setFields, setName, signed, tile } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
 /** @typedef {import('../types.js').Session} Session */
@@ -34,7 +35,6 @@ function summaryCard(sessions, muscles, id) {
   if (!result) return null;
   const { exercises, volume, percent } = result;
   const records = exercises.filter((e) => e.records.length);
-  const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, value), h('span', null, label));
   return h('section', { class: 'card summary', 'data-key': 'recap' },
     h('h2', null, 'Zusammenfassung'),
     h('div', { class: 'tiles' },
@@ -132,10 +132,15 @@ function renderDetail(app, session) {
               type: 'button', class: 'set-summary', 'data-key': 'summary',
               'aria-expanded': String(open),
               'aria-label': `${name} ${open ? 'schließen' : 'bearbeiten'}: ${formatSet(entry, set)}`,
-              onclick: () => { ui.editing = open ? null : key; app.render(); },
+              onclick: () => {
+                const glide = glideRows();
+                ui.editing = open ? null : key;
+                app.render();
+                glide();
+              },
             },
             h('span', { class: 'badge' }, set.type === 'warmup' ? 'W' : name.replace('Satz ', '')),
-            h('span', { class: 'set-text' }, h('span', null, formatSet(entry, set))),
+            h('span', { class: 'set-text' }, h('span', null, figures(formatSet(entry, set)))),
             h('span', { class: 'edit' }, open ? 'Fertig' : 'Ändern')),
             open && setFields({
               entry, set, exercise: app.exercise(entry.exerciseId), linked: () => [], onChange: save,

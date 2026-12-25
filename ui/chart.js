@@ -44,7 +44,7 @@ export function lineChart({ points, selected, label, format, onPick }) {
       svg('text', { x: t1 === t0 ? cx : PAD.left, y: H - 4, 'text-anchor': t1 === t0 ? 'middle' : 'start' }, shortDate.format(t0)),
       t1 !== t0 && svg('text', { x: W - PAD.right, y: H - 4, 'text-anchor': 'end' }, shortDate.format(t1))),
     svg('line', { class: 'cursor', x1: cx, x2: cx, y1: PAD.top, y2: H - PAD.bottom }),
-    svg('path', { class: 'line', d: path(dots) }),
+    svg('path', { class: 'line', d: path(dots), pathLength: '1' }),
     svg('g', { class: 'dots' }, dots.length <= 26 && dots.map(([dx, dy]) => svg('circle', { cx: dx, cy: dy, r: 4 }))),
     svg('circle', { class: 'selected', cx, cy, r: 6.5 }));
 }

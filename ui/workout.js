@@ -1,14 +1,17 @@
 // The active workout.
 import {
   MAX_WARMUPS, appendExercise, changeWarmup, countDoneSets, createEntry, finishSession, followWarmup, formatClock,
-  formatSet, getHistory, isTouched, removeWorkoutSlot, targetRir,
+  formatSet, isTouched, removeWorkoutSlot,
 } from '../logic.js';
 import { withExercise } from '../plan.js';
+import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
+import { DAY } from '../sessions.js';
 import { recordFinder } from '../stats.js';
-import { h, dialog, menu, toast } from './dom.js';
+import { h, svg, dialog, menu, toast } from './dom.js';
+import { celebrate, glideRows } from './motion.js';
 import { pickExercise } from './picker.js';
-import { METRIC_NAMES, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
-import { startRest, stopRest } from './timer.js';
+import { METRIC_NAMES, figures, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
+import { isIos, startRest, stopRest } from './timer.js';
 
 /** @typedef {import('../types.js').App} App */
 /** @typedef {import('../types.js').Entry} Entry */
@@ -16,7 +19,8 @@ import { startRest, stopRest } from './timer.js';
 /** @typedef {import('../types.js').SetPosition} SetPosition */
 /** @typedef {import('../types.js').StatMetric} StatMetric */
 
-function hint(entry, action) {
+// `heavier`: whether there is a weight above the suggested one.
+function hint(entry, action, heavier) {
   const seconds = entry.metric === 'seconds';
   const assisted = entry.loadType === 'assisted';
   return {
@@ -25,14 +29,19 @@ function hint(entry, action) {
     'more-reps': seconds ? 'Deutlich länger halten' : 'Deutlich mehr Wiederholungen',
     'plus-one': seconds ? '5 Sekunden länger' : 'Eine Wiederholung mehr',
     repeat: 'Noch einmal versuchen',
+    'reps-first': 'Erst mehr Wiederholungen, dann mehr Gewicht',
+    'after-break': 'Nach der Pause erst einmal wiederholen',
+    'after-long-break': 'Nach langer Pause leichter anfangen',
+    adapted: 'Passend zu deinem letzten Satz',
     decrease: assisted ? 'Leichter: mehr Unterstützung' : 'Leichter: weniger Gewicht',
-    hold: 'Halten',
+    hold: heavier ? 'Halten, bis die anderen Sätze aufholen' : 'Halten',
   }[action] || '';
 }
 
+// The repetitions are a minimum: what ends a set is the RIR.
 function targetText(entry, i) {
   const [lo, hi] = entry.range;
-  return `Ziel ${lo === hi ? lo : `${lo}–${hi}`} ${entry.metric === 'seconds' ? 's' : 'Wdh'} · RIR ${targetRir(entry, i)}`;
+  return `Ziel ${lo === hi ? lo : `${lo}–${hi}`} ${entry.metric === 'seconds' ? 's' : 'Wdh'} · weiter bis RIR ${targetRir(entry, i)}`;
 }
 
 // Warm-ups of a workout started before they were computed have no suggestion.
@@ -86,39 +95,68 @@ function changed(app) {
 const samePos = (a, b) => !!a && !!b && a.b === b.b && a.s === b.s && a.i === b.i;
 const sameLoad = (a, b) => a.weight === b.weight && a.value === b.value;
 
+const rowAt = ({ b, s, i }) => document.querySelector(
+  `[data-key="workout:block-${b}"] [data-key="slot-${s}"] .sets > [data-key="set-${i}"]`);
+
+// A check still to be shown: the rest timer of the iPhone leaves the app within the tap.
+let unseen = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  unseen?.();
+  unseen = null;
+});
+
+// Plays the check of a set if it is still there and done. Only ever called for the set just checked.
+function showCheck(app, pos, set, delay) {
+  if (set.done && app.state.active && slotAt(app, pos)?.entry.sets[pos.i] === set) celebrate(rowAt(pos), delay);
+}
+
 function toggleDone(app, pos) {
   const { entry } = slotAt(app, pos);
   const set = entry.sets[pos.i];
   const { active, ui } = app.state;
+  const glide = glideRows();
   set.done = !set.done;
+  if (set.type === 'work') suggestAgain(app, entry);
   if (samePos(ui.open, pos)) ui.open = null;
   ui.next = set.done ? nextAfter(app, pos) : pos;
   changed(app);
   const { done, total } = countDoneSets(active.session);
   // No rest after warmups or after the last set of the workout.
   // Must run directly in the tap: iOS ignores app switches requested later, e.g. after saving.
-  if (set.done && set.type === 'work' && entry.restSeconds > 0 && done < total) {
-    startRest(entry.restSeconds);
-  } else {
-    stopRest();
-  }
-  if (set.done) app.reveal('.set.next');
+  const rest = set.done && set.type === 'work' && entry.restSeconds > 0 && done < total;
+  if (rest) startRest(entry.restSeconds);
+  else stopRest();
+  glide(set.done ? '.set.next' : null);
+  unseen = null;
+  if (rest && isIos) unseen = () => showCheck(app, pos, set, 200);
+  else showCheck(app, pos, set);
 }
 
-// Saves a change made to the set at `pos`; the warm-up follows the working weight.
+// What the work sets done so far say about the open ones.
+function suggestAgain(app, entry) {
+  updateSuggestions(entry, app.exercise(entry.exerciseId), app.state.sessions, app.state.active.session);
+}
+
+// Saves a change made to the set at `pos`; warm-up and suggestions follow the work sets.
 function setChanged(app, pos) {
   const { entry } = slotAt(app, pos);
   if (entry.sets[pos.i].type === 'work') {
     followWarmup(entry, app.exercise(entry.exerciseId), app.state.sessions, app.state.active.session.bodyweight);
+    suggestAgain(app, entry);
   }
   changed(app);
 }
+
+// The first time with no weight to start from, there is nothing to suggest.
+const offers = (entry, set) => !!set.suggestion
+  && !(set.action === 'start' && !set.suggestion.weight && ['external', 'assisted'].includes(entry.loadType));
 
 // Takes over the suggestions for this set and the later open ones of the same type.
 function applySuggestions(app, pos) {
   const { entry } = slotAt(app, pos);
   for (const set of entry.sets.slice(pos.i)) {
-    if (set.type === entry.sets[pos.i].type && !set.done && set.suggestion) {
+    if (set.type === entry.sets[pos.i].type && !set.done && offers(entry, set)) {
       Object.assign(set, { weight: set.suggestion.weight, value: set.suggestion.value });
     }
   }
@@ -140,21 +178,30 @@ function bestOf(app, exerciseId) {
  * @param {SetPosition} pos
  * @param {boolean} isNext
  * @param {{ set: object, records: { metric: StatMetric, value: number }[] } | null} best
+ * @param {boolean} estimate whether the weight of this set is for the user to guess
  */
-function renderSet(app, entry, pos, isNext, best) {
+function renderSet(app, entry, pos, isNext, best, estimate) {
   const { ui } = app.state;
   const set = entry.sets[pos.i];
   const name = setName(entry, pos.i);
   const warmup = set.type === 'warmup';
   const open = samePos(ui.open, pos);
-  const suggested = !set.done && set.suggestion && !sameLoad(set, set.suggestion) && formatSet(entry, set.suggestion);
+  const offered = !set.done && offers(entry, set) && formatSet(entry, set.suggestion);
+  const taken = !!offered && sameLoad(set, set.suggestion);
+  const suggested = !taken && offered; // only a differing one is worth a line below the closed row
   const edited = set.previous && !sameLoad(set, set.previous);
   const records = best?.set === set ? best.records : null;
+  const exercise = app.exercise(entry.exerciseId);
+  const heavier = !!exercise && !!set.suggestion
+    && nextWeight(exercise, set.suggestion.weight, 1) !== set.suggestion.weight;
   // Once a set is done, its logged RIR is part of the set text.
   const target = !set.done && !warmup && `RIR ${targetRir(entry, pos.i)}`;
   let info = null;
   if (!open && !set.done) {
-    if (edited) info = `Vorher: ${formatSet(entry, set.previous)}`;
+    // A suggestion that answers today's sets is news; what was done last time is not.
+    if (suggested && set.action === 'adapted') info = `Vorschlag: ${suggested}`;
+    else if (estimate) info = 'Erstes Mal: Gewicht schätzen';
+    else if (edited) info = `Vorher: ${formatSet(entry, set.previous)}`;
     else if (suggested) info = `Vorschlag: ${suggested}`;
   }
   return h('li', {
@@ -167,34 +214,48 @@ function renderSet(app, entry, pos, isNext, best) {
       class: 'set-summary',
       'aria-label': `${name} ${open ? 'schließen' : 'ändern'}: ${formatSet(entry, set)}${target ? `, Ziel ${target}` : ''}${info ? `, ${info}` : ''}${records ? ', neuer Bestwert' : ''}`,
       'aria-expanded': String(open),
-      onclick: () => { ui.open = open ? null : pos; app.render(); },
+      onclick: () => {
+        const glide = glideRows();
+        ui.open = open ? null : pos;
+        app.render();
+        glide();
+      },
     },
     h('span', { class: 'badge' }, warmup ? 'W' : name.replace('Satz ', '')),
     h('span', { class: 'set-text' },
-      h('span', null, formatSet(entry, set)),
-      info && h('small', null, info)),
+      h('span', null, figures(formatSet(entry, set))),
+      info && h('small', null, figures(info))),
     target && h('span', { class: 'target-rir' }, target),
-    records && h('span', { class: 'record-tag' }, '★ Bestwert')),
+    records && h('span', { class: 'record-tag' }, '★ Bestwert', h('i', { class: 'shine', 'aria-hidden': 'true' }))),
     h('button', {
       type: 'button',
       class: 'btn check',
       'aria-label': set.done ? `${name} wieder öffnen` : `${name} abhaken`,
       'aria-pressed': String(set.done),
       onclick: () => toggleDone(app, pos),
-    }, '✓')),
+    }, svg('svg', { class: 'tick', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+      svg('path', { d: 'M5 12.5l4.5 4.5L19 7.5', pathLength: '1' })))),
   open && h('div', { class: 'set-fields', 'data-key': 'fields' },
     h('p', { class: 'muted' }, warmup ? warmupText(set) : targetText(entry, pos.i)),
     records && h('p', { class: 'record', 'data-key': 'record' }, `★ Neuer Bestwert: ${records
       .map(({ metric, value }) => `${METRIC_NAMES[metric]} ${formatValue(metric, value, entry.loadType)}`).join(', ')}`),
     set.previous && h('p', { class: 'muted' }, `Vorher: ${formatSet(entry, set.previous)}`),
-    suggested && h('button', {
-      type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', onclick: () => applySuggestions(app, pos),
-    }, h('span', null, `Vorschlag übernehmen: ${suggested}`), !warmup && h('small', null, hint(entry, set.action))),
+    // Stays when taken over, so that the buttons below do not move under the finger. The label reserves the
+    // room of its longer wording, so that it wraps the same way in both.
+    offered && h('button', {
+      type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', disabled: taken,
+      onclick: () => applySuggestions(app, pos),
+    }, h('span', { class: 'suggestion-label', 'data-longest': `Vorschlag übernommen: ${offered}` },
+      h('span', null, `Vorschlag ${taken ? 'übernommen' : 'übernehmen'}: ${offered}`)),
+    !warmup && h('small', null, hint(entry, set.action, heavier))),
     setFields({
-      entry, set, exercise: app.exercise(entry.exerciseId), linked: () => linkedSets(entry, pos.i), onChange: () => setChanged(app, pos),
+      entry, set, exercise, linked: () => linkedSets(entry, pos.i), onChange: () => setChanged(app, pos),
     }),
-    !warmup && rirChips(set, () => changed(app))));
+    !warmup && rirChips(set, () => setChanged(app, pos))));
 }
+
+// What a new entry needs to know about the running workout.
+const startOf = (session) => ({ bodyweight: session.bodyweight, now: session.startedAt });
 
 function switchAlternative(app, pos, exerciseId) {
   const slot = slotAt(app, pos);
@@ -204,7 +265,7 @@ function switchAlternative(app, pos, exerciseId) {
   app.state.ui.entries.set(slot, cache);
   cache.set(slot.entry.exerciseId, slot.entry);
   slot.entry = cache.get(exerciseId)
-    || createEntry(app.exercise(exerciseId), slot.setCount, app.state.sessions, app.state.active.session.bodyweight);
+    || createEntry(app.exercise(exerciseId), slot.setCount, app.state.sessions, startOf(app.state.active.session));
   const { open } = app.state.ui;
   if (open?.b === pos.b && open.s === pos.s) app.state.ui.open = null;
   changed(app);
@@ -239,6 +300,7 @@ function removeSet(app, pos) {
   const i = removableSet(entry);
   if (i < 0) return;
   entry.sets.splice(i, 1);
+  suggestAgain(app, entry);
   app.state.ui.open = null;
   app.state.ui.next = null;
   changed(app);
@@ -309,7 +371,7 @@ async function removeExercise(app, slot) {
   const entries = new Map(ui.entries.get(slot)).set(slot.entry.exerciseId, slot.entry);
   const touched = [...entries].some(([id, entry]) => {
     const exercise = app.exercise(id);
-    return exercise && isTouched(entry, createEntry(exercise, slot.setCount, sessions, session.bodyweight));
+    return exercise && isTouched(entry, createEntry(exercise, slot.setCount, sessions, startOf(session)));
   });
   if (touched) {
     const yes = await dialog({
@@ -367,6 +429,18 @@ function exerciseMenu(app, slot) {
   });
 }
 
+// Says why the suggestion after a break may show nothing new: it is what is filled in.
+function breakText(app, entry) {
+  const waiting = (action) => entry.sets.some((s) => s.type === 'work' && !s.done && s.action === action);
+  const advice = (waiting('after-long-break') && 'leichter anfangen')
+    || (waiting('after-break') && 'erst einmal wiederholen');
+  const newest = advice && getHistory(app.state.sessions, entry.exerciseId)[0];
+  if (!newest) return null;
+  const days = Math.round((Date.parse(app.state.active.session.startedAt) - Date.parse(newest.startedAt)) / DAY);
+  const ago = days < 60 ? `${days} Tagen` : `${Math.round(days / 30)} Monaten`;
+  return `Zuletzt vor ${ago}: ${advice}`;
+}
+
 function renderSlot(app, b, s, next) {
   const slot = app.state.active.session.blocks[b].slots[s];
   const { entry } = slot;
@@ -375,6 +449,11 @@ function renderSlot(app, b, s, next) {
   const options = slot.options.filter((id) => app.exercise(id));
   const id = `note-${b}-${s}`;
   const best = bestOf(app, entry.exerciseId);
+  const pause = breakText(app, entry);
+  // The first time there is no weight to go by: the first open work set says so.
+  const unknown = ['external', 'assisted'].includes(entry.loadType)
+    && !getHistory(app.state.sessions, entry.exerciseId).length;
+  const firstOpenWork = entry.sets.findIndex((set) => set.type === 'work' && !set.done);
   return h('section', { class: 'exercise', 'data-key': `slot-${s}` },
     h('div', { class: 'exercise-head', 'data-key': 'title' },
       h('h2', null, entry.exerciseName),
@@ -382,7 +461,8 @@ function renderSlot(app, b, s, next) {
         type: 'button', class: 'btn quiet more', 'aria-label': `Mehr zu ${entry.exerciseName}`, 'aria-haspopup': 'dialog',
         onclick: () => exerciseMenu(app, slot),
       }, '⋯')),
-    h('p', { class: 'muted' }, `Pause ${formatClock(entry.restSeconds)}`),
+    h('p', { class: 'muted', 'data-key': 'rest' }, `Pause ${formatClock(entry.restSeconds)}`),
+    pause && h('p', { class: 'muted', 'data-key': 'break' }, pause),
     options.length > 1 && !locked && h('div', {
       class: 'alternatives', role: 'group', 'aria-label': 'Alternative wählen', 'data-key': 'alternatives',
     }, options.map((option) => h('button', {
@@ -393,7 +473,8 @@ function renderSlot(app, b, s, next) {
       onclick: () => switchAlternative(app, pos, option),
     }, app.exercise(option).name))),
     h('ul', { class: 'sets', 'data-key': `sets-${entry.exerciseId}` },
-      entry.sets.map((_, i) => renderSet(app, entry, { b, s, i }, samePos(next, { b, s, i }), best))),
+      entry.sets.map((set, i) => renderSet(app, entry, { b, s, i }, samePos(next, { b, s, i }), best,
+        unknown && i === firstOpenWork && !set.weight))),
     h('div', { class: 'row', 'data-key': 'count' },
       h('button', {
         type: 'button', class: 'btn quiet', disabled: removableSet(entry) < 0, onclick: () => removeSet(app, pos),
@@ -461,7 +542,8 @@ export function renderWorkout(app) {
         h('p', null,
           h('span', { id: 'elapsed', 'aria-label': 'Trainingsdauer' }, elapsedText(session)),
           h('span', null, ` · ${done}/${total} Sätze`))),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => finish(app) }, 'Beenden')),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => finish(app) }, 'Beenden'),
+      h('div', { class: 'progress', 'aria-hidden': 'true' }, h('i', { vars: { '--share': total ? done / total : 0 } }))),
     ...session.blocks.map((block, b) => {
       const superset = block.slots.length > 1;
       return h('article', { class: `card block${superset ? ' superset' : ''}`, 'data-key': `block-${b}` },

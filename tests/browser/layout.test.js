@@ -42,7 +42,7 @@ function problems() {
   }
   for (const tab of document.querySelectorAll('nav button')) {
     const range = document.createRange();
-    range.selectNodeContents(tab);
+    range.selectNodeContents([...tab.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.data.trim())); // not the icon
     const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
     if (lines.size !== 1 || tab.scrollWidth > tab.clientWidth) found.push(`tab ${tab.textContent} does not fit on one line`);
   }
@@ -57,6 +57,8 @@ async function inspector(app) {
   return {
     bad,
     async view(name) {
+      // A detail slides in from the side: measured where it comes to rest.
+      await app.main().evaluate((main) => Promise.all(main.getAnimations().map((a) => a.finished)));
       for (const width of WIDTHS) {
         await app.page.setViewportSize({ width, height: 700 });
         bad.push(...(await app.page.evaluate(problems)).map((p) => `${name} at ${width} px: ${p}`));

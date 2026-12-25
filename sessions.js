@@ -20,6 +20,15 @@ export function perSessions(compute) {
   };
 }
 
+const time = (iso) => Date.parse(iso) || 0;
+
+// Newest first. Cached, as most callers need it once per exercise.
+export const sortedByStart = perSessions((sessions) =>
+  [...sessions].sort((a, b) => time(b.startedAt) - time(a.startedAt) || String(b.id).localeCompare(String(a.id))));
+
+/** @returns {number | null} the latest one entered */
+export const lastBodyweight = (sessions) => sortedByStart(sessions).find((s) => s.bodyweight != null)?.bodyweight ?? null;
+
 // By start time, as imported files may write it with different time zone offsets.
 export const newestFirst = (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt);
 export const oldestFirst = perSessions((sessions) => [...sessions].sort((a, b) => newestFirst(b, a)));
