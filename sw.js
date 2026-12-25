@@ -1,5 +1,5 @@
 // Offline cache. VERSION is a content hash of the precached files: `npm run stamp`.
-const VERSION = '54b81de1d875';
+const VERSION = 'd42cd94557af';
 const PREFIX = 'workout-tracker-';
 const CACHE = PREFIX + VERSION;
 const PRECACHE = [
