@@ -198,7 +198,7 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     h('span', { class: 'badge' }, warmup ? 'W' : name.replace('Satz ', '')),
     h('span', { class: 'set-text' },
       h('span', null, figures(formatSet(entry, set))),
-      info && h('small', null, info)),
+      info && h('small', null, figures(info))),
     target && h('span', { class: 'target-rir' }, target),
     records && h('span', { class: 'record-tag' }, '★ Bestwert')),
     h('button', {

@@ -226,7 +226,7 @@ main > .workout-head {
   gap: 12px;
   min-width: 0;
   min-height: 56px;
-  padding: 6px 10px 6px 8px;
+  padding: 8px 10px 8px 8px;
   border: 1.5px solid transparent;
   border-radius: var(--r);
   background: var(--row);
@@ -241,10 +241,8 @@ main > .workout-head {
 .set-text .num { font-size: 1.25rem; }
 .unit { color: var(--muted); font-size: .875rem; font-weight: 500; letter-spacing: 0; }
 .together { white-space: nowrap; }
-@media (max-width: 359px) {
-  .set-summary { gap: 8px; padding-right: 8px; }
-  .set-text .num { font-size: 1.125rem; }
-}
+/* In the hint below a set, figures() only keeps the lines from breaking badly. */
+.set-text small :is(.num, .unit) { color: inherit; font: inherit; }
 .target-rir { flex: none; color: var(--muted); font-size: .875rem; }
 /* Sits on the upper edge of the row, so that it moves nothing. */
 .record-tag {
@@ -276,6 +274,13 @@ main > .workout-head {
 .done .badge { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.check { flex: none; width: 56px; background: var(--row); box-shadow: none; color: var(--muted); font-size: 1.25rem; }
 .btn.check[aria-pressed="true"] { background: var(--accent); box-shadow: var(--gloss); color: var(--on-accent); }
+@media (max-width: 359px) {
+  .set-row { gap: 6px; }
+  .set-summary { gap: 6px; padding-inline: 6px; }
+  .set-row .btn.check { width: 48px; }
+  .set-text .num { font-size: 1.125rem; }
+  .target-rir { font-size: .8125rem; }
+}
 
 .stepper {
   display: grid;
@@ -312,7 +317,7 @@ a.btn { display: flex; align-items: center; justify-content: center; color: inhe
 /* Three side by side: a volume in the thousands must fit on a narrow phone. */
 .tile strong { display: block; font-size: clamp(1.25rem, 6.5vw, 1.75rem); line-height: 1.2; letter-spacing: -.02em; }
 .tile .together { white-space: normal; }
-.tile span { color: var(--muted); font-size: .8125rem; }
+.tile > span { color: var(--muted); font-size: .8125rem; }
 .sessions .stat { flex-direction: row; align-items: center; gap: 12px; }
 .stat-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .stat-trend { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 4px; font-size: .875rem; }
@@ -362,7 +367,7 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .chips .btn { font-size: .875rem; font-weight: 400; }
 .muscle-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
-.muscle-choice .btn { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px; text-align: left; font-size: .875rem; }
+.muscle-choice .btn { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 6px; text-align: left; font-size: .875rem; }
 .muscle-choice .primary { background: var(--accent); box-shadow: var(--gloss), var(--lift); color: var(--on-accent); }
 .muscle-choice .primary small { color: var(--on-accent); }
 .muscle-choice .secondary { border: 2px dashed var(--accent); }
