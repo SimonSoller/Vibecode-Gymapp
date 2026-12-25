@@ -240,13 +240,35 @@ function trainingList(app, exercise) {
   return longList(exercise, { class: 'sessions', 'data-key': `trainings-${exercise.id}` }, [...points].reverse(), row);
 }
 
+function curveCard(app, exercise, curves, known) {
+  const { ui } = app.state;
+  const metric = curves.includes(ui.statsMetric) ? ui.statsMetric : curves[0];
+  const points = known(metric);
+  const shown = points.find((p) => p.sessionId === ui.statsPoint) || points.at(-1);
+  return h('section', { class: 'card', 'data-key': 'chart' },
+    h('div', { class: 'metrics', role: 'group', 'aria-label': 'Kurve wählen', 'data-key': 'metrics' }, curves.map((m) => h('button', {
+      type: 'button', class: 'btn choice', 'data-key': m, 'aria-pressed': String(m === metric),
+      onclick: () => { ui.statsMetric = m; app.render(); },
+    }, METRIC_NAMES[m]))),
+    h('p', { class: 'readout', 'data-key': 'readout', 'aria-live': 'polite' },
+      h('strong', null, figures(formatValue(metric, shown.values[metric], exercise.loadType))), h('span', { class: 'muted' }, formatDate(shown.startedAt))),
+    lineChart({
+      points: points.map((p) => ({ id: p.sessionId, time: Date.parse(p.startedAt), value: p.values[metric] })),
+      selected: shown.sessionId,
+      label: `${METRIC_NAMES[metric]} von ${formatDate(points[0].startedAt)} bis ${formatDate(points.at(-1).startedAt)}. Alle Werte stehen unten in der Liste.`,
+      format: (n) => (Math.abs(n) >= 1000 ? grouped(n) : formatNumber(n).replace('-', '−')),
+      onPick: (id) => { ui.statsPoint = id; app.render(); },
+    }),
+    h('small', { 'data-key': 'explain' }, explain(metric, exercise.loadType, exercise.bodyweightShare)));
+}
+
 /** @param {App} app @param {Stats} exercise */
 function renderExercise(app, exercise) {
   const { ui } = app.state;
   const { points, metrics, loadType, records } = exercise;
-  const metric = metrics.includes(ui.statsMetric) ? ui.statsMetric : metrics[0];
-  const value = (p) => formatValue(metric, p.values[metric], loadType);
-  const shown = points.find((p) => p.sessionId === ui.statsPoint) || points.at(-1);
+  // A curve takes two values; a metric can have fewer than there are trainings.
+  const known = (m) => points.filter((p) => p.values[m] !== null);
+  const curves = metrics.filter((m) => known(m).length > 1);
   const progress = progressSinceStart(exercise);
   const changes = progress && [
     progress.weight !== null && Math.abs(progress.weight) > 1e-6 && (loadType === 'assisted'
@@ -264,21 +286,9 @@ function renderExercise(app, exercise) {
     h('p', { class: 'muted', 'data-key': 'meta' }, `${points.length === 1 ? '1 Training' : `${points.length} Trainings`} · zuletzt ${daysAgo(points.at(-1).startedAt)}`),
     howTo(exercise.name),
     unknownBody && h('p', { class: 'card', 'data-key': 'hint' }, 'Trag beim Training oder im Verlauf dein Körpergewicht ein, dann siehst du hier auch Maximalkraft und Volumen.'),
-    h('section', { class: 'card', 'data-key': 'chart' },
-      h('div', { class: 'metrics', role: 'group', 'aria-label': 'Kurve wählen', 'data-key': 'metrics' }, metrics.map((m) => h('button', {
-        type: 'button', class: 'btn choice', 'data-key': m, 'aria-pressed': String(m === metric),
-        onclick: () => { ui.statsMetric = m; app.render(); },
-      }, METRIC_NAMES[m]))),
-      h('p', { class: 'readout', 'data-key': 'readout', 'aria-live': 'polite' },
-        h('strong', null, figures(value(shown))), h('span', { class: 'muted' }, formatDate(shown.startedAt))),
-      lineChart({
-        points: points.map((p) => ({ id: p.sessionId, time: Date.parse(p.startedAt), value: p.values[metric] })),
-        selected: shown.sessionId,
-        label: `${METRIC_NAMES[metric]} von ${formatDate(points[0].startedAt)} bis ${formatDate(points.at(-1).startedAt)}. Alle Werte stehen unten in der Liste.`,
-        format: (n) => (Math.abs(n) >= 1000 ? grouped(n) : formatNumber(n).replace('-', '−')),
-        onPick: (id) => { ui.statsPoint = id; app.render(); },
-      }),
-      h('small', { 'data-key': 'explain' }, points.length === 1 ? 'Ab dem zweiten Training entsteht hier eine Kurve.' : explain(metric, loadType, exercise.bodyweightShare))),
+    curves.length
+      ? curveCard(app, exercise, curves, known)
+      : h('p', { class: 'muted', 'data-key': 'first' }, 'Ab dem zweiten Training entsteht hier eine Kurve.'),
     h('section', { class: 'card', 'data-key': 'records' },
       h('h2', null, 'Bestleistungen'),
       h('dl', null, metrics.map((m) => h('div', null,

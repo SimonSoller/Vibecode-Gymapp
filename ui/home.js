@@ -86,10 +86,11 @@ export function renderHome(app) {
           oninput: (e) => { ui.bodyweight = e.target.value; app.render(); },
         })),
       h('small', null, 'Wird mit diesem Training gespeichert und fließt in die Auswertung ein.')),
+    // Above the hints, so that the button keeps its place however long they are.
+    h('button', { type: 'button', class: 'btn primary wide big', 'data-key': 'start', onclick: start }, 'Training starten'),
     ready.length > 0 && h('section', { class: 'card ready', 'data-key': 'ready' },
       h('h2', null, 'Steigerung steht an'),
       h('ul', null, ready.map((name) => h('li', null, name)))),
-    h('button', { type: 'button', class: 'btn primary wide big', 'data-key': 'start', onclick: start }, 'Training starten'),
     backupReminder(app),
   ];
 }

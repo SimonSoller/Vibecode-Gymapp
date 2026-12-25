@@ -274,7 +274,7 @@ appTest('a reload in the middle continues the workout, and the clock runs', asyn
   assert.equal(await value(app, ROW, 'Notiz'), 'enger Griff');
   await app.tab('Daten');
   await page.getByText('Während eines Trainings kann der Plan nicht geändert werden.').waitFor();
-  for (const name of ['Plan bearbeiten', 'Plan importieren', 'Demo-Plan laden']) assert.ok(await app.button(name).isDisabled(), name);
+  for (const name of ['Plan bearbeiten', 'Plan importieren']) assert.ok(await app.button(name).isDisabled(), name);
   await app.tab('Training');
   await app.heading('Ganzkörper (kurz)').waitFor();
 });

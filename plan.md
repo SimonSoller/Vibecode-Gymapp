@@ -36,9 +36,10 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 
 ### Start
 - Routine wählen (ein Plan kann mehrere enthalten, z. B. lang und kurz). Die App schätzt für jede die Dauer aus Sätzen, Pausen und Aufwärmsätzen.
+- „Training starten“ steht direkt unter Routine und Körpergewicht, Hinweise darunter, damit der Knopf seinen Platz behält. Ein Update-Hinweis bleibt ganz oben.
 - Hinweis, bei welchen Übungen eine Steigerung ansteht.
-- Unterbrochenes Training fortsetzen.
 - Läuft ein Training und ist ein anderer Tab offen, trägt „Training“ einen Punkt.
+- Unterbrochenes Training fortsetzen.
 
 ### Aktives Training
 - Gesamtzeit oben fixiert, darunter ein schmaler Balken mit dem Anteil der erledigten Arbeitssätze. Anzeige nach Blöcken, Supersätze zusammengefasst.
@@ -80,13 +81,13 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
   - Liegt das allererste Training innerhalb eines Zeitraums, wird nur durch die Wochen seitdem geteilt (mindestens 1).
   - Die Muskeln werden am Übungsnamen erkannt (Deutsch und Englisch, Regeln in `muscles.js`). Nicht erkannte Übungen stehen namentlich in der Karte. In den Details jeder Übung lässt sich die Zuordnung ändern oder wieder auf „Automatisch“ stellen.
 - In den Details jeder Übung oben zwei Links, die im Browser öffnen und Internet brauchen (ohne Referrer): „Video suchen“ (YouTube-Suche nach Name und „Ausführung“) und „MuscleWiki“. Letzterer führt nur bei exakt bekanntem Namen (ohne Rücksicht auf Groß-/Kleinschreibung und Leerzeichen, Tabelle in `links.js`) zur Seite der Übung, sonst zur Startseite. Die App selbst bleibt offline nutzbar, der Service Worker lässt fremde Adressen durch.
-- Details je Übung: Kurve für geschätzte Maximalkraft, Gewicht oder Volumen, Bestleistungen, Fortschritt seit Beginn und alle Trainings.
+- Details je Übung: Kurve für geschätzte Maximalkraft, Gewicht oder Volumen, Bestleistungen, Fortschritt seit Beginn und alle Trainings. Eine Kurve gibt es erst ab zwei Werten; bis dahin steht dort nur ein Satz dazu.
 - Ohne jeden Körpergewichtseintrag gibt es bei Übungen mit Körpergewicht oder Unterstützung nur Gewicht und Wiederholungen, keinen Trend.
 
 ### Verlauf
 - Liste vergangener Trainings mit Details.
 - Jedes Training zeigt eine Zusammenfassung (nach dem Beenden direkt sichtbar): Gesamtvolumen, Veränderung zum letzten Training derselben Routine, neue Bestleistungen und je Übung den besten Satz mit Vergleich zum vorigen Mal. Spätere Trainings ändern sie nicht.
-- Sätze, Körpergewicht und Trainings nachträglich korrigieren oder löschen.
+- Sätze, Körpergewicht und Trainings nachträglich korrigieren oder löschen. Ein Hinweis über der ersten Übung sagt, dass man dafür auf den Satz tippt.
 
 ### Zurück
 - Die Wischgeste vom linken Rand (iPhone) und die Zurück-Taste (Android) führen aus einer Übung oder einem Training zurück zur vorigen Ansicht, Listen dabei an die alte Scrollposition. Dafür legt jede geöffnete Detailansicht einen Eintrag im Browserverlauf an, ohne die Adresse zu ändern. Ein Tabwechsel ersetzt nur den aktuellen Eintrag; „‹ Auswertung“, „‹ Verlauf“ und ein Tipp auf den offenen Tab hinterlassen keine doppelten Einträge. Damit ein Doppeltipp auf „‹ Zurück“ oder „Training starten“ nichts öffnet oder abhakt, zählen Tipps in der Ansicht erst 350 ms nach einem solchen Wechsel wieder, auch nach der Wischgeste und der Zurück-Taste. Ein Wechsel über die Tab-Leiste löst diese Pause nicht aus; Scrollen, Tabs und Dialoge sind nie betroffen. Ein laufendes Training bleibt unberührt. Der Plan-Editor geht dabei eine Ebene zurück (Übung → Routine → Plan → „Daten“).
@@ -263,9 +264,9 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 - Eine feste Akzentfarbe, das Blau des App-Symbols.
 - Dunkles Design, große Tippflächen, Eingabefelder akzeptieren das Dezimalkomma. Flächen, Schatten und Rundungen sind Variablen am Anfang von `style.css`. Zahlen stehen groß, Einheiten klein und grau.
 - **Bewegung** zeigt, was sich geändert hat, und lässt nie warten: Zustand, Daten und Fokus wechseln sofort, die Animation läuft nur hinterher (meist unter 0,3 s, Diagramme bis 0,5 s) und lässt sich jederzeit überholen. Einfaches regelt `style.css`, der Rest läuft über `ui/motion.js`. Bei „Bewegung reduzieren“ im System bewegt sich nichts.
-  - Dialoge und Menüs kommen vom unteren Rand; mit Textfeld bleiben sie in der Mitte, weil die Tastatur sie sonst verdeckt.
   - Beim Tabwechsel gleitet nur die Markierung; Öffnen und Zurückgehen bewegen die Ansicht.
   - Jedes Diagramm zeichnet sich je App-Start nur einmal (die Kurve einer anderen Übung zählt als anderes).
+  - Dialoge und Menüs kommen vom unteren Rand; mit Textfeld bleiben sie in der Mitte, weil die Tastatur sie sonst verdeckt.
   - Haken und „★ Bestwert“ spielen nur beim Abhaken. Auf dem iPhone verdeckt sie der Wechsel zum Pausentimer, daher laufen sie dort bei der Rückkehr in die App.
   - „Vorschlag übernehmen“ schließt den Satz; danach läuft eine Welle über ihn und die mitgeänderten Sätze.
   - Die Zurück-Geste bekommt keine eigene Animation, weil iOS sie selbst zeigt.
