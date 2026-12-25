@@ -40,8 +40,8 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Unterbrochenes Training fortsetzen.
 
 ### Aktives Training
-- Gesamtzeit oben fixiert, Anzeige nach Blöcken, Supersätze zusammengefasst.
-- Eingabe von Gewicht, Wiederholungen (oder Sekunden) und RIR (`0`, `1`, `2+`) über große Tasten.
+- Gesamtzeit oben fixiert, darunter ein schmaler Balken mit dem Anteil der erledigten Arbeitssätze. Anzeige nach Blöcken, Supersätze zusammengefasst.
+- Eingabe von Gewicht, Wiederholungen (oder Sekunden) und RIR (`0`, `1`, `2+`) über große Tasten. Plus oder Minus gedrückt halten zählt schnell weiter.
 - Jeder Satz zeigt die Werte vom letzten Mal; sind sie unverändert, genügt ein Tipp auf den Haken.
 - Antippen eines Satzes öffnet die Felder zum Ändern, samt „Vorher“-Wert (z. B. `10 kg × 11 @ 1 RIR`). Von selbst öffnet sich nichts.
 - Die Empfehlung steht als Vorschlag am Satz und lässt sich mit einem Tipp übernehmen. Beim ersten Mal ohne Gewicht steht am ersten offenen Satz „Erstes Mal: Gewicht schätzen“.
@@ -65,7 +65,7 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Beim Abhaken eines Arbeitssatzes startet die App den Kurzbefehl „Pausentimer“ und übergibt die Pause der Übung in Sekunden. Nach dem letzten Satz startet kein Timer.
 - Den Kurzbefehl legt man einmal selbst an. Unter „Daten“ stehen ein Testknopf und „Anleitung zum Einrichten“: sechs Schritte, Hilfe bei Fehlern und ein Knopf, der einen leeren Kurzbefehl öffnet (`shortcuts://create-shortcut`). Ohne den Kurzbefehl meldet iOS nach jedem Satz einen Fehler.
 - iOS wechselt dabei zur Kurzbefehle-App. Einen laufenden Timer kann die App nicht anhalten.
-- **Android und andere:** Countdown über der Tab-Leiste, am Ende Vibration und Hinweis. Das klappt nur bei geöffneter App und eingeschaltetem Bildschirm.
+- **Android und andere:** Countdown über der Tab-Leiste mit einem Balken, der abläuft, am Ende Vibration und Hinweis. Das klappt nur bei geöffneter App und eingeschaltetem Bildschirm.
 - Im Training bleibt der Bildschirm per Wake Lock an, soweit das System es unterstützt.
 
 ### Auswertung
@@ -259,7 +259,11 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 - **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.
 - **Service Worker** für den Offline-Betrieb. Ein Update unterbricht nie ein geöffnetes Training; es wird auf der Startseite angeboten oder beim nächsten vollständigen Neustart der App aktiv.
 - `version.js` enthält die Versionsnummer. Sie steigt mit jeder Veröffentlichung, steht unten auf „Daten“ und wechselt die Akzentfarbe (Blau, Gelb, Violett, Grün), damit ein Update sofort auffällt.
-- Dunkles Design, große Tippflächen, Eingabefelder akzeptieren das Dezimalkomma.
+- Dunkles Design, große Tippflächen, Eingabefelder akzeptieren das Dezimalkomma. Flächen, Schatten und Rundungen sind Variablen am Anfang von `style.css`. Zahlen stehen groß, Einheiten klein und grau.
+- **Bewegung** zeigt, was sich geändert hat, und lässt nie warten: Zustand, Daten und Fokus wechseln sofort, die Animation läuft nur hinterher (meist unter 0,3 s, Diagramme bis 0,5 s) und lässt sich jederzeit überholen. Einfaches regelt `style.css`, der Rest läuft über `ui/motion.js`. Bei „Bewegung reduzieren“ im System bewegt sich nichts.
+  - Dialoge und Menüs kommen vom unteren Rand; mit Textfeld bleiben sie in der Mitte, weil die Tastatur sie sonst verdeckt.
+  - Haken und „★ Bestwert“ spielen nur beim Abhaken. Auf dem iPhone verdeckt sie der Wechsel zum Pausentimer, daher laufen sie dort bei der Rückkehr in die App.
+  - Die Zurück-Geste bekommt keine eigene Animation, weil iOS sie selbst zeigt.
 - Hosting über GitHub Pages. Die Adresse soll sich nicht mehr ändern, weil der Speicher an sie gebunden ist.
 - Erst auf dem Home-Bildschirm installieren, dann eintragen: Safari und die installierte App haben getrennte Speicher.
 

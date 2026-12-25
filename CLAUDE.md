@@ -28,8 +28,9 @@ Rest:
 - `types.js` JSDoc typedefs for the data (nothing imports it at runtime)
 - `sw.js` offline cache; `version.js` build number; `scripts/stamp-sw.js`
 - `ui/` views: `home`, `workout`, `stats`, `history`, `data`, `plan` (editor)
-- `ui/` shared: `dom` (h, patch, dialogs), `parts` (set fields, wording), `actions` (import, backup, new
-  plan), `picker`, `chart`, `figure` + `body` (path data), `share`, `timer`
+- `ui/` shared: `dom` (h, patch, dialogs, holding a button), `motion` (every scripted animation), `parts`
+  (set fields, wording), `actions` (import, backup, new plan), `picker`, `chart`, `figure` + `body` (path
+  data), `share`, `timer`
 
 Imports: `app.js` imports views, shared and pure modules. Views import shared and pure modules, never
 another view. Shared `ui/` modules never import views. Pure modules import only pure modules.
@@ -48,7 +49,12 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
 - `shareFile`, the file picker and the `shortcuts://` timer links must run directly inside the tap: no
   `await` before them, or iOS ignores them.
 - The Content Security Policy is strict: no inline script, no inline style, no `style` attribute. Draw
-  variable sizes with SVG attributes or classes.
+  variable sizes with SVG attributes, classes or custom properties (`h('i', { vars: { '--share': 0.3 } })`).
+- Colours, shadows and radii are variables at the top of `style.css`. `color-mix` only inside `@supports`:
+  with `var()` in it, a fallback in the same rule does not work.
+- Animations only follow what has already happened. Scripted ones go through `animate()` in `ui/motion.js`,
+  which respects reduced motion, and leave nothing behind. `patch()` keeps elements, so CSS transitions work
+  across renders and `@keyframes` run only for new elements.
 - Views return new nodes on every render and `patch()` morphs them into the page. Keep `data-key` stable,
   and keep state outside of closures that must survive a render (focus and caret do).
 - Every new file of the app goes into the precache list in `sw.js`.
