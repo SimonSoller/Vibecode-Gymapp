@@ -267,3 +267,44 @@ test('going back by gesture or button pauses taps, going back by the tab bar doe
   assert.deepEqual(app.view, view('stats'));
   assert.ok(nav.justMoved(time));
 });
+
+test('render learns which kind of change of screen it draws, none for the back gesture', () => {
+  const kinds = [];
+  const stack = [null];
+  let index = 0;
+  const history = {
+    get state() { return stack[index]; },
+    replaceState(data) { stack[index] = data; },
+    pushState(data) { stack.splice(++index, Infinity, data); },
+    back() { index -= 1; },
+  };
+  let current = view('training');
+  const nav = createNav({
+    history,
+    get: () => current,
+    set: (next) => { current = next; },
+    known: (v) => v,
+    scroll: () => 0,
+    render: (_, kind) => kinds.push(kind),
+  });
+  const arrive = () => nav.pop(history.state);
+  const last = () => kinds.at(-1);
+  nav.start();
+  nav.tab('stats');
+  assert.equal(last(), 'tab');
+  nav.open({ statsId: 'e' });
+  assert.equal(last(), 'open');
+  nav.up();
+  arrive();
+  assert.equal(last(), 'back');
+  nav.open({ statsId: 'e' });
+  nav.tab('stats'); // the tab of the detail leads to its list
+  arrive();
+  assert.equal(last(), 'tab');
+  nav.open({ statsId: 'e' });
+  history.back(); // the system's own
+  arrive();
+  assert.equal(last(), undefined);
+  nav.finish('t');
+  assert.equal(last(), 'tab');
+});
