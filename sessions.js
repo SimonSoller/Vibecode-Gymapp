@@ -32,3 +32,9 @@ export const lastBodyweight = (sessions) => sortedByStart(sessions).find((s) => 
 // By start time, as imported files may write it with different time zone offsets.
 export const newestFirst = (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt);
 export const oldestFirst = perSessions((sessions) => [...sessions].sort((a, b) => newestFirst(b, a)));
+
+/** Removes the marks of values set by hand: they only matter while the workout runs. */
+export function dropOwnMarks(session) {
+  for (const set of entriesOf(session).flatMap((e) => e.sets)) delete set.own;
+  return session;
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import { test } from 'node:test';
 import {
-  appTest, demoPlan, MISSING, onBoth, playwright, startServer,
+  appTest, daysAgo, demoPlan, MISSING, onBoth, playwright, startServer, training,
 } from './helpers.js';
 
 // Reported once here; the other files define no tests then.
@@ -72,7 +72,7 @@ appTest('an invalid plan file names its errors and changes nothing', async (app)
   await app.page.getByText('Noch kein Trainingsplan vorhanden.').waitFor();
 });
 
-appTest('replacing a plan asks first, for a file and for the demo plan', async (app) => {
+appTest('replacing a plan asks first; the demo plan is only offered without one', async (app) => {
   const { page } = app;
   await app.seed({ plan: demoPlan() });
   await app.tab('Daten');
@@ -84,16 +84,19 @@ appTest('replacing a plan asks first, for a file and for the demo plan', async (
   await app.chooseFile('Plan importieren', 'plan.json', otherPlan());
   await app.answer('Ersetzen');
   await page.getByText('Zweitplan', { exact: true }).waitFor();
-  await app.click('Demo-Plan laden');
-  await dialog.waitFor();
-  await app.answer('Abbrechen');
+  assert.equal(await app.button('Demo-Plan laden').count(), 0);
   await app.tab('Training');
   assert.equal(await app.button(/^Tag A/).count(), 1);
-  await app.tab('Daten');
-  await app.click('Demo-Plan laden');
-  await app.answer('Ersetzen');
-  await app.tab('Training');
-  assert.equal(await app.button(/^Ganzkörper/).count(), 2);
+});
+
+appTest('the start button comes before the hints, however many there are', async (app) => {
+  const done = { 'demo-kniebeuge': [[20, 10, 1], [20, 10, 1], [20, 10, 0]] };
+  await app.seed({ sessions: [21, 14, 7].map((days, i) => training({ id: `a${i}`, date: daysAgo(days), done })) });
+  const top = (locator) => locator.boundingBox().then((box) => box.y);
+  const start = await top(app.button('Training starten'));
+  assert.ok(start > await top(app.field('Körpergewicht (kg)')));
+  assert.ok(start < await top(app.page.getByRole('heading', { name: 'Steigerung steht an' })));
+  assert.ok(start < await top(app.page.getByRole('heading', { name: /noch keine Sicherung$/ })));
 });
 
 if (playwright) {

@@ -309,7 +309,8 @@ export class App {
   }
 
   async tab(name) {
-    await this.click(name, this.page.getByRole('navigation', { name: 'Bereiche' }));
+    // The training tab says more while a workout runs behind another one.
+    await this.click(new RegExp(`^${name}(,|$)`), this.page.getByRole('navigation', { name: 'Bereiche' }));
     await this.heading(name === 'Training' ? undefined : name).first().waitFor();
   }
 
@@ -339,9 +340,25 @@ export class App {
     return labels.map((label) => label.replace(/ (ändern|schließen|bearbeiten):/, ':'));
   }
 
+  /** The note field of an exercise, asked for first if the note is still empty. */
+  async note(exercise) {
+    const part = this.exercise(exercise);
+    const add = this.button('+ Notiz', part);
+    // The exercise may have only just appeared.
+    await add.or(this.field('Notiz', part)).waitFor();
+    if (await add.count()) await add.click();
+    return this.field('Notiz', part);
+  }
+
   /** The sets drawn with a border in the accent colour: the one to do next. */
   async highlighted(exercises) {
-    const accent = await this.button('Beenden').evaluate((el) => getComputedStyle(el).backgroundColor);
+    const accent = await this.main().evaluate((main) => {
+      const probe = main.appendChild(document.createElement('i'));
+      probe.style.color = 'var(--accent)';
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    });
     const found = [];
     for (const name of exercises) {
       const rows = this.exercise(name).getByRole('button', { name: /^(Satz \d+|Aufwärmsatz) (ändern|schließen):/ });

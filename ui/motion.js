@@ -23,24 +23,26 @@ export function animate(el, frames, options) {
 
 // ---------- Changing screens ----------
 
-const FROM = { tab: 'translateY(8px)', open: 'translateX(24px)', back: 'translateX(-24px)' };
+const FROM = { new: 'translateY(8px)', open: 'translateX(24px)', back: 'translateX(-24px)' };
 
 /**
  * For every change of screen. `kind` is unset where nothing may move (system back, same screen); what a
- * former screen still had to draw is dropped then too.
+ * former screen still had to draw is dropped then too. A change of tab ('tab') only draws new charts: the
+ * marker of the tab bar shows it. `scope` names what the screen is about, see drawCharts().
  */
-export function enterScreen(main, kind) {
+export function enterScreen(main, kind, scope) {
   settleCharts();
-  if (!FROM[kind]) return;
-  animate(main, [{ opacity: 0, transform: FROM[kind] }, { opacity: 1, transform: 'none' }], { duration: 200, id: 'screen' });
-  drawCharts(main);
+  if (!kind) return;
+  if (FROM[kind]) animate(main, [{ opacity: 0, transform: FROM[kind] }, { opacity: 1, transform: 'none' }], { duration: 200, id: 'screen' });
+  drawCharts(main, scope);
 }
 
 // ---------- Charts, when they are first seen ----------
 
 const SEEN = 0.25; // of a chart's area
 let watcher = null;
-const waiting = new Map(); // chart -> its animations, held in their first frame
+const waiting = new Map(); // chart -> its animations, held in their first frame, and its name
+const drawn = new Set(); // names of the charts drawn since the start of the app
 
 const dash = (offset) => ({ strokeDasharray: '1 1', strokeDashoffset: offset });
 const FADE = [{ opacity: 0 }, { opacity: 1 }];
@@ -64,7 +66,12 @@ function draw(chart) {
   return growBars(chart);
 }
 
-export function growBars(root) {
+/** For the muscle bars unfolded by hand. */
+export function unfoldBars(details) {
+  if (!drawn.has('bars') && growBars(details).length) drawn.add('bars');
+}
+
+function growBars(root) {
   const left = { transformOrigin: '0 50%' };
   return each(root, '.muscle-bar .bar', [{ ...left, transform: 'scaleX(0)' }, { ...left, transform: 'scaleX(1)' }],
     { duration: 400 });
@@ -74,26 +81,36 @@ export function growBars(root) {
 function settleCharts() {
   watcher?.disconnect();
   watcher = null;
-  for (const list of waiting.values()) for (const animation of list) animation.cancel();
+  for (const { list } of waiting.values()) for (const animation of list) animation.cancel();
   waiting.clear();
 }
 
-// Each chart waits for its first time in view. Without a working observer, none of them is ever hidden.
-function drawCharts(root) {
+const CHARTS = { '.chart': 'line', '.radar': 'radar', '.figure': 'figure', 'details[open] > ul': 'bars' };
+
+// Each chart waits for its first time in view, once per start of the app: the line of another exercise is
+// another chart. Without a working observer, none of them is ever hidden.
+function drawCharts(root, scope) {
   if (reducedMotion()) return;
   try {
     watcher = new IntersectionObserver((entries, observer) => {
       for (const { target, intersectionRatio } of entries) {
         if (intersectionRatio < SEEN - 0.01) continue; // the first report comes for any overlap
-        for (const animation of waiting.get(target) ?? []) animation.play();
+        const found = waiting.get(target);
+        if (found) {
+          for (const animation of found.list) animation.play();
+          drawn.add(found.name);
+        }
         waiting.delete(target);
         observer.unobserve(target);
       }
     }, { threshold: SEEN });
-    for (const chart of root.querySelectorAll('.chart, .radar, .figure, details[open] > ul')) {
+    for (const chart of root.querySelectorAll(Object.keys(CHARTS).join())) {
+      const kind = CHARTS[Object.keys(CHARTS).find((selector) => chart.matches(selector))];
+      const name = kind === 'bars' ? kind : `${kind} ${scope}`;
+      if (drawn.has(name)) continue;
       const list = draw(chart);
       if (!list.length) continue;
-      waiting.set(chart, list);
+      waiting.set(chart, { list, name });
       for (const animation of list) animation.pause();
       watcher.observe(chart);
     }
@@ -105,6 +122,7 @@ function drawCharts(root) {
 // ---------- Sets ----------
 
 const FIELDS = '.set-fields, .set > .stepper, .set-actions';
+const ROWS_MS = 220; // the opening and closing of a set
 // Clips what is below the row's height; the record tag sticks out above and must stay whole.
 const CLIP = 'inset(-10px -8px 0 -8px)';
 
@@ -133,20 +151,15 @@ export function glideRows() {
     const target = main.scrollTop;
     for (const [row, from, to] of changes) {
       animate(row, [{ height: `${from}px`, clipPath: CLIP }, { height: `${to}px`, clipPath: CLIP }],
-        { duration: 220, id: 'rows' });
+        { duration: ROWS_MS, id: 'rows' });
     }
-    for (const el of main.querySelectorAll(FIELDS)) if (!fields.has(el)) animate(el, FADE, { duration: 220 });
+    for (const el of main.querySelectorAll(FIELDS)) if (!fields.has(el)) animate(el, FADE, { duration: ROWS_MS });
     main.scrollTop = top;
     if (main.scrollTop !== target) main.scrollTo({ top: target, behavior: 'smooth' });
   };
 }
 
-/** The tick within `root` draws itself. */
-export function drawTick(root, timing) {
-  animate(root?.querySelector('.tick path'), [dash(1), dash(0)], { ...timing, duration: 200, id: 'tick' });
-}
-
-/** Set rows that a tap elsewhere has changed light up one after another. */
+/** Set rows light up one after another, once the rows that glideRows() moves have come to rest. */
 export function wave(rows) {
   rows.forEach((row, k) => {
     const summary = row?.querySelector('.set-summary');
@@ -155,7 +168,7 @@ export function wave(rows) {
     const accent = getComputedStyle(summary).getPropertyValue('--accent').trim();
     const lit = (color) => ({ boxShadow: `inset 0 0 0 1.5px ${color}, inset 0 0 24px ${color}` });
     animate(summary, [lit('transparent'), { ...lit(accent), offset: 0.35 }, lit('transparent')],
-      { delay: 120 + 70 * k, duration: 350, easing: 'ease-in-out', id: 'wave' });
+      { delay: ROWS_MS + 130 * k, duration: 600, easing: 'ease-in-out', id: 'wave' });
   });
 }
 
@@ -164,7 +177,7 @@ export function celebrate(row, delay = 0) {
   if (!row) return;
   const timing = { delay, fill: 'backwards' };
   const check = row.querySelector('.check');
-  drawTick(check, timing);
+  animate(check?.querySelector('.tick path'), [dash(1), dash(0)], { ...timing, duration: 200, id: 'tick' });
   animate(check, [{ transform: 'scale(.86)' }, { transform: 'scale(1)' }], { ...timing, duration: 240, easing: POP, id: 'pop' });
   const tag = row.querySelector('.record-tag');
   animate(tag, [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(1)' }],

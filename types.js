@@ -61,6 +61,7 @@
  * @property {number} value repetitions or seconds
  * @property {Rir} rir
  * @property {boolean} done
+ * @property {boolean} [own] weight or repetitions set by hand; only in the running workout
  * @property {Action | null} action why the suggestion is what it is
  * @property {Values | null} suggestion null for sets added by hand
  * @property {DoneValues | null} previous this set of the last session with the exercise

@@ -22,6 +22,8 @@ const menu = async (app, exercise) => {
   await app.click(`Mehr zu ${exercise}`);
   return app.page.getByRole('dialog', { name: exercise, exact: true });
 };
+const entries = async (dialog) => (await dialog.getByRole('button').allTextContents())
+  .map((text) => text.replace('Zum Beispiel, wenn das Gerät besetzt ist', ''));
 const pick = (app, title) => app.page.getByRole('dialog', { name: title });
 const names = (app) => app.main().getByRole('heading', { level: 2 }).allTextContents();
 
@@ -91,11 +93,8 @@ appTest('another exercise can be taken until a set is done; the former one stays
   await app.click('Kniebeuge', choice);
   await app.check('Kniebeuge', 'Satz 1');
   dialog = await menu(app, 'Kniebeuge');
-  for (const name of [/^Andere Übung nehmen/, /^Übung entfernen/]) {
-    assert.ok(await app.button(name, dialog).isDisabled());
-    assert.match(await app.button(name, dialog).textContent(), /Nur solange kein Satz abgehakt ist/);
-  }
-  assert.ok(await app.button(/^Aufwärmsatz hinzufügen/, dialog).isDisabled());
+  assert.deepEqual(await entries(dialog), ['Satz hinzufügen', 'Satz entfernen', 'Abbrechen']);
+  await dialog.getByText('Übung und Aufwärmsätze ändern geht nur vor dem ersten Satz.', { exact: true }).waitFor();
   await app.click('Abbrechen', dialog);
 });
 
@@ -110,8 +109,8 @@ appTest('warm-up sets are added and removed and recomputed', async (app) => {
   await act(/^Aufwärmsatz hinzufügen/);
   assert.equal((await warmups()).length, 5);
   let dialog = await menu(app, 'Kniebeuge');
-  assert.ok(await app.button(/^Aufwärmsatz hinzufügen/, dialog).isDisabled());
-  assert.match(await dialog.textContent(), /Höchstens 5/);
+  assert.equal(await app.button(/^Aufwärmsatz hinzufügen/, dialog).count(), 0);
+  await dialog.getByText('Mehr als 5 Aufwärmsätze gehen nicht.', { exact: true }).waitFor();
   await app.click('Abbrechen', dialog);
   for (let i = 0; i < 4; i += 1) await act('Aufwärmsatz entfernen');
   assert.deepEqual(await warmups(), ['17,5 kg × 5']);
@@ -124,7 +123,7 @@ appTest('warm-up sets are added and removed and recomputed', async (app) => {
 
 appTest('removing an exercise asks only if something was entered; the last one stays', async (app) => {
   await started(app);
-  await app.field('Notiz', app.exercise('Liegestütz')).fill('langsam');
+  await (await app.note('Liegestütz')).fill('langsam');
   await app.click(/^Übung entfernen/, await menu(app, 'Kabelrudern'));
   assert.deepEqual(await names(app), ['Kniebeuge', 'Liegestütz', 'Unterarmstütz'], 'untouched: no question');
   await app.click(/^Übung entfernen/, await menu(app, 'Liegestütz'));
@@ -139,7 +138,27 @@ appTest('removing an exercise asks only if something was entered; the last one s
   await app.reload();
   assert.deepEqual(await names(app), ['Kniebeuge']);
   const dialog = await menu(app, 'Kniebeuge');
-  assert.ok(await app.button(/^Übung entfernen/, dialog).isDisabled());
-  assert.match(await dialog.textContent(), /Das ist die einzige Übung im Training/);
+  assert.equal(await app.button(/^Übung entfernen/, dialog).count(), 0);
+  await dialog.getByText('Die einzige Übung im Training bleibt.', { exact: true }).waitFor();
+  await app.click('Abbrechen', dialog);
+});
+
+appTest('the menu starts with adding and removing sets and has no line while all is possible', async (app) => {
+  await started(app);
+  // Alone and in the superset.
+  for (const name of ['Kniebeuge', 'Liegestütz', 'Kabelrudern']) {
+    const dialog = await menu(app, name);
+    const list = await entries(dialog);
+    assert.deepEqual(list.slice(0, 3), ['Satz hinzufügen', 'Satz entfernen', 'Andere Übung nehmen']);
+    assert.ok(list.includes('Übung entfernen'));
+    assert.equal(await dialog.getByRole('paragraph').count(), 0);
+    await app.click('Abbrechen', dialog);
+  }
+  assert.equal(await app.button('Satz hinzufügen').count(), 0, 'no longer below the sets');
+  await app.check('Liegestütz', 'Satz 1');
+  await app.check('Liegestütz', 'Satz 2');
+  const dialog = await menu(app, 'Liegestütz');
+  assert.deepEqual(await entries(dialog), ['Satz hinzufügen', 'Abbrechen']);
+  assert.match(await dialog.getByRole('paragraph').textContent(), /^Abgehakte Sätze bleiben\. /);
   await app.click('Abbrechen', dialog);
 });

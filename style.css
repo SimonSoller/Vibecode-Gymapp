@@ -8,12 +8,11 @@
   --faint: rgb(255 255 255 / .04);
   --text: #eceef2;
   --muted: #9aa3b2;
-  --accent: #5ec8a0;
-  --on-accent: #07130e;
+  --accent: #6cb0ff; /* the blue of the app icon */
+  --on-accent: #06111f;
   --danger: #ff8a80;
   /* Accent tints; browsers without color-mix keep these plain surfaces. */
   --tint-soft: var(--row);
-  --tint-done: var(--raised);
   --tint-on: var(--raised);
   /* Cards have the larger radius: it is the inner one plus their padding. */
   --r-card: 22px;
@@ -30,14 +29,9 @@
   color-scheme: dark;
 }
 
-/* Accent colour by version number modulo 4; green (above) is 3. */
-:root[data-accent="0"] { --accent: #6cb0ff; }
-:root[data-accent="1"] { --accent: #f2b84b; }
-:root[data-accent="2"] { --accent: #c99bff; }
 @supports (color: color-mix(in srgb, red, blue)) {
   :root {
     --tint-soft: color-mix(in srgb, var(--accent) 12%, var(--card));
-    --tint-done: color-mix(in srgb, var(--accent) 13%, var(--card));
     --tint-on: color-mix(in srgb, var(--accent) 16%, var(--card));
   }
 }
@@ -148,7 +142,7 @@ button:disabled { opacity: .35; cursor: default; }
 }
 .ready { box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow); }
 .ready ul { list-style: disc; padding-left: 20px; }
-.backup-reminder { margin-top: 12px; }
+.ready, .backup-reminder { margin-top: 12px; }
 
 input[type="text"], textarea {
   width: 100%;
@@ -207,22 +201,20 @@ main > .workout-head {
 .alternatives .btn { flex: 1 1 8rem; }
 
 /* The margins of its content stay inside, so that the height alone says how much room a row takes while it opens. */
-.set { display: flow-root; margin-bottom: 6px; border-radius: var(--r); }
+.set { display: flow-root; margin-bottom: 6px; border-radius: var(--r); scroll-margin: calc(var(--safe-top) + 90px) 0 16px; }
 .set.compact { display: flex; align-items: flex-start; gap: 8px; }
 .set.current {
   padding: 8px;
   border: 1.5px solid var(--accent);
   border-radius: calc(var(--r) + 8px);
   background: rgb(0 0 0 / .22);
-  scroll-margin: calc(var(--safe-top) + 90px) 0 16px;
 }
 .set-row { display: flex; align-items: stretch; gap: 8px; }
 .set.next .set-summary { border-color: var(--accent); }
-.set.next { scroll-margin: calc(var(--safe-top) + 90px) 0 16px; }
 .set-fields { margin: 6px 0; padding: 10px; border-radius: var(--r); background: rgb(0 0 0 / .22); }
 .set.current .set-fields { margin-bottom: 8px; padding: 4px 2px; background: none; }
 .set-fields p { margin-bottom: 4px; }
-.set-fields .rir .btn { flex: 1; }
+.set-fields .rir .chip { flex: 1; }
 .suggestion { display: flex; flex-direction: column; align-items: center; width: 100%; margin: 4px 0 8px; background: var(--tint-soft); color: var(--accent); }
 /* Taken over: nothing left to do, but still to be read. */
 .btn.suggestion:disabled { opacity: 1; background: var(--faint); box-shadow: none; color: var(--muted); }
@@ -232,7 +224,7 @@ main > .workout-head {
 .suggestion-room [data-text]::before { content: attr(data-text); }
 .suggestion-text { align-self: center; }
 /* Wraps inside only if it is wider than the button by itself. */
-.suggestion-value { display: inline-block; }
+.whole { display: inline-block; }
 .suggestion-label .tick { display: inline-block; width: 1em; height: 1em; margin: 0 .25em 0 0; vertical-align: -.125em; }
 .set-summary {
   position: relative;
@@ -259,7 +251,7 @@ main > .workout-head {
 .together { white-space: nowrap; }
 /* In the hint below a set, figures() only keeps the lines from breaking badly. */
 .set-text small :is(.num, .unit) { color: inherit; font: inherit; }
-.target-rir { flex: none; color: var(--muted); font-size: .875rem; }
+.target-rir { flex: none; white-space: nowrap; color: var(--muted); font-size: .875rem; }
 /* Sits on the upper edge of the row, so that it moves nothing. */
 .record-tag {
   position: absolute;
@@ -289,8 +281,8 @@ main > .workout-head {
   transition: background-color .2s, border-color .2s, color .2s;
 }
 .warmup .badge { background: none; border: 1.5px solid var(--raised); color: var(--muted); }
-.done .set-summary { background: var(--tint-done); }
-.done .badge { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+/* Done: only the check carries the accent, the next set is what stands out. */
+.done .set-text, .done .badge { color: var(--muted); }
 .btn.check { flex: none; width: 56px; background: var(--row); box-shadow: none; color: var(--muted); }
 .btn.check[aria-pressed="true"] { background: var(--accent); box-shadow: var(--gloss); color: var(--on-accent); }
 .tick { display: block; width: 20px; height: 20px; margin: auto; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
@@ -318,15 +310,18 @@ main > .workout-head {
 /* Held to count on: nothing to select, no callout. */
 .btn.step { padding: 0; font-size: 1.5rem; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
-.set-actions { display: flex; align-items: stretch; gap: 6px; }
-.set-actions > .btn { flex: 1; min-height: 56px; padding: 4px; }
+.set-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
+/* Where the chips leave too little room, the button takes a line of its own. */
+.set-actions > .btn { flex: 1 1 6.5rem; min-height: 56px; padding: 4px; }
 .rir { display: flex; align-items: center; gap: 4px; }
 .rir .btn { min-height: 56px; padding: 0; }
-.rir-label { color: var(--muted); font-size: .75rem; writing-mode: vertical-rl; transform: rotate(180deg); }
+.rir .rir-help { display: flex; flex: none; align-items: center; gap: 4px; min-width: 44px; padding: 0 4px; font-size: .875rem; }
+.help-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--muted); border-radius: 50%; font-size: .6875rem; line-height: 1; }
 
 .row { display: flex; gap: 8px; margin-bottom: 8px; }
 .row .btn { flex: 1; }
 .note { display: block; }
+.btn.add-note { display: block; min-height: 44px; margin: -6px 0 -8px; padding: 0 8px; font-size: .875rem; }
 a.btn { display: flex; align-items: center; justify-content: center; color: inherit; text-decoration: none; }
 .how-to { margin-bottom: 12px; }
 .how-to .row { margin-bottom: 4px; }
@@ -344,6 +339,8 @@ a.btn { display: flex; align-items: center; justify-content: center; color: inhe
 .tile strong { display: block; font-size: clamp(1.25rem, 6.5vw, 1.75rem); line-height: 1.2; letter-spacing: -.02em; }
 .tile .together { white-space: normal; }
 .tile > span { color: var(--muted); font-size: .8125rem; }
+/* „Bestleistungen“ would break inside the word. */
+@media (max-width: 359px) { .tile > span { font-size: .75rem; } }
 .sessions .stat { flex-direction: row; align-items: center; gap: 12px; }
 .stat-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .stat-trend { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 4px; font-size: .875rem; }
@@ -477,6 +474,8 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
   white-space: nowrap;
 }
 #tabs button[aria-current="page"] { color: var(--accent); }
+/* A workout is running behind another tab. */
+#tabs button.running::after { content: ''; position: absolute; top: 8px; left: calc(50% + 10px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--card); }
 #tabs svg { width: 24px; height: 24px; margin-top: 3px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 /* The pill behind the icon of the active tab; app.js names the tab on the nav. */
 #tabs .marker { position: absolute; top: 6px; left: var(--safe-left); display: flex; justify-content: center; width: calc((100% - var(--safe-left) - var(--safe-right)) / 4); height: 30px; transition: transform .26s ease-out; }
@@ -516,6 +515,16 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
   pointer-events: none;
 }
 #toast.visible { padding: 12px; border-radius: var(--r); background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow); }
+/* With an action: taps still pass through, except on its button. */
+#toast.actionable { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 14px; text-align: left; }
+#toast.actionable span { flex: 1; min-width: 0; }
+#toast .btn { flex: none; min-height: 44px; color: var(--accent); font-weight: 600; pointer-events: auto; }
+/* „2 Sätze übernommen“ stays on one line beside the button. */
+@media (max-width: 359px) {
+  #toast.actionable { gap: 4px; padding-left: 10px; }
+  #toast.actionable span { font-size: .9375rem; }
+  #toast.actionable .btn { padding-inline: 8px; }
+}
 
 dialog {
   width: min(92vw, 26rem);

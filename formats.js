@@ -1,6 +1,6 @@
 // Pure validation and export formats for plans, backups and CSV.
 import { MUSCLES } from './muscles.js';
-import { oldestFirst } from './sessions.js';
+import { dropOwnMarks, oldestFirst } from './sessions.js';
 
 /** @typedef {import('./types.js').Active} Active */
 /** @typedef {import('./types.js').Muscles} Muscles */
@@ -183,7 +183,10 @@ export function planToJson(plan) {
  * @param {string} nowISO
  */
 export function createBackup({ plan, sessions, active, muscles }, nowISO) {
-  return { type: BACKUP_TYPE, schemaVersion: 1, createdAt: nowISO, plan, sessions, active, ...(muscles && { muscles }) };
+  return {
+    type: BACKUP_TYPE, schemaVersion: 1, createdAt: nowISO, plan, sessions,
+    active: active && { session: dropOwnMarks(structuredClone(active.session)) }, ...(muscles && { muscles }),
+  };
 }
 
 // The readers below return a fresh object, or throw a German message naming the location.

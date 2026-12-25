@@ -3,7 +3,7 @@ import { LIMITS, two } from './formats.js';
 import {
   ASSUMED_BODYWEIGHT, getHistory, nextWeight, plannedCount, suggestSets,
 } from './progression.js';
-import { DAY, entriesOf, lastBodyweight, sortedByStart } from './sessions.js';
+import { DAY, dropOwnMarks, entriesOf, lastBodyweight, sortedByStart } from './sessions.js';
 import { bodyweightShare, effectiveLoad } from './stats.js';
 
 /** @typedef {import('./types.js').Entry} Entry */
@@ -213,7 +213,7 @@ export function estimateMinutes(plan, routineId) {
  * @param {Session} session @param {string} nowISO @returns {Session}
  */
 export function finishSession(session, nowISO) {
-  const copy = structuredClone(session);
+  const copy = dropOwnMarks(structuredClone(session));
   copy.endedAt = nowISO;
   copy.blocks = copy.blocks
     .map((block) => ({

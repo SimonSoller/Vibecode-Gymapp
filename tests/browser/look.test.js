@@ -1,7 +1,9 @@
 // The look: marker of the active tab, progress bar of the workout, custom properties under the security
 // policy and set rows with the longest text on the narrowest phone.
 import assert from 'node:assert/strict';
-import { appTest, demoPlan, onBoth } from './helpers.js';
+import { appTest, daysAgo, demoPlan, onBoth, training } from './helpers.js';
+
+const BLUE = 'rgb(108, 176, 255)';
 
 const TABS = ['Training', 'Auswertung', 'Verlauf', 'Daten'];
 
@@ -89,4 +91,71 @@ appTest('the longest set text stays inside its row at 320 px, and numbers are no
     return found;
   });
   assert.deepEqual(bad, []);
+});
+
+/** The number of lines the text of the first match takes, or of `word` within it. */
+const lines = (locator, word) => locator.first().evaluate((el, part) => {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  if (part) {
+    range.setStart(el.firstChild, el.textContent.indexOf(part));
+    range.setEnd(el.firstChild, el.textContent.indexOf(part) + part.length);
+  }
+  const middles = [...range.getClientRects()].map((r) => r.top + r.height / 2).sort((a, b) => a - b);
+  return middles.filter((y, i) => i === 0 || y - middles[i - 1] > 8).length;
+}, word);
+
+appTest('at 320 px values, the RIR, a tile word and the toast are not broken', async (app) => {
+  // Both sets are a record in the second training, and offered one repetition more.
+  const squats = (days, reps) => training({ id: `t${days}`, date: daysAgo(days), done: { 'demo-kniebeuge': [[30, reps, 1], [30, reps, 1]] } });
+  await app.seed({ sessions: [squats(14, 7), squats(7, 8)] });
+  await app.page.setViewportSize({ width: 320, height: 700 });
+  await app.tab('Auswertung');
+  const tileLabel = app.main().getByText(/^Bestleistung(en)? zuletzt$/);
+  assert.equal(await lines(tileLabel, (await tileLabel.textContent()).split(' ')[0]), 1);
+
+  await app.tab('Training');
+  await app.start('Ganzkörper (kurz)');
+  const knee = app.exercise('Kniebeuge');
+  assert.equal(await lines(knee.getByText('RIR 0–1', { exact: true })), 1);
+  assert.equal(await lines(knee.locator('.set-text .whole')), 1, 'the value moves as a whole');
+  await app.set('Kniebeuge', 'Satz 1').click();
+  assert.equal(await lines(knee.locator('.set-fields .together', { hasText: 'RIR' })), 1);
+  await app.click(/^Vorschlag übernehmen/, knee);
+  assert.equal(await lines(app.page.getByRole('status').getByText('2 Sätze übernommen', { exact: true })), 1);
+});
+
+appTest('a dot and its name tell on the other tabs that a workout is running', async (app) => {
+  await app.seed();
+  const tab = app.page.getByRole('navigation').getByRole('button', { name: /^Training/ });
+  const look = () => tab.evaluate((el) => ({
+    name: el.getAttribute('aria-label'),
+    dot: getComputedStyle(el, '::after').backgroundColor,
+    height: el.getBoundingClientRect().height,
+    icon: el.querySelector('svg').getBoundingClientRect().top,
+  }));
+  const idle = await look();
+  assert.equal(idle.name, null);
+  await app.start('Ganzkörper (kurz)');
+  assert.equal((await look()).name, null, 'not while the workout is on screen');
+  await app.tab('Verlauf');
+  assert.deepEqual(await look(), { ...idle, name: 'Training, läuft gerade', dot: BLUE });
+  await app.tab('Training');
+  assert.deepEqual(await look(), idle);
+});
+
+appTest('the accent is the blue of the icon, with readable text on it', async (app) => {
+  const colours = await app.page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    const read = (name) => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+    const found = { accent: read('--accent'), on: read('--on-accent') };
+    probe.remove();
+    return found;
+  });
+  assert.equal(colours.accent, BLUE);
+  const luminance = (rgb) => {
+    const [r, g, b] = rgb.match(/\d+/g).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  assert.ok((luminance(colours.accent) + 0.05) / (luminance(colours.on) + 0.05) >= 4.5);
 });

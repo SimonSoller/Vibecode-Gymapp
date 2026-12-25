@@ -39,6 +39,7 @@ appTest('the first time: the weight is estimated, the next set gets a computed o
   const suggestion = app.button(/^Vorschlag übernehmen: 22,5 kg × 7/);
   assert.match(await suggestion.textContent(), /Passend zu deinem letzten Satz/);
   await suggestion.click();
+  await open(app, 'Satz 2');
   assert.equal(await field(app, 'Gewicht (kg)').inputValue(), '22,5');
   assert.equal(await field(app, 'Wiederholungen').inputValue(), '7');
 });
@@ -134,7 +135,7 @@ for (const width of [390, 320]) {
     await centre();
     assert.ok(await offered.isEnabled());
     const before = await places();
-    await offered.click();
+    await app.click('Wiederholungen erhöhen', knee);
     assert.ok(await taken.isDisabled());
     assert.equal((await taken.textContent()).startsWith('Übernommen: 30 kg × 9'), true);
     assert.match(await taken.textContent(), /Eine Wiederholung mehr/);
@@ -192,8 +193,142 @@ for (const width of [390, 375, 320]) {
     await check(offered);
     const before = await offered.boundingBox();
     await offered.click();
+    await open(app, 'Satz 1');
     const taken = app.button(/^Übernommen: 140 kg × 12/, app.exercise(KNEE));
     await check(taken);
     assert.ok(Math.abs((await taken.boundingBox()).height - before.height) < 1);
   });
 }
+
+// Three work sets of squats that are all offered one repetition more.
+async function three(app) {
+  const plan = demoPlan();
+  plan.routines.find((r) => r.id === 'demo-kurz').blocks[0].slots[0].setCount = null;
+  plan.exercises.find((e) => e.name === KNEE).sets = [{}, {}, {}];
+  await start(app, [squats(7, [[30, 8], [30, 8], [30, 8]])], plan);
+}
+const take = async (app, set) => {
+  await open(app, set);
+  await app.button(/^Vorschlag übernehmen: /, app.exercise(KNEE)).click();
+};
+const toast = (app) => app.page.getByRole('status');
+const undo = (app) => app.button('Rückgängig', toast(app));
+
+appTest('taking over leaves later sets set by hand alone, also after a reload', async (app) => {
+  await three(app);
+  await open(app, 'Satz 2');
+  await field(app, 'Wiederholungen').fill('5');
+  await open(app, 'Satz 2');
+  await app.reload();
+  await take(app, 'Satz 1');
+  await toast(app).getByText('2 Sätze übernommen', { exact: true }).waitFor();
+  const sets = await workSets(app);
+  assert.match(sets[0], /^Satz 1: 30 kg × 9/);
+  assert.match(sets[1], /^Satz 2: 30 kg × 5/);
+  assert.match(sets[2], /^Satz 3: 30 kg × 9/);
+
+  // Its own suggestion still takes over, and clears the mark.
+  await take(app, 'Satz 2');
+  await toast(app).getByText('Vorschlag übernommen', { exact: true }).waitFor();
+  assert.match((await workSets(app))[1], /^Satz 2: 30 kg × 9/);
+  assert.equal(await app.page.evaluate(() => new Promise((resolve) => {
+    indexedDB.open('workout-tracker').onsuccess = (e) => {
+      const request = e.target.result.transaction('kv').objectStore('kv').get('active');
+      request.onsuccess = () => resolve(request.result.session.blocks[0].slots[0].entry.sets.filter((s) => s.own).length);
+    };
+  })), 0);
+});
+
+appTest('a weight that came along or was prefilled is not set by hand; a mark follows its set', async (app) => {
+  await three(app);
+  await open(app, 'Satz 1');
+  await app.click('Gewicht (kg) erhöhen', app.exercise(KNEE)); // the later sets come along
+  await app.click('Mehr zu Kniebeuge');
+  await app.click('Satz hinzufügen', app.dialog());
+  await open(app, 'Satz 3');
+  await field(app, 'Wiederholungen').fill('6');
+  await take(app, 'Satz 1');
+  const sets = await workSets(app);
+  assert.match(sets[1], /^Satz 2: 30 kg × 9/);
+  assert.match(sets[2], /^Satz 3: 32,5 kg × 6/);
+});
+
+appTest('nothing of the mark reaches a backup or a finished training', async (app) => {
+  await three(app);
+  await open(app, 'Satz 1');
+  await field(app, 'Wiederholungen').fill('7');
+  await app.tab('Daten');
+  const backup = await app.shareFile('Sicherung erstellen');
+  assert.doesNotMatch(backup.text, /"own"/);
+  assert.match(backup.text, /"active"/);
+  await app.tab('Training');
+  await app.check(KNEE, 'Satz 1');
+  await app.click('Beenden');
+  await app.answer('Beenden');
+  await app.heading('Ganzkörper (kurz)').waitFor();
+  await app.tab('Daten');
+  assert.doesNotMatch((await app.shareFile('Sicherung erstellen')).text, /"own"/);
+});
+
+appTest('undo restores exactly what was there, after a take-over and after removing a set', async (app) => {
+  await three(app);
+  await open(app, 'Satz 3');
+  await field(app, 'Wiederholungen').fill('4');
+  await app.click('RIR 1', app.exercise(KNEE));
+  await open(app, 'Satz 3');
+  const before = await app.sets(KNEE);
+  await take(app, 'Satz 1');
+  await undo(app).click();
+  assert.deepEqual(await app.sets(KNEE), before);
+  assert.equal(await undo(app).count(), 0);
+
+  await app.click('Mehr zu Kniebeuge');
+  await app.click('Satz entfernen', app.dialog());
+  await toast(app).getByText('Satz entfernt').waitFor();
+  assert.equal((await workSets(app)).length, 2);
+  await undo(app).focus();
+  await app.page.keyboard.press('Enter');
+  assert.deepEqual(await app.sets(KNEE), before);
+  assert.ok(await app.set(KNEE, 'Satz 3').evaluate((el) => el === document.activeElement));
+  // The mark came back with its set.
+  await take(app, 'Satz 1');
+  assert.match((await workSets(app))[2], /^Satz 3: 30 kg × 4/);
+});
+
+appTest('the offer to undo goes with any other change, with another screen and after a while', { clock: 'install' }, async (app) => {
+  const { page } = app;
+  await three(app);
+  const offer = async () => {
+    await app.click('Mehr zu Kniebeuge');
+    await app.click('Satz entfernen', app.dialog());
+    await undo(app).waitFor();
+  };
+  const again = async () => {
+    await app.click('Mehr zu Kniebeuge');
+    await app.click('Satz hinzufügen', app.dialog());
+  };
+  await offer();
+  assert.ok((await undo(app).boundingBox()).height >= 44);
+  await open(app, 'Satz 1'); // only looking
+  assert.equal(await undo(app).count(), 1);
+  await field(app, 'Wiederholungen').fill('7');
+  assert.equal(await undo(app).count(), 0, 'typing');
+  await again();
+  await offer();
+  await app.check(KNEE, 'Satz 1'); // starts the rest timer too
+  assert.equal(await undo(app).count(), 0, 'check');
+  await again();
+  await offer();
+  await (await app.note(KNEE)).fill('tief');
+  assert.equal(await undo(app).count(), 0, 'note');
+  await again();
+  await offer();
+  await app.tab('Verlauf');
+  assert.equal(await undo(app).count(), 0, 'left the screen');
+  await app.tab('Training');
+  await offer();
+  await page.clock.runFor(5000);
+  assert.equal(await undo(app).count(), 1);
+  await page.clock.runFor(1500);
+  assert.equal(await undo(app).count(), 0, 'time is up');
+});

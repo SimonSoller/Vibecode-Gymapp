@@ -161,11 +161,12 @@ export function dialog({ title, text, items, content, actions = [], ok = 'OK', c
 
 /**
  * A dialog with one large button per action {label, run, danger, disabled, hint}; false entries are
- * ignored. run() is called within the tap, so that it may switch apps or open a file picker.
+ * ignored. `note` is a line under the title. run() is called within the tap, so that it may switch apps or open a file picker.
  */
-export function menu({ title, actions }) {
+export function menu({ title, note, actions }) {
   const el = h('dialog', { class: 'menu', 'aria-labelledby': 'menu-title' },
     h('h2', { id: 'menu-title', tabindex: '-1', autofocus: true }, title),
+    note && h('p', { class: 'muted' }, note),
     actions.filter(Boolean).map(({ label, run, danger, disabled, hint }) => {
       const button = h('button', {
         type: 'button',
@@ -298,10 +299,39 @@ export function hideError() {
 
 let toastTimer;
 
-export function toast(message) {
-  const box = document.getElementById('toast');
-  box.textContent = message;
-  box.classList.add('visible');
+function hideToast() {
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { box.classList.remove('visible'); box.textContent = ''; }, 3000);
+  const box = document.getElementById('toast');
+  box.classList.remove('visible', 'actionable');
+  box.textContent = '';
+}
+
+/**
+ * Says `message` for a moment. The one `action` {label, run(hadFocus)} stays a little longer.
+ * @param {string} message
+ * @param {{ label: string, run: (hadFocus: boolean) => void }} [action]
+ */
+export function toast(message, action) {
+  hideToast();
+  const box = document.getElementById('toast');
+  box.append(h('span', null, message));
+  if (action) {
+    box.append(h('button', {
+      type: 'button',
+      class: 'btn quiet',
+      onclick: (e) => {
+        const hadFocus = e.currentTarget === document.activeElement;
+        hideToast();
+        action.run(hadFocus);
+      },
+    }, action.label));
+  }
+  box.classList.add('visible');
+  box.classList.toggle('actionable', !!action);
+  toastTimer = setTimeout(hideToast, action ? 6000 : 3000);
+}
+
+/** Takes away a toast whose action no longer fits what has happened since. */
+export function dropToastAction() {
+  if (document.getElementById('toast').classList.contains('actionable')) hideToast();
 }

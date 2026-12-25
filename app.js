@@ -7,13 +7,12 @@ import { exerciseStats } from './stats.js';
 import { patch, fillLists, showError, hideError, dismissDialog, holdSteps } from './ui/dom.js';
 import { enterScreen, reducedMotion } from './ui/motion.js';
 import { renderHome } from './ui/home.js';
-import { elapsedText, renderWorkout } from './ui/workout.js';
+import { elapsedText, leaveWorkout, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
 import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
 import { renderEditor } from './ui/plan.js';
 import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
-import { BUILD } from './version.js';
 
 /** @typedef {import('./types.js').App} App */
 /** @typedef {import('./types.js').State} State */
@@ -21,6 +20,11 @@ import { BUILD } from './version.js';
 /** @typedef {import('./types.js').View} View */
 
 const main = document.getElementById('main');
+// With what the screen is about, which tells the chart of one exercise or training from that of another.
+function enter(kind) {
+  const { tab, ui } = state;
+  enterScreen(main, kind, `${tab} ${(tab === 'stats' && ui.statsId) || (tab === 'history' && ui.historyId) || ''}`);
+}
 /** @returns {Ui} */
 const freshUi = () => ({
   routineId: null,
@@ -126,7 +130,7 @@ const nav = createNav({
     app.render();
     if (scroll) fillLists(); // the position may lie beyond the first rows
     if (scroll !== null) main.scrollTop = scroll;
-    enterScreen(main, kind);
+    enter(kind);
   },
 });
 
@@ -164,6 +168,7 @@ const app = {
     else if (state.tab === 'stats') screen = renderStats(app);
     else if (state.tab === 'history') screen = renderHistory(app);
     else screen = state.ui.editor ? renderEditor(app) : renderData(app);
+    if (!workout) leaveWorkout();
     const name = workout ? 'workout' : state.tab;
     patch(main, screen.filter(Boolean).map((node) => {
       // Memoized nodes come back with the prefix they got the first time.
@@ -175,12 +180,17 @@ const app = {
       if (tab.dataset.tab === state.tab) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     }
+    const training = document.querySelector('#tabs [data-tab="training"]');
+    const running = !!state.active && state.tab !== 'training';
+    training.classList.toggle('running', running); // the dot of style.css
+    if (running) training.setAttribute('aria-label', 'Training, läuft gerade');
+    else training.removeAttribute('aria-label');
     // Views ask for the top where they replace the screen: the second tap of a double tap must not land on it.
     if (top) {
       main.scrollTop = 0;
       nav.moved();
     }
-    if (move) enterScreen(main, move);
+    if (move) enter(move);
   },
 
   reveal(selector) {
@@ -198,7 +208,7 @@ const app = {
     state.ui.entries.clear();
     state.ui.bodyweight = null;
     app.persist();
-    app.render({ top: true, move: 'tab' });
+    app.render({ top: true, move: 'new' });
     syncWakeLock(true);
     db.requestPersistence();
   },
@@ -218,7 +228,7 @@ const app = {
     if (!await writeEnd(db.clearActive())) return;
     state.active = null;
     afterWorkout();
-    app.render({ top: true, move: 'tab' });
+    app.render({ top: true, move: 'new' });
   },
 
   saveSession(session) {
@@ -368,7 +378,6 @@ async function registerServiceWorker() {
 }
 
 async function start() {
-  document.documentElement.dataset.accent = String(BUILD % 4);
   document.querySelector('#error button').onclick = hideError;
   document.querySelector('#rest button').onclick = stopRest;
   window.addEventListener('unhandledrejection', (e) => showError('Unerwarteter Fehler.', e.reason));

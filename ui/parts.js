@@ -1,7 +1,7 @@
 // Building blocks and wording that several views share.
 import { formatNumber, formatWeight, parseNumber } from '../logic.js';
 import { nextWeight } from '../progression.js';
-import { h } from './dom.js';
+import { dialog, h } from './dom.js';
 import { roll } from './motion.js';
 
 /** @typedef {import('../types.js').Entry} Entry */
@@ -185,9 +185,20 @@ export function setFields({ entry, set, exercise, linked, onChange }) {
   ];
 }
 
+const explainRir = () => dialog({
+  title: 'RIR',
+  text: 'RIR heißt „Reps in Reserve“: so viele Wiederholungen hättest du noch geschafft.',
+  items: ['0: keine mehr', '1: eine mehr', '2+: zwei oder mehr'],
+  content: h('p', null, 'Die Angabe ist freiwillig, macht die Vorschläge aber genauer.'),
+  ok: null,
+  cancel: 'Schließen',
+});
+
 export function rirChips(set, onChange) {
   return h('div', { class: 'rir', role: 'group', 'aria-label': 'RIR, Wiederholungen in Reserve', 'data-key': 'rir' },
-    h('span', { class: 'rir-label', 'aria-hidden': 'true' }, 'RIR'),
+    h('button', {
+      type: 'button', class: 'btn quiet rir-help', 'aria-label': 'RIR erklären', 'aria-haspopup': 'dialog', onclick: explainRir,
+    }, 'RIR', h('span', { class: 'help-mark', 'aria-hidden': 'true' }, '?')),
     RIR.map(([value, text]) => h('button', {
       type: 'button',
       class: 'btn chip',
