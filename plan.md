@@ -41,23 +41,26 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 
 ### Aktives Training
 - Gesamtzeit oben fixiert, darunter ein schmaler Balken mit dem Anteil der erledigten Arbeitssätze. Anzeige nach Blöcken, Supersätze zusammengefasst.
-- Eingabe von Gewicht, Wiederholungen (oder Sekunden) und RIR (`0`, `1`, `2+`) über große Tasten. Plus oder Minus gedrückt halten zählt schnell weiter.
+- Eingabe von Gewicht, Wiederholungen (oder Sekunden) und RIR (`0`, `1`, `2+`) über große Tasten. Plus oder Minus gedrückt halten zählt schnell weiter. Ein Tipp auf „RIR ?“ erklärt den Begriff.
 - Jeder Satz zeigt die Werte vom letzten Mal; sind sie unverändert, genügt ein Tipp auf den Haken.
 - Antippen eines Satzes öffnet die Felder zum Ändern, samt „Vorher“-Wert (z. B. `10 kg × 11 @ 1 RIR`). Von selbst öffnet sich nichts.
-- Die Empfehlung steht als Vorschlag am Satz und lässt sich mit einem Tipp übernehmen. Beim ersten Mal ohne Gewicht steht am ersten offenen Satz „Erstes Mal: Gewicht schätzen“.
+- Die Empfehlung steht als Vorschlag am Satz und lässt sich mit einem Tipp übernehmen. Das gilt für diesen Satz und die späteren offenen, deren Gewicht oder Wiederholungen nicht von Hand eingestellt wurden (mitgezogene Gewichte, vorausgefüllte Werte und übernommene Vorschläge zählen nicht; die Merkung `own` steht nur im laufenden Training, nicht in Verlauf oder Exporten). Beim ersten Mal ohne Gewicht steht am ersten offenen Satz „Erstes Mal: Gewicht schätzen“.
 - Nach einer Pause steht unter der Übung, wie lange sie her ist und was das bedeutet („Zuletzt vor 40 Tagen: erst einmal wiederholen“, ab 60 Tagen in Monaten).
 - Aufwärmsätze sind markiert und zählen nicht für Progression oder Auswertung. Gewicht und Wiederholungen schlägt die App vor (siehe „Aufwärmsätze“).
 - Ein abgehakter Arbeitssatz, der einen neuen Bestwert bedeutet, bekommt sofort die Marke „★ Bestwert“; der geöffnete Satz nennt den Wert. Es gilt dieselbe Rechnung wie in der Zusammenfassung, ohne Volumen und Gesamtzeit, die mit jedem Satz wachsen. Je Übung trägt nur der beste Satz die Marke (bei Gleichstand der erste), beim allerersten Training keiner. Sie wird bei jeder Anzeige neu berechnet und nicht gespeichert.
 - Übungen können in beliebiger Reihenfolge erledigt werden, falls ein Gerät besetzt ist.
 - Umschalten auf im Plan hinterlegte Alternativen. Jede Alternative hat eine eigene Historie.
 - Nach dem letzten Block fügt „Übung hinzufügen“ eine weitere Übung nur diesem Training an; die Routinen bleiben unverändert.
-- „⋯“ neben jeder Übung:
+- Nach „Vorschlag übernehmen“ und nach dem Entfernen eines Satzes bietet eine Meldung etwa 6 Sekunden lang „Rückgängig“ an. Jede weitere Änderung, der Pausentimer, ein Ansichtswechsel oder eine neue Meldung nehmen das Angebot weg.
+- „Beenden“ ist erst dann in der Akzentfarbe, wenn alle Arbeitssätze abgehakt sind. An erledigten Sätzen trägt nur der Haken die Farbe.
+- „⋯“ neben jeder Übung zeigt nur, was gerade geht; eine Zeile unter dem Titel sagt, warum etwas fehlt:
+  - „Satz hinzufügen“ und „Satz entfernen“ (den letzten offenen Arbeitssatz; einer bleibt immer).
   - „Andere Übung nehmen“, etwa wenn das Gerät besetzt ist, solange kein Satz der Übung abgehakt ist. Die bisherige bleibt als Alternative wählbar.
   - „Aufwärmsatz hinzufügen“ (bis 5) und „Aufwärmsatz entfernen“, solange kein Arbeitssatz abgehakt ist. Die Vorschläge richten sich nach der neuen Anzahl; erledigte und von Hand geänderte Sätze behalten ihre Werte.
   - „Übung entfernen“, solange kein Satz abgehakt ist und es nicht die einzige Übung ist. Nachgefragt wird nur, wenn etwas eingetragen wurde.
 - Die Übungsauswahl zeigt alle Übungen aus Plan und Historie mit dem letzten Datum. Die Suche achtet nicht auf Groß-/Kleinschreibung und Umlautschreibweise, Wortteile gelten in beliebiger Reihenfolge. Fehlt eine Übung, legt man sie mit Name, Lastart und Zählweise an; der Rest sind Standardwerte. Gibt es den Namen schon, wird diese Übung genommen. Eine neue oder nur in der Historie vorhandene Übung kommt dabei in den Plan.
 - Eine Übung, die nicht mehr im Plan steht, wird für die Anzeige und die Gewichtsstufen aus der Historie rekonstruiert.
-- Notizfeld pro Übung; es wächst mit dem Text.
+- Notizfeld pro Übung; es wächst mit dem Text. Ohne Notiz steht nur „+ Notiz“ da; das geöffnete Feld bleibt, bis man die Ansicht verlässt.
 - Jede Eingabe wird sofort gespeichert.
 
 ### Pausentimer
@@ -263,7 +266,7 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 - **Bewegung** zeigt, was sich geändert hat, und lässt nie warten: Zustand, Daten und Fokus wechseln sofort, die Animation läuft nur hinterher (meist unter 0,3 s, Diagramme bis 0,5 s) und lässt sich jederzeit überholen. Einfaches regelt `style.css`, der Rest läuft über `ui/motion.js`. Bei „Bewegung reduzieren“ im System bewegt sich nichts.
   - Dialoge und Menüs kommen vom unteren Rand; mit Textfeld bleiben sie in der Mitte, weil die Tastatur sie sonst verdeckt.
   - Haken und „★ Bestwert“ spielen nur beim Abhaken. Auf dem iPhone verdeckt sie der Wechsel zum Pausentimer, daher laufen sie dort bei der Rückkehr in die App.
-  - „Vorschlag übernehmen“ schließt den Satz; danach läuft eine Welle über ihn und die mitgeänderten Sätze.
+  - „Vorschlag übernehmen“ schließt den Satz; danach läuft eine Welle über ihn und die mitgeänderten Sätze (von Hand eingestellte bleiben aus).
   - Die Zurück-Geste bekommt keine eigene Animation, weil iOS sie selbst zeigt.
 - Hosting über GitHub Pages. Die Adresse soll sich nicht mehr ändern, weil der Speicher an sie gebunden ist.
 - Erst auf dem Home-Bildschirm installieren, dann eintragen: Safari und die installierte App haben getrennte Speicher.
