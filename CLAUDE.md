@@ -60,6 +60,10 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
   across renders and `@keyframes` run only for new elements.
 - Views return new nodes on every render and `patch()` morphs them into the page. Keep `data-key` stable,
   and keep state outside of closures that must survive a render (focus and caret do).
+- A detail view starts with `backBar()` of `ui/parts.js`; `nav.js` decides where it leads. Do not add classes to
+  elements inside `<main>` from outside, the next `patch()` removes them.
+- Rows that `glideItems()` (`ui/motion.js`) moves carry `data-glide`, a name that stays with the item, unlike
+  the positional `data-key`.
 - Every new file of the app goes into the precache list in `sw.js`.
 - Texts shown to the user are German.
 - Real plans and training data never enter the repository. Tests use invented numbers only.
