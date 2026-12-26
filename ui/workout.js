@@ -781,9 +781,9 @@ export function renderWorkout(app) {
         superset && h('p', { class: 'superset-label', 'data-key': 'label' }, 'Supersatz · im Wechsel'),
         block.slots.map((_, s) => (folded ? renderFolded(app, b, s) : renderSlot(app, b, s, next))));
     }),
-    h('button', { type: 'button', class: 'btn quiet wide add-exercise', 'data-key': 'add', onclick: () => addExercise(app) },
+    h('button', { type: 'button', class: 'btn quiet wide add-exercise', 'data-key': 'add', 'data-glide': 'add', onclick: () => addExercise(app) },
       'Übung hinzufügen'),
-    h('button', { type: 'button', class: 'btn danger-quiet wide discard', 'data-key': 'discard', onclick: () => discard(app) },
+    h('button', { type: 'button', class: 'btn danger-quiet wide discard', 'data-key': 'discard', 'data-glide': 'discard', onclick: () => discard(app) },
       'Training verwerfen'),
   ];
 }

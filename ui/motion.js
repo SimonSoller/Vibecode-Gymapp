@@ -452,6 +452,8 @@ export function glideItems() {
     const kept = new Set([...after].filter(([name]) => before.has(name)).map(([, el]) => el));
     const shifts = new Map(); // element -> how far it is from its old place
     const faded = [];
+    // All measured before anything moves: an element around one that is animated already takes it along.
+    const places = new Map([...after.values()].map((el) => [el, el.getBoundingClientRect()]));
     for (const [name, el] of after) {
       const outer = el.parentElement.closest(ITEMS);
       const from = before.get(name);
@@ -463,7 +465,7 @@ export function glideItems() {
         }
         continue;
       }
-      const to = el.getBoundingClientRect();
+      const to = places.get(el);
       const shift = [from.left - to.left, from.top - to.top];
       shifts.set(el, shift);
       // An element around it takes it along.

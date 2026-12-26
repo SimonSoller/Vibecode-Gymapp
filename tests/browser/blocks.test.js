@@ -200,6 +200,33 @@ appTest('removing an exercise lets the others close the gap', async (app) => {
   await gliding; // the rest of the superset moves up
 });
 
+appTest('a card and the rows in it glide as one, from where they were', async (app) => {
+  await start(app);
+  const places = () => app.page.evaluate(() => [...document.querySelectorAll('main [data-glide]')]
+    .map((el) => [el.querySelector('h2')?.textContent ?? el.textContent, el.tagName, el.getBoundingClientRect().top]));
+  await app.click(`Mehr zu ${KNEE}`);
+  const button = app.button('Übung entfernen', app.dialog());
+  await button.waitFor();
+  const before = await places();
+  // Held in its first frame: everything that stays is where it was.
+  await app.page.evaluate(() => new MutationObserver((_, observer) => {
+    const gliding = document.getAnimations().filter((a) => a.id === 'glide');
+    if (!gliding.length) return;
+    observer.disconnect();
+    for (const a of gliding) a.pause();
+    window.__gliding = gliding;
+  }).observe(document.querySelector('main'), { subtree: true, childList: true }));
+  await app.tapsCount();
+  await button.click();
+  await app.page.waitForFunction(() => window.__gliding);
+  const held = await places();
+  for (const [name, tag, top] of held) {
+    const was = before.find(([n, t]) => n === name && t === tag);
+    if (was) near(top, was[2], `${tag} ${name}`);
+  }
+  await app.page.evaluate(() => window.__gliding.forEach((a) => a.finish()));
+});
+
 appTest('a tapped row stays where it is, and the keyboard keeps its place', async (app) => {
   await app.page.setViewportSize({ width: 390, height: 500 });
   await start(app);
