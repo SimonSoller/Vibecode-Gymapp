@@ -301,6 +301,11 @@ export class App {
     return this.page.getByRole('dialog');
   }
 
+  /** The rows of the list of trainings, without the headings of the months. */
+  trainings() {
+    return this.main().getByRole('button', { name: /^\S\S\., \d\d\.\d\d\.\d{4}, / });
+  }
+
   /** Presses a button of the open dialog and waits for that dialog to close. */
   async answer(label) {
     const title = await this.dialog().last().getByRole('heading').first().textContent();

@@ -85,7 +85,7 @@ appTest('restoring overwrites; a wrong file and Abbrechen change nothing', async
   await app.chooseFile('Sicherung wiederherstellen', 'empty.json', backupFile());
   await app.answer('Abbrechen');
   await app.tab('Verlauf');
-  assert.equal(await page.getByRole('listitem').count(), 3);
+  assert.equal(await app.trainings().count(), 3);
   await restore(app, backupFile());
   await app.tab('Verlauf');
   await page.getByText('Noch keine abgeschlossenen Trainings.').waitFor();
@@ -110,7 +110,7 @@ appTest('importing trainings twice adds nothing and leaves the plan alone', asyn
   await app.answer('OK');
   await app.reload();
   await app.tab('Verlauf');
-  assert.equal(await page.getByRole('listitem').count(), 4);
+  assert.equal(await app.trainings().count(), 4);
 });
 
 appTest('an older backup and a plan with warm-up lists still import', async (app) => {
@@ -144,7 +144,7 @@ appTest('an older backup and a plan with warm-up lists still import', async (app
   await app.page.getByText('Gesicherter Plan', { exact: true }).waitFor();
   await expectRows();
   await app.tab('Verlauf');
-  assert.equal(await app.page.getByRole('listitem').count(), 3);
+  assert.equal(await app.trainings().count(), 3);
 });
 
 appTest('CSV has one line per done set, German style', async (app) => {

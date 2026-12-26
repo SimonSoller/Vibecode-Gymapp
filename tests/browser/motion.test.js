@@ -198,7 +198,10 @@ async function tour(app, see) {
   await see();
   if (app.device === ANDROID) await app.click('Stopp', app.page.getByRole('timer'));
   await app.tab('Auswertung');
+  await app.click('Muskeln');
   await app.unfold('Im Detail');
+  await see();
+  await app.click('Übungen');
   await app.button(/^Kniebeuge /).click();
   await see();
   await app.click('‹ Auswertung');
@@ -250,7 +253,11 @@ appTest('screens and charts move only when they come on screen within the app', 
   const bar = app.page.getByRole('navigation');
   assert.deepEqual(await clickAndSee(app.button('Auswertung', bar)), [], 'the marker is a transition');
   await still(app);
+  assert.deepEqual(await clickAndSee(app.button('Muskeln')), [], 'the screen stays; its charts wait to be seen');
+  await app.page.waitForFunction(() => document.getAnimations().some((a) => a.id === 'chart' && a.playState === 'running'));
+  await still(app);
   assert.deepEqual(await clickAndSee(app.button('Gesamt')), []);
+  await app.click('Übungen');
   assert.ok((await clickAndSee(app.button(/^Kniebeuge /))).includes('screen'));
   await app.page.waitForFunction(() => document.getAnimations().some((a) => a.id === 'chart' && a.playState === 'running'));
   await still(app);
@@ -278,8 +285,14 @@ appTest('each chart draws itself only once; another exercise has its own', async
     await app.page.waitForFunction(() => !document.getAnimations().some((a) => a.id === 'chart'));
   };
   await app.tab('Auswertung');
+  assert.deepEqual(await moving(app), []);
+  await app.click('Muskeln');
   assert.deepEqual(await moving(app), ['figure', 'radar']);
   await allSeen();
+  await app.click('Übungen');
+  await app.click('Muskeln');
+  assert.deepEqual(await moving(app), [], 'only once');
+  await app.click('Übungen');
   await app.button(/^Kniebeuge /).click();
   assert.deepEqual(await moving(app), ['chart', 'figure']);
   await allSeen();
@@ -304,6 +317,7 @@ async function below(app) {
   await app.seed({ sessions: sessions() });
   await app.page.setViewportSize({ width: 390, height: 500 });
   await app.tab('Auswertung');
+  await app.click('Muskeln');
 }
 
 appTest('a chart below the fold waits until it is seen, then draws once', async (app) => {
@@ -320,10 +334,15 @@ appTest('a chart below the fold waits until it is seen, then draws once', async 
 
 appTest('a chart not yet seen is complete after the system\'s back gesture', async (app) => {
   await below(app);
+  await app.click('Übungen');
   await app.button(/^Kniebeuge /).click();
+  const figure = () => app.page.locator('.figure').evaluate((el) => el.getAnimations({ subtree: true }).length);
+  assert.ok(await figure() > 0, 'it waits below the fold');
+  await app.button(/^13\.03\.2026/).click();
+  await app.heading('Ganzkörper (kurz)').waitFor();
   await app.back();
-  await app.heading('Auswertung').waitFor();
-  assert.deepEqual(await charts(app), { figure: [], radar: [] });
+  await app.heading('Kniebeuge').waitFor();
+  assert.equal(await figure(), 0);
 });
 
 appTest('without IntersectionObserver every chart is complete at once', { load: false }, async (app) => {

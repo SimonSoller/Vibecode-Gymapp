@@ -138,7 +138,7 @@ appTest('a finished workout does not come back when the app is hidden at once', 
   await tapWhileHiding(app, app.button('Beenden', app.dialog()), 'Zusammenfassung');
   await reopened(app);
   await app.tab('Verlauf');
-  assert.equal(await app.page.getByRole('listitem').count(), 1);
+  assert.equal(await app.trainings().count(), 1);
 });
 
 appTest('a discarded workout does not come back when the app is hidden at once', { clock: 'real' }, async (app) => {

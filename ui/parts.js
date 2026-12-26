@@ -61,6 +61,26 @@ export function figures(text) {
   });
 }
 
+/**
+ * The bar with the back button, which stays at the top of a detail view. `up` names the level above; a
+ * screen opened from another tab leads back there instead. The bar repeats the title once that has
+ * scrolled away, see showBarTitle().
+ */
+export function backBar(app, up, title) {
+  return h('div', { class: 'back-bar', 'data-key': 'back' },
+    h('button', { type: 'button', class: 'btn quiet back', onclick: () => app.nav.back() },
+      `‹ ${app.nav.returns() ? 'Zurück' : up}`),
+    // Drawn by style.css, and hidden from screen readers: the heading is there for them.
+    h('span', { class: 'back-title', 'data-title': title, 'aria-hidden': 'true' }));
+}
+
+/** Call after a render and on scrolling. The class is on `main` itself, which patch() leaves alone. */
+export function showBarTitle(main) {
+  const bar = main.querySelector('.back-bar');
+  const heading = bar && main.querySelector('h1');
+  main.classList.toggle('titled', !!heading && heading.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom);
+}
+
 export const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, figures(value)), h('span', null, label));
 
 export const WEIGHT_LABEL = {

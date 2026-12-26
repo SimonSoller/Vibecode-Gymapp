@@ -87,7 +87,7 @@ onBoth('going back restores the scroll position of the list', async (app) => {
   // The 40th row: long lists may be filled in two steps.
   const target = app.button(/08\.02\.2026/);
   await target.waitFor();
-  assert.equal(await app.page.getByRole('listitem').count(), 45);
+  assert.equal(await app.trainings().count(), 45);
   await target.scrollIntoViewIfNeeded();
   const top = await app.scrollTop();
   assert.ok(top > 200, `the list is scrolled (${top})`);

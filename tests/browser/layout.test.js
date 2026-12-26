@@ -94,9 +94,12 @@ onBoth('start, evaluation, history and data views fit and name their controls', 
   await look.view('start page');
 
   await app.tab('Auswertung');
+  await look.view('evaluation');
+  await app.click('Muskeln');
   await app.unfold('Im Detail');
   await app.button(/^Brust /).click();
-  await look.view('evaluation');
+  await look.view('muscles');
+  await app.click('Übungen');
   await app.button(/^Kniebeuge /).click();
   await app.click('Ändern');
   await look.view('exercise detail');
