@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNav, knownEditor, listView, makeEntry, parentView, readEntry, showsList } from '../nav.js';
+import {
+  createNav, knownEditor, listView, makeEntry, originOf, parentView, readEntry, sameScreen, showsList,
+} from '../nav.js';
 
 const view = (tab, historyId = null, statsId = null) => ({ tab, historyId, statsId });
 
@@ -307,4 +309,89 @@ test('render learns which kind of change of screen it draws, none for the back g
   assert.equal(last(), undefined);
   nav.finish('t');
   assert.equal(last(), 'new');
+});
+
+test('a screen is told apart by its own tab only', () => {
+  assert.ok(sameScreen(view('stats', 't', 'e'), view('stats', null, 'e')));
+  assert.ok(!sameScreen(view('stats', null, 'e'), view('stats')));
+  assert.ok(!sameScreen(view('stats'), view('history')));
+  assert.ok(sameScreen(view('training', 't'), view('training')));
+});
+
+test('back leads to another tab only from the screen opened there, while the origin exists', () => {
+  const [from, to] = [view('history', 't'), view('stats', 't', 'e')];
+  const entry = makeEntry(to, from, 0, 1, to);
+  const all = (v) => v;
+  assert.deepEqual(originOf(entry, to, all), from);
+  assert.deepEqual(originOf(readEntry(entry), to, all), from, 'kept by the history');
+  assert.equal(originOf(entry, view('stats', 't'), all), null, 'another screen');
+  assert.equal(originOf(entry, to, (v) => ({ ...v, historyId: null })), null, 'the training is gone');
+  assert.equal(originOf(makeEntry(to, from), to, all), null, 'not opened from there');
+  assert.equal(originOf(makeEntry(to, null, 0, 0, to), to, all), null);
+  assert.equal(originOf(null, to, all), null);
+});
+
+test('back returns to the tab a detail was opened from, with its scroll position', () => {
+  const { nav, app, arrive, size } = setup();
+  nav.tab('history');
+  nav.open({ historyId: 't' });
+  assert.ok(!nav.returns(), 'from the list of the same tab');
+  app.scroll = 200;
+  nav.open({ tab: 'stats', statsId: 'e' });
+  assert.ok(nav.returns());
+  nav.tab('data');
+  assert.ok(!nav.returns());
+  nav.tab('stats');
+  assert.ok(nav.returns(), 'the screen is back');
+  nav.back();
+  nav.back(); // double tap
+  arrive();
+  assert.deepEqual(app.view, view('history', 't', null));
+  assert.equal(app.scroll, 200);
+  nav.back(); // one level up
+  arrive();
+  assert.deepEqual(app.view, view('history'));
+  assert.equal(size(), 3);
+});
+
+test('further levels keep their way back, and a deleted origin means one level up', () => {
+  const { nav, app, arrive } = setup();
+  nav.tab('history');
+  nav.open({ historyId: 't' });
+  nav.open({ tab: 'stats', statsId: 'e' });
+  nav.open({ tab: 'history', historyId: 'u' });
+  nav.back();
+  arrive();
+  assert.equal(app.view.statsId, 'e');
+  assert.ok(nav.returns());
+  app.gone.add('t');
+  assert.ok(!nav.returns());
+  nav.back(); // to the list of the evaluation
+  assert.equal(app.view.tab, 'stats');
+  assert.equal(app.view.statsId, null);
+});
+
+test('after a reload back goes one level up', () => {
+  const { nav, app } = setup();
+  nav.tab('history');
+  nav.open({ historyId: 't' });
+  nav.open({ tab: 'stats', statsId: 'e' });
+  nav.start();
+  assert.ok(!nav.returns());
+  nav.back();
+  assert.deepEqual(app.view, view('stats', 't'));
+});
+
+test('the editor opened from the training tab leads back there', () => {
+  const { nav, app, arrive } = setup();
+  nav.open({ tab: 'data', editor: true });
+  assert.ok(nav.returns());
+  nav.open({ editRoutine: 'r' });
+  assert.ok(!nav.returns());
+  nav.back();
+  arrive();
+  assert.ok(nav.returns());
+  nav.back();
+  arrive();
+  assert.deepEqual(app.view, view('training'));
 });

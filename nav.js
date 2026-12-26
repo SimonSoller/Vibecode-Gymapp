@@ -1,6 +1,7 @@
 // Views and their history entries, for the back swipe (iOS) and back button (Android). The URL never changes.
 // A view is { tab, historyId, statsId }, in the plan editor (tab data) also { editor, editRoutine, editExercise,
-// editSlot }, which are left out while unset. An entry also knows the view of the entry before it.
+// editSlot }, which are left out while unset. An entry also knows the view of the entry before it, and the
+// screen that was opened from there on another tab, whose back button leads there again.
 
 /** @typedef {import('./types.js').View} View */
 const APP = 'workout-tracker';
@@ -61,15 +62,30 @@ export function knownEditor(view, plan, active) {
   return without(view, gone);
 }
 
+const SCREEN = { training: [], stats: ['statsId'], history: ['historyId'], data: EDITOR };
+
+/** Whether both views put the same on screen, whatever the other tabs hold. */
+export const sameScreen = (a, b) => a.tab === b.tab && SCREEN[a.tab].every((key) => (a[key] || null) === (b[key] || null));
+
+/**
+ * The view to go back to from `view`, if that screen was opened from another tab and it still exists,
+ * which `known` tells. Null where back means one level up.
+ */
+export function originOf(entry, view, known) {
+  const { opened, prev } = entry ?? {};
+  return opened && prev && prev.tab !== view.tab && sameScreen(opened, view) && sameScreen(known(prev), prev)
+    ? prev : null;
+}
+
 // `pos` counts the entries, which tells how far the history moved.
-export const makeEntry = (view, prev, scroll = 0, pos = 0) =>
-  ({ app: APP, view: compact(view), prev: prev && compact(prev), scroll, pos });
+export const makeEntry = (view, prev, scroll = 0, pos = 0, opened = null) =>
+  ({ app: APP, view: compact(view), prev: prev && compact(prev), scroll, pos, ...(opened && { opened: compact(opened) }) });
 
 /** Null for a missing or foreign history state. */
 export function readEntry(data) {
   if (data?.app !== APP || !isView(data.view)) return null;
   return makeEntry(data.view, isView(data.prev) ? data.prev : null, data.scroll > 0 ? data.scroll : 0,
-    data.pos > 0 ? data.pos : 0);
+    data.pos > 0 ? data.pos : 0, isView(data.opened) ? data.opened : null);
 }
 
 /**
@@ -86,9 +102,13 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
   let leavingByTab = false; // whether the tab bar asked for that
   let pos = 0; // of the current entry
   let staying = false; // on the way back to the entry that was left while a dialog was open
-  const prev = () => readEntry(history.state)?.prev ?? null;
-  const replace = (view, before = prev(), top = 0) => history.replaceState(makeEntry(view, before, top, pos), '');
-  const add = (view, before) => history.pushState(makeEntry(view, before, 0, ++pos), '');
+  const current = () => readEntry(history.state);
+  const prev = () => current()?.prev ?? null;
+  const origin = () => originOf(current(), get(), known);
+  const replace = (view, before = prev(), top = 0, opened = current()?.opened) =>
+    history.replaceState(makeEntry(view, before, top, pos, opened), '');
+  const add = (view, before) =>
+    history.pushState(makeEntry(view, before, 0, ++pos, view.tab !== before.tab ? view : null), '');
   // The tab bar lies outside the page: a double tap there cannot hit the new view, so it starts no pause.
   const show = (view, { tabSwitch = false, byTab = false } = {}) => {
     leaving = null;
@@ -125,6 +145,14 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
     }
   }
 
+  // To the screen of another tab that this one was opened from.
+  function goBack(target) {
+    if (leaving) return;
+    leaving = target;
+    leavingByTab = false;
+    history.back();
+  }
+
   /** Back to the list of the current tab. */
   const leave = (byTab) => goUp(listView(get()), byTab);
 
@@ -139,6 +167,16 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
 
     /** One level up. */
     up: () => goUp(parentView(get())),
+
+    /** Whether back() leads to the screen of another tab. */
+    returns: () => !!origin(),
+
+    /** For the back button: to where this screen was opened from, else one level up. */
+    back() {
+      const target = origin();
+      if (target) goBack(target);
+      else goUp(parentView(get()));
+    },
 
     start() {
       pos = readEntry(history.state)?.pos ?? 0; // kept over a reload
@@ -216,7 +254,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
       view = known(view);
       const byTab = !!list && leavingByTab;
       show(view, { byTab });
-      replace(view, entry?.prev ?? null, top ?? 0);
+      replace(view, entry?.prev ?? null, top ?? 0, entry?.opened ?? null);
       render(top, list ? 'back' : undefined);
     },
   };
