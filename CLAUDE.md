@@ -70,6 +70,8 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
 - `#bottom` (rest timer, toast, tab bar) floats over `main`; `--bar-space` in `style.css` is what it covers. Never
   `position: fixed` there. `main` keeps that as padding and scroll padding; code that compares positions with
   main's lower edge subtracts it (`viewBottom()` in `ui/motion.js`).
+- Lists are groups: `group()` of `ui/parts.js`, or `.rows` with `.nav-row` buttons; `chevron()` where a row leads on,
+  `fieldRow()` for one short value. Lists that fill in parts round their own rows (`.months`).
 - One of a few side by side is `segmented()` of `ui/parts.js`, or radios in `.segmented`.
 - Rows that `glideItems()` (`ui/motion.js`) moves carry `data-glide`, a name that stays with the item, unlike
   the positional `data-key`.
