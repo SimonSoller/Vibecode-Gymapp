@@ -89,7 +89,16 @@ for (const [look, base] of Object.entries(LOOKS)) {
       }
       // --row is also the toast and the tint of browsers without color-mix.
       for (const name of ['bg', 'card', 'row', 'well', 'tintSoft', 'tintOn']) check(c('--accent'), `accent on ${name}`, surfaces[name], 4.5);
-      check(c('--accent'), 'accent on the pill of the tabs', mix(c('--accent'), card, share('--pill-opacity')), 4.5);
+      // The glass floats over the page: whatever is behind it, white or black at worst.
+      const accentText = mix(c('--accent'), c('--text'), share('--glass-mix'));
+      for (const behind of [[255, 255, 255, 1], [0, 0, 0, 1]]) {
+        const glass = over(c('--glass'), behind);
+        const pill = over(c('--pill'), glass);
+        check(c('--text'), 'text on glass', glass, 4.5);
+        check(accentText, 'accent text on glass', glass, 4.5);
+        check(accentText, 'accent text on the pill of the tabs', pill, 4.5);
+        check(c('--accent'), 'icon on the pill of the tabs', pill, 3);
+      }
       for (const name of ['bg', 'card']) check(c('--danger'), `danger on ${name}`, surfaces[name], 4.5);
       check(c('--on-accent'), 'on-accent on accent', c('--accent'), 4.5);
       check(c('--on-accent'), 'on-accent on danger', c('--danger'), 4.5);

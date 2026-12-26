@@ -31,7 +31,7 @@ appTest('a double tap on „‹ Auswertung“ opens nothing', { clock: 'install'
   await app.page.mouse.click(...at);
   await app.heading('Kniebeuge').waitFor();
   await pause(app);
-  const back = await centre(app.button('‹ Auswertung'));
+  const back = await centre(app.button('Auswertung', app.main()));
   await app.page.mouse.click(...back);
   await app.heading('Auswertung').waitFor();
   await app.page.mouse.click(...back);

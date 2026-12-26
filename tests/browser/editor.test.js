@@ -99,7 +99,7 @@ appTest('routines: add, rename, copy, move, delete; the plan can be renamed', as
   await routineAction(/^Routine kopieren/);
   await page.getByRole('status').filter({ hasText: 'Kopie angelegt' }).waitFor();
   await routineAction(/^Nach oben/);
-  await app.click('‹ Plan');
+  await app.click('Plan', app.main());
   assert.deepEqual(await routines(), ['Ganzkörper (lang)', 'Arme', 'Ganzkörper (kurz)', 'Arme (Kopie)']);
   await app.button(/^Arme \d/).click();
   await routineAction(/^Nach unten/);
@@ -110,7 +110,7 @@ appTest('routines: add, rename, copy, move, delete; the plan can be renamed', as
   await app.heading('Plan bearbeiten').waitFor();
   await page.getByRole('button', { name: /^Arme \d/ }).waitFor({ state: 'detached' });
   assert.deepEqual(await routines(), ['Ganzkörper (lang)', 'Ganzkörper (kurz)', 'Arme (Kopie)']);
-  await app.click('‹ Einstellungen');
+  await app.click('Einstellungen', app.main());
   await page.getByText('Plan Probe', { exact: true }).waitFor();
 });
 
@@ -149,7 +149,7 @@ appTest('exercise fields: steppers, typing, choices, and the workout uses them',
   await app.click('Wiederholungen');
   assert.deepEqual([await value('Wiederholungen von'), await value('Wiederholungen bis')], ['8', '12']);
 
-  await app.click('‹ Ganzkörper (lang)');
+  await app.click('Ganzkörper (lang)', app.main());
   await page.getByText('4 Sätze · 8–12 Wdh · Pause 1:15').waitFor();
   await app.reload();
   await app.tab('Training');
@@ -205,9 +205,9 @@ appTest('weight lists, sets per routine, fixed kind with history and removing an
   await page.getByText('Gilt in allen Routinen').waitFor();
   await step(app, 'Sätze in dieser Routine', 'verringern');
   assert.equal(await app.field('Sätze in dieser Routine').inputValue(), '2');
-  await app.click('‹ Ganzkörper (lang)');
+  await app.click('Ganzkörper (lang)', app.main());
   await page.getByRole('button', { name: /^Kabelrudern 2 Sätze/ }).waitFor();
-  await app.click('‹ Plan');
+  await app.click('Plan', app.main());
   await app.button(/^Ganzkörper \(kurz\)/).click();
   await page.getByRole('button', { name: /^Kabelrudern 2 Sätze/ }).waitFor();
 
@@ -217,11 +217,11 @@ appTest('weight lists, sets per routine, fixed kind with history and removing an
   for (const name of ['Körpergewicht', 'Mit Unterstützung', 'Sekunden']) await disabled(app, name);
   assert.equal(await app.button('Aus dem Plan entfernen').count(), 0, 'it is used in routines');
 
-  await app.click('‹ Ganzkörper (kurz)');
-  await app.click('‹ Plan');
+  await app.click('Ganzkörper (kurz)', app.main());
+  await app.click('Plan', app.main());
   await app.button(/^Ganzkörper \(lang\)/).click();
   await act(app, 'Bizepscurl', 'Aus Routine entfernen');
-  await app.click('‹ Plan');
+  await app.click('Plan', app.main());
   await app.unfold('Alle Übungen im Plan (7)');
   await app.button(/^Bizepscurl nicht verwendet/).click();
   await app.click('Aus dem Plan entfernen');

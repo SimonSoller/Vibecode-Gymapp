@@ -40,7 +40,7 @@ export function stopRest() {
   updateRest();
 }
 
-const DOWN = [{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }];
+const DOWN = [{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(100%)', opacity: 0 }];
 let sliding = null;
 
 // The bar is hidden or shown at once; on the way out it stays as a picture above the tabs.
@@ -52,6 +52,7 @@ function setShown(bar, shown) {
   sliding?.cancel();
   settle();
   bar.hidden = !shown;
+  document.body.classList.toggle('resting', shown); // style.css keeps room for it below main
   sliding = shown
     ? animate(bar, [...DOWN].reverse(), { duration: 220 })
     : animate(bar, DOWN, { duration: 180, easing: 'ease-in' });

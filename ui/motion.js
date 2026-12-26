@@ -168,6 +168,8 @@ const IN = { duration: 200, delay: 100, fill: 'backwards' };
 const HEAD_GAP = 8; // between the header of the workout and a block brought below it
 
 const topOf = (el) => el.getBoundingClientRect().top;
+// The lower edge of what is in view: the floating bars cover the rest of main.
+const viewBottom = (main) => main.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(main).scrollPaddingBottom) || 0);
 const belowHead = (main) => topOf(main) + main.querySelector('.workout-head').offsetHeight + HEAD_GAP;
 
 /** Scrolls at once so that `el` starts right below the sticky header of the workout. */
@@ -231,9 +233,9 @@ export function glideBlocks() {
       anchor = main.querySelector(above);
       move(belowHead(main));
       const next = main.querySelector('.set.next');
-      if (next?.getBoundingClientRect().bottom > main.getBoundingClientRect().bottom) anchor = block;
+      if (next?.getBoundingClientRect().bottom > viewBottom(main)) anchor = block;
     }
-    const from = tops.get(anchor) ?? main.getBoundingClientRect().bottom;
+    const from = tops.get(anchor) ?? viewBottom(main);
     move(place === 'keep' ? from : belowHead(main));
     const to = topOf(anchor);
     let clock = null;

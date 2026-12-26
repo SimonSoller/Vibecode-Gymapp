@@ -204,7 +204,7 @@ async function tour(app, see) {
   await app.click('Übungen');
   await app.button(/^Kniebeuge /).click();
   await see();
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await app.tab('Verlauf');
   await app.button(/13\.03\.2026/).click();
   await app.button(/^Satz 1 bearbeiten/).first().click();
@@ -296,12 +296,12 @@ appTest('each chart draws itself only once; another exercise has its own', async
   await app.button(/^Kniebeuge /).click();
   assert.deepEqual(await moving(app), ['chart', 'figure']);
   await allSeen();
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await app.heading('Auswertung').waitFor();
   assert.deepEqual(await moving(app), []);
   await app.button(/^Kniebeuge /).click();
   assert.deepEqual(await moving(app), []);
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await app.button(/^Kabelrudern /).click();
   assert.deepEqual(await moving(app), ['chart', 'figure']);
 });

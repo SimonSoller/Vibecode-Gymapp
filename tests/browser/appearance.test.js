@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { appTest, backupFile, IPHONE, onBoth } from './helpers.js';
 
-const WHITE = 'rgb(255, 255, 255)';
 const radio = (app, name) => app.page.getByRole('radio', { name, exact: true });
 const look = (app) => app.page.evaluate(() => {
   const root = document.documentElement;
@@ -83,7 +82,7 @@ appTest('the choice applies before the app has run', { load: false }, async (app
     await app.page.goto(app.server.url);
     const found = await look(app);
     assert.deepEqual([found.look, found.color, found.background, found.bar], ['light', 'rose', LIGHT.background, 'default']);
-    assert.equal(await app.page.evaluate(() => getComputedStyle(document.querySelector('#tabs')).backgroundColor), WHITE);
+    assert.equal(await app.page.evaluate(() => getComputedStyle(document.querySelector('#tabs')).backgroundColor), 'rgba(255, 255, 255, 0.9)');
   } finally {
     app.server.overrides.delete('app.js');
   }

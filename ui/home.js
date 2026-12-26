@@ -26,7 +26,7 @@ export function renderHome(app) {
   const update = app.state.updateWaiting && h('section', { class: 'card', 'data-key': 'update' },
     h('h2', null, 'Update verfügbar'),
     h('p', { class: 'muted' }, 'Eine neue Version der App liegt bereit.'),
-    h('button', { type: 'button', class: 'btn primary wide', onclick: () => app.installUpdate() }, 'Jetzt installieren'));
+    h('button', { type: 'button', class: 'btn wide', onclick: () => app.installUpdate() }, 'Jetzt installieren'));
 
   if (!plan) {
     return [

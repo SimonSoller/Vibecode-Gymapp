@@ -67,6 +67,10 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
   and keep state outside of closures that must survive a render (focus and caret do).
 - A detail view starts with `backBar()` of `ui/parts.js`; `nav.js` decides where it leads. Do not add classes to
   elements inside `<main>` from outside, the next `patch()` removes them.
+- `#bottom` (rest timer, toast, tab bar) floats over `main`; `--bar-space` in `style.css` is what it covers. Never
+  `position: fixed` there. `main` keeps that as padding and scroll padding; code that compares positions with
+  main's lower edge subtracts it (`viewBottom()` in `ui/motion.js`).
+- One of a few side by side is `segmented()` of `ui/parts.js`, or radios in `.segmented`.
 - Rows that `glideItems()` (`ui/motion.js`) moves carry `data-glide`, a name that stays with the item, unlike
   the positional `data-key`.
 - Every new file of the app goes into the precache list in `sw.js`.

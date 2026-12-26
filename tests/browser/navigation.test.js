@@ -38,14 +38,14 @@ appTest('back links and a tap on the open tab return to the list without adding 
   const round = async () => {
     await app.tab('Verlauf');
     await app.button(/19\.03\.2026/).click();
-    await app.click('‹ Verlauf');
+    await app.click('Verlauf', app.main());
     await atHeading(app, 'Verlauf');
     await app.button(/19\.03\.2026/).click();
     await atHeading(app, 'Ganzkörper (kurz)');
     await app.tab('Verlauf');
     await app.tab('Auswertung');
     await app.button(/^Kniebeuge /).click();
-    await app.click('‹ Auswertung');
+    await app.click('Auswertung', app.main());
     await atHeading(app, 'Auswertung');
     await app.tab('Einstellungen');
     await app.click('Plan bearbeiten');
@@ -98,7 +98,7 @@ onBoth('going back restores the scroll position of the list', async (app) => {
   await atHeading(app, 'Verlauf');
   assert.equal(await app.scrollTop(), top);
   await target.click();
-  await app.click('‹ Verlauf');
+  await app.click('Verlauf', app.main());
   await atHeading(app, 'Verlauf');
   assert.equal(await app.scrollTop(), top);
 });

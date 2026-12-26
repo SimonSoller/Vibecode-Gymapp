@@ -282,12 +282,12 @@ appTest('changing tabs returns to the current block, also from the evaluation of
   await app.click('Auswertung ansehen', app.dialog());
   await app.heading(KNEE).waitFor();
   assert.equal(await app.page.getByRole('navigation').getByRole('button', { name: 'Training, läuft gerade' }).count(), 1);
-  await app.click('‹ Zurück');
+  await app.click('Zurück', app.main());
   await app.button('Beenden').waitFor();
   await finishSquats(app);
   await still(app);
   const toEnd = () => app.main().evaluate((main) => { main.scrollTop = main.scrollHeight; });
-  const ways = [() => app.tab('Training'), () => app.back(), () => app.click('‹ Zurück')];
+  const ways = [() => app.tab('Training'), () => app.back(), () => app.click('Zurück', app.main())];
   for (const back of ways) {
     await toEnd();
     await app.click(`Mehr zu ${PUSH}`);
@@ -331,7 +331,7 @@ onBoth('the other tabs stay where they were left, list and detail', async (app) 
   await app.click('Verlauf', app.page.getByRole('navigation')); // the detail is still open
   await app.heading('Ganzkörper (kurz)').waitFor();
   assert.equal(await app.scrollTop(), detail);
-  await app.click('‹ Verlauf');
+  await app.click('Verlauf', app.main());
   await app.heading('Verlauf').waitFor();
   assert.equal(await app.scrollTop(), list);
 });

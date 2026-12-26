@@ -54,7 +54,7 @@ onBoth('the list and the detail of an exercise show the computed numbers', async
   await page.getByText('450 kg', { exact: true }).first().waitFor();
   assert.match(await text(app.main()), /450 kg 08\.02\.2026/);
 
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await openStats(app, 'Liegestütz');
   const push = await text(app.main());
   assert.match(push, /Maximalkraft 72,8 kg 06\.03\.2026/);
@@ -150,7 +150,7 @@ appTest('an own muscle choice is kept and can go back to automatic', async (app)
   await app.tab('Auswertung');
   await openStats(app, 'Kniebeuge');
   await page.getByText('Quadrizeps · mit: Waden', { exact: true }).waitFor();
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await app.click('Muskeln');
   assert.match(await page.getByRole('img', { name: /^Körperfigur/ }).getAttribute('aria-label'), /Waden 0,5/);
   await app.click('Übungen');
@@ -260,7 +260,7 @@ appTest('one training gives best marks but no curve; the second one does', async
   assert.equal(await page.getByRole('group', { name: 'Kurve wählen' }).count(), 0);
   assert.equal(await page.getByRole('img', { name: / von .* bis / }).count(), 0);
   assert.match(await text(app.main()), /Bestleistungen Maximalkraft 72,8 kg/);
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await openStats(app, 'Kniebeuge');
   await page.getByRole('img', { name: /^Maximalkraft von / }).waitFor();
   assert.equal(await page.getByText('Ab dem zweiten Training').count(), 0);

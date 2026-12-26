@@ -74,7 +74,7 @@ appTest('the evaluation has two parts, and the choice stays', async (app) => {
   assert.equal(await pressed('Muskeln'), 'true');
   await app.click('Übungen', parts);
   await app.button(/^Kniebeuge /).click();
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   assert.equal(await pressed('Übungen'), 'true');
 });
 
@@ -87,15 +87,15 @@ onBoth('from a training to an exercise and back to the same place', async (app) 
   assert.ok(scrolled > 100);
   await row.click();
   await app.heading('Kabelrudern').waitFor();
-  await app.click('‹ Zurück');
+  await app.click('Zurück', app.main());
   await app.heading(SHORT).waitFor();
   assert.equal(await app.scrollTop(), scrolled);
-  assert.equal(await app.button('‹ Verlauf').count(), 1);
+  assert.equal(await app.button('Verlauf', app.main()).count(), 1);
 
   // The heading of an exercise leads there too, and the system's gesture back.
   await app.button('Liegestütz', app.heading('Liegestütz', 2)).click();
   await app.heading('Liegestütz').waitFor();
-  await app.button('‹ Zurück').waitFor();
+  await app.button('Zurück', app.main()).waitFor();
   await app.back();
   await app.heading(SHORT).waitFor();
 });
@@ -104,17 +104,17 @@ appTest('from an exercise to a training and back; further levels keep their way'
   await app.seed({ sessions: sessions() });
   await app.tab('Auswertung');
   await app.button(/^Kniebeuge /).click();
-  await app.button('‹ Auswertung').waitFor();
+  await app.button('Auswertung', app.main()).waitFor();
   await app.button(/^06\.03\.2026/).click();
   await app.heading(SHORT).waitFor();
-  await app.button('‹ Zurück').waitFor();
+  await app.button('Zurück', app.main()).waitFor();
   await app.button('Kabelrudern', app.heading('Kabelrudern', 2)).click();
   await app.heading('Kabelrudern').waitFor();
-  await app.click('‹ Zurück');
+  await app.click('Zurück', app.main());
   await app.heading(SHORT).waitFor();
-  await app.click('‹ Zurück');
+  await app.click('Zurück', app.main());
   await app.heading(KNEE).waitFor();
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await app.heading('Auswertung').waitFor();
 });
 
@@ -122,7 +122,7 @@ appTest('without the screen it came from, back goes one level up', async (app) =
   await app.seed({ sessions: sessions() });
   await openTraining(app);
   await app.button('Kniebeuge', app.heading(KNEE, 2)).click();
-  await app.button('‹ Zurück').waitFor();
+  await app.button('Zurück', app.main()).waitFor();
   await app.tab('Einstellungen');
   await app.click('Alle Trainings löschen');
   await app.answer('Weiter');
@@ -139,19 +139,19 @@ appTest('the plan can be edited from the start screen, and back leads there', as
   await edit.click();
   await app.heading('Plan bearbeiten').waitFor();
   await app.button(/^Ganzkörper \(kurz\)/).click();
-  await app.click('‹ Plan');
-  await app.click('‹ Zurück');
+  await app.click('Plan', app.main());
+  await app.click('Zurück', app.main());
   await app.heading('Training').waitFor();
   await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
-  await app.click('‹ Einstellungen');
+  await app.click('Einstellungen', app.main());
   await app.heading('Einstellungen').waitFor();
 });
 
 onBoth('the back button stays at the top and then names the screen', async (app) => {
   await app.seed({ sessions: sessions() });
   await openTraining(app);
-  const back = app.button('‹ Verlauf');
+  const back = app.button('Verlauf', app.main());
   const title = app.page.locator('.back-title');
   assert.equal(await title.isVisible(), false);
   assert.equal(await title.getAttribute('aria-hidden'), 'true');

@@ -7,7 +7,7 @@ import { lineChart, radarChart, sparkline } from './chart.js';
 import { h, longList, svg } from './dom.js';
 import { bodyFigure, roleFigure } from './figure.js';
 import { unfoldBars } from './motion.js';
-import { METRIC_NAMES, backBar, figures, formatDate, formatValue, grouped, signed, tile } from './parts.js';
+import { METRIC_NAMES, backBar, figures, formatDate, formatValue, grouped, segmented, signed, tile } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
 /** @typedef {import('../types.js').Stats} Stats */
@@ -97,10 +97,8 @@ function muscleCard(app, stats) {
   const chip = (key, text, onclick, props) => h('button', { type: 'button', class: 'btn', 'data-key': key, onclick, ...props }, text);
   return h('section', { class: 'card', 'data-key': 'muscles' },
     h('h2', { 'data-key': 'title' }, 'Muskelgruppen'),
-    h('div', { class: 'metrics', role: 'group', 'aria-label': 'Zeitraum wählen', 'data-key': 'periods' }, PERIODS.map((p) => h('button', {
-      type: 'button', class: 'btn choice', 'data-key': p.label, 'aria-pressed': String(p.days === ui.musclePeriod),
-      onclick: () => { ui.musclePeriod = p.days; app.render(); },
-    }, p.label))),
+    segmented('Zeitraum wählen', PERIODS.map((p) => [p.days, p.label]), ui.musclePeriod,
+      (days) => { ui.musclePeriod = days; app.render(); }, { 'data-key': 'periods' }),
     bodyFigure({
       id: 'stats',
       levels: Object.fromEntries(MUSCLES.map((name) => [name, level(current.muscles[name], max)])),
@@ -205,16 +203,12 @@ const PARTS = [['exercises', 'Übungen'], ['muscles', 'Muskeln']];
 
 function partChoice(app) {
   const { ui } = app.state;
-  return h('div', { class: 'metrics halves', role: 'group', 'aria-label': 'Ansicht wählen', 'data-key': 'part' },
-    PARTS.map(([part, label]) => h('button', {
-      type: 'button', class: 'btn choice', 'data-key': part, 'aria-pressed': String(part === ui.statsPart),
-      // Charts that appear with it draw themselves as on a change of screen.
-      onclick: () => {
-        if (part === ui.statsPart) return;
-        ui.statsPart = part;
-        app.render({ move: 'tab' });
-      },
-    }, label)));
+  // Charts that appear with it draw themselves as on a change of screen.
+  return segmented('Ansicht wählen', PARTS, ui.statsPart, (part) => {
+    if (part === ui.statsPart) return;
+    ui.statsPart = part;
+    app.render({ move: 'tab' });
+  }, { class: 'halves', 'data-key': 'part' });
 }
 
 function exerciseList(app, stats) {
@@ -266,10 +260,8 @@ function curveCard(app, exercise, curves, known) {
   const points = known(metric);
   const shown = points.find((p) => p.sessionId === ui.statsPoint) || points.at(-1);
   return h('section', { class: 'card', 'data-key': 'chart' },
-    h('div', { class: 'metrics', role: 'group', 'aria-label': 'Kurve wählen', 'data-key': 'metrics' }, curves.map((m) => h('button', {
-      type: 'button', class: 'btn choice', 'data-key': m, 'aria-pressed': String(m === metric),
-      onclick: () => { ui.statsMetric = m; app.render(); },
-    }, METRIC_NAMES[m]))),
+    segmented('Kurve wählen', curves.map((m) => [m, METRIC_NAMES[m]]), metric,
+      (m) => { ui.statsMetric = m; app.render(); }, { 'data-key': 'metrics' }),
     h('p', { class: 'readout', 'data-key': 'readout', 'aria-live': 'polite' },
       h('strong', null, figures(formatValue(metric, shown.values[metric], exercise.loadType))), h('span', { class: 'muted' }, formatDate(shown.startedAt))),
     lineChart({

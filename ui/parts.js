@@ -68,18 +68,36 @@ export function figures(text) {
  */
 export function backBar(app, up, title) {
   return h('div', { class: 'back-bar', 'data-key': 'back' },
-    h('button', { type: 'button', class: 'btn quiet back', onclick: () => app.nav.back() },
-      `‹ ${app.nav.returns() ? 'Zurück' : up}`),
+    // Only an arrow, drawn by style.css.
+    h('button', { type: 'button', class: 'btn back', 'aria-label': app.nav.returns() ? 'Zurück' : up, onclick: () => app.nav.back() }),
     // Drawn by style.css, and hidden from screen readers: the heading is there for them.
     h('span', { class: 'back-title', 'data-title': title, 'aria-hidden': 'true' }));
 }
 
-/** Call after a render and on scrolling. The class is on `main` itself, which patch() leaves alone. */
+/**
+ * Call after a render and on scrolling: once the heading has gone under the bar at the top, the bar shows
+ * it. A detail view has its back bar, a main tab the #top-bar beside main, the workout a header of its own.
+ */
 export function showBarTitle(main) {
-  const bar = main.querySelector('.back-bar');
-  const heading = bar && main.querySelector('h1');
-  main.classList.toggle('titled', !!heading && heading.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom);
+  const back = main.querySelector('.back-bar');
+  const top = document.getElementById('top-bar');
+  const heading = !main.querySelector('.workout-head') && main.querySelector('h1');
+  const gone = !!heading && heading.getBoundingClientRect().bottom <= (back ?? top).getBoundingClientRect().bottom;
+  // Both classes are outside what patch() compares.
+  main.classList.toggle('titled', !!back && gone);
+  top.classList.toggle('titled', !back && gone);
+  if (heading) top.firstElementChild.dataset.title = heading.textContent;
 }
+
+/**
+ * A segmented control, one of a few side by side.
+ * @param {string} label name of the group @param {[unknown, string][]} options value and text
+ */
+export const segmented = (label, options, current, pick, { class: extra = '', ...attrs } = {}) => h('div',
+  { class: `segmented ${extra}`.trim(), role: 'group', 'aria-label': label, ...attrs },
+  options.map(([value, text]) => h('button', {
+    type: 'button', 'data-key': text, 'aria-pressed': String(value === current), onclick: () => pick(value),
+  }, text)));
 
 export const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, figures(value)), h('span', null, label));
 

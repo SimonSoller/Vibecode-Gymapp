@@ -149,7 +149,7 @@ export function dialog({ title, text, items, content, actions = [], ok = 'OK', c
       h('div', { class: 'dialog-actions' },
         actions.map(({ label, primary, onclick }) =>
           h('button', { type: 'button', class: `btn${primary ? ' primary' : ''}`, onclick }, label)),
-        cancel && h('button', { type: 'button', class: 'btn', onclick: () => el.close() }, cancel),
+        cancel && h('button', { type: 'button', class: 'btn cancel', onclick: () => el.close() }, cancel),
         confirm));
     el.addEventListener('close', () => resolve(result));
     // The iPhone's keyboard would cover a sheet at the lower edge.
@@ -178,7 +178,7 @@ export function menu({ title, note, actions }) {
       if (danger && !disabled) setTimeout(() => { button.disabled = false; }, 700);
       return button;
     }),
-    h('button', { type: 'button', class: 'btn quiet wide', onclick: () => el.close() }, 'Abbrechen'));
+    h('button', { type: 'button', class: 'btn cancel wide', onclick: () => el.close() }, 'Abbrechen'));
   present(el, true);
 }
 
@@ -214,7 +214,7 @@ function leave(el) {
   const backdrop = getComputedStyle(el).getPropertyValue('--backdrop');
   const animation = animate(el, [
     { transform: 'none', opacity: 1, boxShadow: shade(backdrop) },
-    { transform: low ? 'translateY(100%)' : 'translateY(12px)', opacity: low ? 1 : 0, boxShadow: shade('transparent') },
+    { transform: low ? 'translateY(calc(100% + 8px))' : 'translateY(12px)', opacity: low ? 1 : 0, boxShadow: shade('transparent') },
   ], { duration: 180, easing: 'ease-in', fill: 'forwards' });
   const gone = () => el.remove();
   if (!animation) {
