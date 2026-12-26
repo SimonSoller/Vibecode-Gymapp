@@ -426,3 +426,15 @@ appTest('the chevron of a reopened exercise stays beside its name at 320 px', as
   });
   assert.ok(height <= line + 4 && fits, `${height} for ${line}`);
 });
+
+appTest('the head of the workout stays two lines on a narrow phone with a large font', async (app) => {
+  await startShort(app);
+  await app.page.setViewportSize({ width: 320, height: 700 });
+  await app.page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+  const rows = await app.page.locator('.workout-head h1, .workout-head p').evaluateAll((list) => list.map((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return [new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size, el.scrollWidth <= el.clientWidth || el.tagName === 'H1'];
+  }));
+  assert.deepEqual(rows, [[1, true], [1, true]]);
+});

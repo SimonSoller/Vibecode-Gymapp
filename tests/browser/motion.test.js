@@ -489,6 +489,27 @@ appTest('taking over closes the set, then this row and the changed ones light up
   assert.deepEqual(await leftovers(app), []);
 });
 
+appTest('every row lights up in the same rounded shape, a little beyond the text column', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await still(app);
+  await tapAndHold(app);
+  const shapes = await app.page.evaluate(() => {
+    // Everything but the light has come to rest, as when the first row lights up.
+    for (const a of window.__show) if (a.id !== 'wave') a.finish();
+    return [...document.querySelectorAll('.wash')].map((wash) => {
+      const light = wash.getBoundingClientRect();
+      const text = wash.closest('.set').querySelector('.set-row').getBoundingClientRect();
+      const lit = wash.closest('.next, .open');
+      const inset = lit ? 8 : 0; // such a row has the margin itself
+      return [getComputedStyle(wash).borderRadius, Math.round(text.left - light.left) + inset, Math.round(light.right - text.right) + inset];
+    });
+  });
+  assert.equal(shapes.length, 3);
+  for (const shape of shapes) assert.deepEqual(shape, shapes[0]);
+  assert.equal(shapes[0][0], '18px');
+});
+
 appTest('after the keyboard the closed row shows the focus ring', async (app) => {
   await takeOver(app);
   await app.set(KNEE, 'Satz 1').click();
