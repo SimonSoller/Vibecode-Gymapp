@@ -194,3 +194,68 @@ export function roll(input, direction) {
   animate(input, [{ opacity: 0, transform: `translateY(${direction * 70}%)` }, { opacity: 1, transform: 'none' }],
     { duration: 140, id: 'roll' });
 }
+
+// ---------- Rows that move ----------
+
+const ITEMS = '[data-glide]';
+const GLIDE_MS = 250;
+const names = new WeakMap();
+let named = 0;
+
+/** A data-glide name that stays with an object, for rows that have no id of their own. */
+export function glideName(object) {
+  if (!names.has(object)) names.set(object, `item-${named += 1}`);
+  return names.get(object);
+}
+
+// The marked elements on screen by name, in document order; a name used twice is counted.
+function items(main) {
+  const found = new Map();
+  for (const el of main.querySelectorAll(ITEMS)) {
+    let n = 0;
+    while (found.has(`${el.dataset.glide} ${n}`)) n += 1;
+    found.set(`${el.dataset.glide} ${n}`, el);
+  }
+  return found;
+}
+
+/**
+ * Call before a render that moves, adds or removes elements marked with data-glide, and the result after it,
+ * with the one to keep in view. Each then glides from its old to its new place, a new one fades in.
+ * Elements are told apart by their name, so one may change its parent, and marked ones may be nested.
+ */
+export function glideItems() {
+  const main = document.getElementById('main');
+  // Where each is now, in the middle of a glide too.
+  const before = new Map([...items(main)].map(([name, el]) => [name, el.getBoundingClientRect()]));
+  return (selector) => {
+    for (const el of main.querySelectorAll(ITEMS)) cancel(el, 'glide');
+    if (selector) main.querySelector(selector)?.scrollIntoView({ block: 'nearest' });
+    if (reducedMotion()) return;
+    const after = items(main);
+    const kept = new Set([...after].filter(([name]) => before.has(name)).map(([, el]) => el));
+    const shifts = new Map(); // element -> how far it is from its old place
+    const faded = [];
+    for (const [name, el] of after) {
+      const outer = el.parentElement.closest(ITEMS);
+      const from = before.get(name);
+      if (!from) {
+        // Not around a row that was there already, nor inside one that fades in as a whole.
+        if (![...kept].some((other) => el.contains(other)) && !faded.some((other) => other.contains(el))) {
+          faded.push(el);
+          animate(el, FADE, { duration: GLIDE_MS, id: 'glide' });
+        }
+        continue;
+      }
+      const to = el.getBoundingClientRect();
+      const shift = [from.left - to.left, from.top - to.top];
+      shifts.set(el, shift);
+      // An element around it takes it along.
+      const [x, y] = shifts.get(outer) ?? [0, 0];
+      const [dx, dy] = [shift[0] - x, shift[1] - y];
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+        animate(el, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: GLIDE_MS, id: 'glide' });
+      }
+    }
+  };
+}
