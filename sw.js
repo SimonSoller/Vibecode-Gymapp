@@ -5,6 +5,7 @@ const CACHE = PREFIX + VERSION;
 const PRECACHE = [
   './',
   'index.html',
+  'theme.js',
   'style.css',
   'app.js',
   'version.js',

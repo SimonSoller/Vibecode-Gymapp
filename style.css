@@ -1,27 +1,56 @@
+/* Every colour of the app, dark (the default) and light; theme.js picks the look and the colour. */
 :root {
-  --bg: #0c0e12;
-  --card: #171a21;
-  --row: #20242d;
-  --raised: #2a303b;
-  --line: #2f3541;
-  --divider: rgb(255 255 255 / .07);
-  --faint: rgb(255 255 255 / .04);
-  --text: #eceef2;
-  --muted: #9aa3b2;
-  --accent: #6cb0ff; /* the blue of the app icon */
-  --on-accent: #06111f;
-  --danger: #ff8a80;
+  --bg: #000;
+  --card: #1c1c1e;
+  --row: #2c2c2e;
+  --raised: #3a3a3c;
+  --field: rgb(118 118 128 / .24); /* text fields */
+  --well: rgb(0 0 0 / .3); /* the set being edited */
+  --faint: rgb(118 118 128 / .16);
+  --line: rgb(84 84 88 / .65);
+  --divider: rgb(84 84 88 / .65);
+  --text: #fff;
+  --muted: rgb(235 235 245 / .62);
+  --danger: #ff4245;
+  /* The colours to choose from, values of the Tailwind palette. --accent is the chosen one. */
+  --sky: #00bcff;
+  --teal: #00d5be;
+  --lime: #9ae600;
+  --orange: #ff8904;
+  --rose: #ff637e;
+  --violet: #a684ff;
+  --accent: var(--sky);
+  --on-accent: #000; /* also on --danger */
+  --done: #9ae600; /* finished, whatever colour is chosen */
+  --on-done: #000;
   /* Accent tints; browsers without color-mix keep these plain surfaces. */
   --tint-soft: var(--row);
-  --tint-on: var(--raised);
+  --tint-on: var(--row);
+  --soft-share: 12%;
+  --on-share: 16%;
+  --pill-opacity: .17; /* behind the icon of the active tab */
+  /* Body figure: outline, parts that are no muscle, untrained, and what the levels are mixed with. */
+  --figure-line: #545458;
+  --figure-neutral: #262628;
+  --figure-none: #3a3a3c;
+  --figure-base: #2c2c2e;
+  /* Only what floats casts a shadow. */
+  --shadow: 0 8px 30px -6px rgb(0 0 0 / .7);
+  --shadow-up: 0 -8px 24px -8px rgb(0 0 0 / .6);
+  --backdrop: rgb(0 0 0 / .65);
+  --shine: rgb(255 255 255 / .55);
+  --pressed: brightness(1.25);
+  --status-strip: #3a3a3c; /* under the white text of the iPhone's status bar */
+  /* Icons of the settings rows. */
+  --icon-glyph: #fff;
+  --icon-blue: #007aff;
+  --icon-green: #248a3d;
+  --icon-indigo: #5856d6;
+  --icon-gray: #6c6c70;
+  --icon-orange: #c93400;
   /* Cards have the larger radius: it is the inner one plus their padding. */
-  --r-card: 22px;
-  --r: 12px;
-  --edge: inset 0 1px 0 rgb(255 255 255 / .06);
-  --gloss: inset 0 1px 0 rgb(255 255 255 / .3);
-  --lift: 0 1px 2px rgb(0 0 0 / .35);
-  --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 10px 24px -12px rgb(0 0 0 / .7);
-  --sunk: inset 0 1px 2px rgb(0 0 0 / .5), inset 0 0 0 1px var(--divider);
+  --r-card: 26px;
+  --r: 14px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -29,10 +58,53 @@
   color-scheme: dark;
 }
 
+:root[data-look="light"] {
+  --bg: #f2f2f7;
+  --card: #fff;
+  --row: #f2f2f7;
+  --raised: #e5e5ea;
+  --field: rgb(118 118 128 / .12);
+  --well: rgb(118 118 128 / .06);
+  --faint: rgb(118 118 128 / .12);
+  --line: rgb(60 60 67 / .2);
+  --divider: rgb(60 60 67 / .2);
+  --text: #000;
+  --muted: rgb(60 60 67 / .78);
+  --danger: #d02e31;
+  --sky: #0069a8;
+  --teal: #00786f;
+  --lime: #3c6300;
+  --orange: #ca3500;
+  --rose: #c70036;
+  --violet: #7f22fe;
+  --on-accent: #fff;
+  --done: #497d00;
+  --on-done: #fff;
+  --soft-share: 8%;
+  --on-share: 9%;
+  --pill-opacity: .09;
+  --figure-line: #b9b9c2;
+  --figure-neutral: #d4d4da;
+  --figure-none: #e4e4ea;
+  --figure-base: #e4e4ea;
+  --shadow: 0 8px 30px -6px rgb(0 0 0 / .22);
+  --shadow-up: 0 -8px 24px -8px rgb(0 0 0 / .18);
+  --backdrop: rgb(0 0 0 / .4);
+  --shine: rgb(255 255 255 / .8);
+  --pressed: brightness(.92);
+  color-scheme: light;
+}
+
+:root[data-color="teal"] { --accent: var(--teal); }
+:root[data-color="lime"] { --accent: var(--lime); }
+:root[data-color="orange"] { --accent: var(--orange); }
+:root[data-color="rose"] { --accent: var(--rose); }
+:root[data-color="violet"] { --accent: var(--violet); }
+
 @supports (color: color-mix(in srgb, red, blue)) {
   :root {
-    --tint-soft: color-mix(in srgb, var(--accent) 12%, var(--card));
-    --tint-on: color-mix(in srgb, var(--accent) 16%, var(--card));
+    --tint-soft: color-mix(in srgb, var(--accent) var(--soft-share), var(--card));
+    --tint-on: color-mix(in srgb, var(--accent) var(--on-share), var(--card));
   }
 }
 
@@ -99,15 +171,15 @@ button:disabled { opacity: .35; cursor: default; }
   border: 1.5px solid transparent;
   border-radius: var(--r);
   background: var(--raised);
-  box-shadow: var(--edge), var(--lift);
   font-weight: 600;
 }
-.btn:active:not(:disabled) { filter: brightness(1.25); }
-.btn.primary { background: var(--accent); box-shadow: var(--gloss), var(--lift); color: var(--on-accent); }
-.btn.danger { background: var(--danger); box-shadow: var(--gloss), var(--lift); color: var(--on-accent); }
-.btn.quiet { background: none; box-shadow: none; font-weight: 400; color: var(--muted); }
-.btn.danger-quiet { background: none; box-shadow: none; color: var(--danger); }
-.row > .btn.quiet, .btn.quiet.wide, .btn.danger-quiet.wide { background: var(--faint); }
+.btn:active:not(:disabled) { filter: var(--pressed); }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.primary small { color: inherit; }
+.btn.danger { background: var(--danger); color: var(--on-accent); }
+.btn.quiet { background: none; font-weight: 400; color: var(--muted); }
+.btn.danger-quiet { background: none; color: var(--danger); }
+.row > .btn.quiet, .btn.quiet.wide { background: var(--faint); }
 .btn.wide { display: block; width: 100%; margin-top: 8px; }
 .btn.choice.wide small { display: block; font-weight: 400; }
 .btn.big { min-height: 60px; font-size: 1.125rem; }
@@ -138,9 +210,8 @@ button:disabled { opacity: .35; cursor: default; }
   border: 0;
   border-radius: var(--r-card);
   background: var(--card);
-  box-shadow: var(--edge), var(--shadow);
 }
-.ready { box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow); }
+.ready { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .ready ul { list-style: disc; padding-left: 20px; }
 .ready, .backup-reminder { margin-top: 12px; }
 
@@ -151,8 +222,7 @@ input[type="text"], textarea {
   padding: 8px 10px;
   border: 1px solid transparent;
   border-radius: var(--r);
-  background: var(--bg);
-  box-shadow: var(--sunk);
+  background: var(--field);
   font-size: 1.125rem;
 }
 input[aria-invalid="true"] { border-color: var(--danger); }
@@ -182,7 +252,7 @@ main > .workout-head {
 }
 .workout-head h1 { margin: 0; font-size: 1.25rem; }
 .workout-head p { margin: 0; color: var(--muted); }
-.progress { position: absolute; right: 12px; bottom: 0; left: 12px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--row); }
+.progress { position: absolute; right: 12px; bottom: 0; left: 12px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--raised); }
 .progress i { display: block; height: 100%; background: var(--accent); transform: scaleX(var(--share)); transform-origin: left; transition: transform .4s ease-out; }
 
 .block { padding: 10px; }
@@ -207,17 +277,17 @@ main > .workout-head {
   padding: 8px;
   border: 1.5px solid var(--accent);
   border-radius: calc(var(--r) + 8px);
-  background: rgb(0 0 0 / .22);
+  background: var(--well);
 }
 .set-row { display: flex; align-items: stretch; gap: 8px; }
 .set.next .set-summary { border-color: var(--accent); }
-.set-fields { margin: 6px 0; padding: 10px; border-radius: var(--r); background: rgb(0 0 0 / .22); }
+.set-fields { margin: 6px 0; padding: 10px; border-radius: var(--r); background: var(--well); }
 .set.current .set-fields { margin-bottom: 8px; padding: 4px 2px; background: none; }
 .set-fields p { margin-bottom: 4px; }
 .set-fields .rir .chip { flex: 1; }
 .suggestion { display: flex; flex-direction: column; align-items: center; width: 100%; margin: 4px 0 8px; background: var(--tint-soft); color: var(--accent); }
 /* Taken over: nothing left to do, but still to be read. */
-.btn.suggestion:disabled { opacity: 1; background: var(--faint); box-shadow: none; color: var(--muted); }
+.btn.suggestion:disabled { opacity: 1; background: var(--faint); color: var(--muted); }
 .suggestion-label { display: grid; }
 .suggestion-label > span { grid-area: 1 / 1; }
 .suggestion-room { visibility: hidden; }
@@ -226,6 +296,7 @@ main > .workout-head {
 /* Wraps inside only if it is wider than the button by itself. */
 .whole { display: inline-block; }
 .suggestion-label .tick { display: inline-block; width: 1em; height: 1em; margin: 0 .25em 0 0; vertical-align: -.125em; }
+.suggestion:disabled .tick { color: var(--done); }
 .set-summary {
   position: relative;
   flex: 1;
@@ -266,7 +337,7 @@ main > .workout-head {
   line-height: 1.1;
   overflow: hidden; /* clips the shimmer of a new record */
 }
-.shine { position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; background: linear-gradient(100deg, transparent 25%, rgb(255 255 255 / .55) 50%, transparent 75%); pointer-events: none; }
+.shine { position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; background: linear-gradient(100deg, transparent 25%, var(--shine) 50%, transparent 75%); pointer-events: none; }
 .edit { color: var(--muted); font-size: .875rem; }
 .badge {
   flex: none;
@@ -281,10 +352,10 @@ main > .workout-head {
   transition: background-color .2s, border-color .2s, color .2s;
 }
 .warmup .badge { background: none; border: 1.5px solid var(--raised); color: var(--muted); }
-/* Done: only the check carries the accent, the next set is what stands out. */
+/* Done: only the check is coloured, the next set is what stands out. */
 .done .set-text, .done .badge { color: var(--muted); }
-.btn.check { flex: none; width: 56px; background: var(--row); box-shadow: none; color: var(--muted); }
-.btn.check[aria-pressed="true"] { background: var(--accent); box-shadow: var(--gloss); color: var(--on-accent); }
+.btn.check { flex: none; width: 56px; background: var(--row); color: var(--muted); }
+.btn.check[aria-pressed="true"] { background: var(--done); color: var(--on-done); }
 .tick { display: block; width: 20px; height: 20px; margin: auto; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 359px) {
   .set-row { gap: 6px; }
@@ -303,9 +374,9 @@ main > .workout-head {
 .stepper-label { grid-column: 1 / -1; color: var(--muted); font-size: .875rem; }
 .stepper input { text-align: center; font-size: 1.5rem; font-weight: 700; }
 /* The wrapper looks like a text field and clips the number that rolls in. */
-.number { display: flex; min-width: 0; overflow: hidden; border: 1px solid transparent; border-radius: var(--r); background: var(--bg); box-shadow: var(--sunk); }
+.number { display: flex; min-width: 0; overflow: hidden; border: 1px solid transparent; border-radius: var(--r); background: var(--field); }
 .number:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.number input[type="text"] { min-height: 46px; border: 0; border-radius: calc(var(--r) - 1px); outline: 0; background: none; box-shadow: none; }
+.number input[type="text"] { min-height: 46px; border: 0; border-radius: calc(var(--r) - 1px); outline: 0; background: none; }
 .number input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--danger); }
 /* Held to count on: nothing to select, no callout. */
 .btn.step { padding: 0; font-size: 1.5rem; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -327,7 +398,7 @@ a.btn { display: flex; align-items: center; justify-content: center; color: inhe
 .how-to .row { margin-bottom: 4px; }
 .how-to .explain { margin: 0; }
 
-/* History and data */
+/* History */
 .sessions .session { display: flex; flex-direction: column; width: 100%; text-align: left; }
 /* The back button of a detail view stays at the top. */
 main > .back-bar {
@@ -432,7 +503,7 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 .chips .btn { font-size: .875rem; font-weight: 400; }
 .muscle-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
 .muscle-choice .btn { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 6px; text-align: left; font-size: .875rem; }
-.muscle-choice .primary { background: var(--accent); box-shadow: var(--gloss), var(--lift); color: var(--on-accent); }
+.muscle-choice .primary { background: var(--accent); color: var(--on-accent); }
 .muscle-choice .primary small { color: var(--on-accent); }
 .muscle-choice .secondary { border: 2px dashed var(--accent); }
 .muscle-choice small { flex: none; }
@@ -441,14 +512,14 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 .figure.tappable { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 .figure.small { max-width: 14rem; margin: 8px auto 4px; }
 .figure svg { display: block; width: 100%; height: auto; }
-.figure .outline { fill: none; stroke: #4a5060; stroke-width: 3; }
-.figure .neutral { fill: #22252e; }
+.figure .outline { fill: none; stroke: var(--figure-line); stroke-width: 3; }
+.figure .neutral { fill: var(--figure-neutral); }
 .figure .selected { stroke: var(--text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 /* Level of the figure and its legend. */
-.l0 { --level: #343945; }
-.l1 { --level: color-mix(in srgb, var(--accent) 26%, #262b34); }
-.l2 { --level: color-mix(in srgb, var(--accent) 50%, #262b34); }
-.l3 { --level: color-mix(in srgb, var(--accent) 75%, #262b34); }
+.l0 { --level: var(--figure-none); }
+.l1 { --level: color-mix(in srgb, var(--accent) 26%, var(--figure-base)); }
+.l2 { --level: color-mix(in srgb, var(--accent) 50%, var(--figure-base)); }
+.l3 { --level: color-mix(in srgb, var(--accent) 75%, var(--figure-base)); }
 .l4 { --level: var(--accent); }
 .figure path:is(.l0, .l1, .l2, .l3, .l4) { fill: var(--level); transition: fill .25s, fill-opacity .25s; }
 /* Before iOS 16.2 and Chrome 111 there is no color-mix: the accent colour then fades with falling level. */
@@ -520,7 +591,7 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 #tabs svg { width: 24px; height: 24px; margin-top: 3px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 /* The pill behind the icon of the active tab; app.js names the tab on the nav. */
 #tabs .marker { position: absolute; top: 6px; left: var(--safe-left); display: flex; justify-content: center; width: calc((100% - var(--safe-left) - var(--safe-right)) / 4); height: 30px; transition: transform .26s ease-out; }
-#tabs .marker::after { content: ''; width: 58px; border-radius: 15px; background: var(--accent); opacity: .17; }
+#tabs .marker::after { content: ''; width: 58px; border-radius: 15px; background: var(--accent); opacity: var(--pill-opacity); }
 #tabs[data-tab="stats"] .marker { transform: translateX(100%); }
 #tabs[data-tab="history"] .marker { transform: translateX(200%); }
 #tabs[data-tab="data"] .marker { transform: translateX(300%); }
@@ -555,7 +626,7 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
   text-align: center;
   pointer-events: none;
 }
-#toast.visible { padding: 12px; border-radius: var(--r); background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow); }
+#toast.visible { padding: 12px; border-radius: var(--r); background: var(--row); box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow); }
 /* With an action: taps still pass through, except on its button. */
 #toast.actionable { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 14px; text-align: left; }
 #toast.actionable span { flex: 1; min-width: 0; }
@@ -574,10 +645,10 @@ dialog {
   border: 0;
   border-radius: var(--r-card);
   background: var(--card);
-  box-shadow: var(--edge), var(--shadow);
+  box-shadow: var(--shadow);
   color: var(--text);
 }
-dialog::backdrop { background: rgb(0 0 0 / .7); }
+dialog::backdrop { background: var(--backdrop); }
 dialog ul { list-style: disc; padding-left: 20px; margin-bottom: 8px; }
 dialog ol { margin: 0 0 12px; padding-left: 20px; }
 dialog li { margin-bottom: 6px; }
@@ -608,7 +679,7 @@ dialog.sheet {
   margin: 0 auto;
   padding-bottom: calc(16px + var(--safe-bottom));
   border-radius: 26px 26px 0 0;
-  box-shadow: var(--edge), 0 -8px 24px -8px rgb(0 0 0 / .6);
+  box-shadow: var(--shadow-up);
 }
 dialog.sheet::before { content: ""; display: block; width: 36px; height: 5px; margin: -6px auto 12px; border-radius: 3px; background: var(--line); }
 dialog.sheet .dialog-actions {
@@ -653,6 +724,57 @@ dialog.picker.leaving { top: 0; right: 0; bottom: 0; left: 0; display: flex; fle
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* Grouped rows, as in the settings of the phone: a title, one card of rows and a note below. */
+.group { margin-bottom: 24px; }
+.group-title { margin: 0 16px 8px; font-size: 1.0625rem; }
+.group-note { margin: 8px 16px 0; font-size: .8125rem; }
+.group-note p { margin-bottom: 4px; }
+.rows { overflow: hidden; border-radius: var(--r-card); background: var(--card); }
+.rows > * { position: relative; width: 100%; min-height: 52px; padding: 8px 16px; }
+.rows > div { padding-block: 10px; }
+/* Hairlines between rows, from where the text starts. */
+.rows > * + *::before { content: ''; position: absolute; top: 0; right: 0; left: var(--indent, 16px); border-top: 1px solid var(--divider); }
+.rows > button { display: flex; align-items: center; gap: 12px; border: 0; background: none; text-align: left; }
+.rows > button:active:not(:disabled) { background: var(--faint); }
+.rows > button:focus-visible { outline-offset: -2px; }
+.rows > button:disabled { opacity: 1; }
+.rows > button:disabled > * { opacity: .35; }
+.rows > .with-icon { --indent: 56px; }
+.rows .danger { color: var(--danger); }
+.row-icon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--icon); }
+.row-icon svg { width: 18px; height: 18px; fill: none; stroke: var(--icon-glyph); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* A value gives way before the label does. */
+.row-label { flex: 0 1 auto; min-width: 0; }
+.row-value { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.rows .chevron { margin-left: auto; }
+.row-value + .chevron { margin-left: -4px; }
+@media (max-width: 359px) { .rows > button { gap: 10px; padding-right: 12px; } }
+
+/* One of a few, side by side. The radio lies unseen over its whole segment. */
+.segmented { display: flex; padding: 2px; border-radius: var(--r); background: var(--field); }
+.segmented label, .swatches label { position: relative; }
+.segmented label { display: flex; flex: 1 1 auto; }
+.segmented input, .swatches input { position: absolute; top: 0; left: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.segmented span { display: grid; flex: 1; place-items: center; min-height: 40px; padding: 0 6px; border-radius: calc(var(--r) - 2px); font-size: .9375rem; }
+.segmented input:checked + span { background: var(--raised); font-weight: 600; }
+:root[data-look="light"] .segmented input:checked + span { background: var(--card); box-shadow: var(--shadow); }
+.segmented input:focus-visible + span, .swatches input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 359px) { .segmented span { padding: 0 4px; font-size: .8125rem; } }
+/* The colours that mark the chosen segment are not drawn there. */
+@media (forced-colors: active) { .segmented input:checked + span { outline: 2px solid; outline-offset: -2px; } }
+.swatches { display: flex; justify-content: space-between; }
+.swatches label { width: 44px; height: 44px; }
+.swatches span { display: block; width: 32px; height: 32px; margin: 6px; border-radius: 50%; background: var(--swatch); forced-color-adjust: none; pointer-events: none; }
+.swatches input:checked + span { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--swatch); }
+
+/* A light look and an installed iPhone app: iOS may keep the white text of its status bar, which then
+   needs something dark behind it. Where it follows theme.js, the inset is 0 and the strip is gone. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    :root[data-look="light"] :is(body, dialog.picker)::before { content: ''; position: fixed; z-index: 6; top: 0; right: 0; left: 0; height: var(--safe-top); background: var(--status-strip); pointer-events: none; }
+  }
 }
 
 /* Plan editor */

@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0c0e12">
+  <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Workout">
@@ -14,6 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -35,7 +36,7 @@
       <button type="button" data-tab="training"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12h8M5 7.5v9M8 5.5v13M16 5.5v13M19 7.5v9M2.5 10.5v3M21.5 10.5v3"/></svg>Training</button>
       <button type="button" data-tab="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6.5 16.5v-5M12 16.5v-12M17.5 16.5v-8"/></svg>Auswertung</button>
       <button type="button" data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 9.5h16M8 2.8v3.4M16 2.8v3.4M9 14.8l2 2 4-4"/></svg>Verlauf</button>
-      <button type="button" data-tab="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg>Daten</button>
+      <button type="button" data-tab="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.3 5.2Q10.1 4.9 10.2 4L10.3 3.4Q10.5 2.5 11.4 2.5L12.6 2.5Q13.5 2.5 13.7 3.4L13.8 4Q13.9 4.9 14.7 5.2L14.9 5.3Q15.7 5.6 16.4 5.1L16.9 4.7Q17.6 4.2 18.3 4.9L19.1 5.7Q19.8 6.4 19.3 7.1L18.9 7.6Q18.4 8.3 18.7 9.1L18.8 9.3Q19.1 10.1 20 10.2L20.6 10.3Q21.5 10.5 21.5 11.4L21.5 12.6Q21.5 13.5 20.6 13.7L20 13.8Q19.1 13.9 18.8 14.7L18.7 14.9Q18.4 15.7 18.9 16.4L19.3 16.9Q19.8 17.6 19.1 18.3L18.3 19.1Q17.6 19.8 16.9 19.3L16.4 18.9Q15.7 18.4 14.9 18.7L14.7 18.8Q13.9 19.1 13.8 20L13.7 20.6Q13.5 21.5 12.6 21.5L11.4 21.5Q10.5 21.5 10.3 20.6L10.2 20Q10.1 19.1 9.3 18.8L9.1 18.7Q8.3 18.4 7.6 18.9L7.1 19.3Q6.4 19.8 5.7 19.1L4.9 18.3Q4.2 17.6 4.7 16.9L5.1 16.4Q5.6 15.7 5.3 14.9L5.2 14.7Q4.9 13.9 4 13.8L3.4 13.7Q2.5 13.5 2.5 12.6L2.5 11.4Q2.5 10.5 3.4 10.3L4 10.2Q4.9 10.1 5.2 9.3L5.3 9.1Q5.6 8.3 5.1 7.6L4.7 7.1Q4.2 6.4 4.9 5.7L5.7 4.9Q6.4 4.2 7.1 4.7L7.6 5.1Q8.3 5.6 9.1 5.3z"/><circle cx="12" cy="12" r="3.2"/></svg>Einstellungen</button>
     </nav>
   </div>
 </body>

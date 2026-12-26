@@ -95,11 +95,20 @@ function drawShare(bar, endsAt, now) {
   if (drain.animation && Math.abs(drain.animation.currentTime - elapsed) > 300) drain.animation.currentTime = elapsed;
 }
 
+// A blocked storage must not stop the start of the app.
+function stored(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 /** Brings the countdown bar up to date; called regularly. */
 export function updateRest() {
   if (isIos) return;
   const bar = document.getElementById('rest');
-  const endsAt = Number(localStorage.getItem(REST_KEY));
+  const endsAt = Number(stored(REST_KEY));
   const now = Date.now();
   const shown = now - endsAt <= KEEP_MS;
   if (shown === bar.hidden) {

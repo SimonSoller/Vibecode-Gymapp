@@ -210,10 +210,11 @@ function leave(el) {
   if (el.contains(document.activeElement)) document.activeElement.blur();
   const low = el.classList.contains('sheet') || el.classList.contains('picker');
   // The backdrop is gone with the open state: a wide shadow fades in its place.
-  const shade = (alpha) => `0 0 0 100vmax rgb(0 0 0 / ${alpha})`;
+  const shade = (color) => `0 0 0 100vmax ${color}`;
+  const backdrop = getComputedStyle(el).getPropertyValue('--backdrop');
   const animation = animate(el, [
-    { transform: 'none', opacity: 1, boxShadow: shade(0.7) },
-    { transform: low ? 'translateY(100%)' : 'translateY(12px)', opacity: low ? 1 : 0, boxShadow: shade(0) },
+    { transform: 'none', opacity: 1, boxShadow: shade(backdrop) },
+    { transform: low ? 'translateY(100%)' : 'translateY(12px)', opacity: low ? 1 : 0, boxShadow: shade('transparent') },
   ], { duration: 180, easing: 'ease-in', fill: 'forwards' });
   const gone = () => el.remove();
   if (!animation) {
