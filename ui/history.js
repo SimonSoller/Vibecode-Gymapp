@@ -6,7 +6,10 @@ import { exerciseStats, sessionSummary } from '../stats.js';
 import { h, dialog, longList } from './dom.js';
 import { roleFigure } from './figure.js';
 import { glideItems, glideName, glideRows } from './motion.js';
-import { METRIC_NAMES, backBar, figures, formatValue, rirChips, setFields, setName, signed, tile } from './parts.js';
+import {
+  METRIC_NAMES, backBar, chevron, fieldRow, figures, formatValue, group, rirChips, setFields, setName, signed, tile,
+  unbroken,
+} from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
 /** @typedef {import('../types.js').Session} Session */
@@ -25,9 +28,6 @@ function amounts(session) {
   ].filter(Boolean).join(' · ');
 }
 
-// Keeps each number with its unit on one line.
-const unbroken = (text) => text.replace(/(\d) /g, '$1\u00a0');
-
 function summary(session) {
   const bodyweight = session.bodyweight !== null && `${formatNumber(session.bodyweight)} kg`;
   return [`${timeFormat.format(new Date(session.startedAt))} Uhr`, amounts(session), bodyweight].filter(Boolean).join(' · ');
@@ -40,7 +40,6 @@ function changeText({ first, percent }) {
   return `${percent > 0 ? '↗' : '↘'} ${signed(percent)} %`;
 }
 
-const chevron = () => h('span', { class: 'chevron', 'aria-hidden': 'true' }, '›');
 const openExercise = (app, id) => app.nav.open({ tab: 'stats', statsId: id });
 
 function summaryCard(app, id) {
@@ -59,7 +58,7 @@ function summaryCard(app, id) {
     records.length > 0 && [
       h('h3', null, 'Neue Bestleistungen'),
       h('ul', null, records.map((e) => h('li', null,
-        `★ ${e.name}: ${e.records.map((m) => `${METRIC_NAMES[m]} ${unbroken(formatValue(m, e.values[m], e.loadType))}`).join(', ')}`))),
+        unbroken(`★ ${e.name}: ${e.records.map((m) => `${METRIC_NAMES[m]} ${formatValue(m, e.values[m], e.loadType)}`).join(', ')}`)))),
     ],
     h('h3', null, 'Übungen'),
     // Every exercise of a summary has statistics to open.
@@ -67,7 +66,7 @@ function summaryCard(app, id) {
       h('button', { type: 'button', class: 'recap-row', onclick: () => openExercise(app, e.id) },
         h('span', { class: 'stat-text' },
           h('span', { class: 'stat-head' }, h('strong', null, e.name), h('span', { class: 'record' }, changeText(e))),
-          h('span', { class: 'muted' }, formatSet(e, { ...e.best, rir: null }))),
+          h('span', { class: 'muted' }, unbroken(formatSet(e, { ...e.best, rir: null })))),
         chevron())))));
 }
 
@@ -119,24 +118,20 @@ function renderDetail(app, session) {
     h('p', { class: 'muted', 'data-key': 'meta' },
       `${dateFormat.format(new Date(session.startedAt))} · ${summary(session)}`),
     summaryCard(app, session.id),
-    h('section', { class: 'card', 'data-key': 'bodyweight', 'data-glide': 'bodyweight' },
-      h('label', { class: 'field' },
-        h('span', null, 'Körpergewicht an diesem Tag (kg)'),
-        h('input', {
-          type: 'text',
-          inputmode: 'decimal',
-          autocomplete: 'off',
-          placeholder: 'nicht eingetragen',
-          value: session.bodyweight === null ? '' : formatNumber(session.bodyweight),
-          oninput: (e) => {
-            const value = parseBodyweight(e.target.value);
-            e.target.setAttribute('aria-invalid', String(value === undefined));
-            if (value === undefined) return;
-            session.bodyweight = value;
-            save();
-          },
-          onblur: (e) => { e.target.value = e.target._value; e.target.removeAttribute('aria-invalid'); },
-        }))),
+    h('div', { class: 'rows', 'data-key': 'bodyweight', 'data-glide': 'bodyweight' },
+      fieldRow('Körpergewicht an diesem Tag', 'Körpergewicht an diesem Tag (kg)', 'kg', {
+        inputmode: 'decimal',
+        placeholder: 'nicht eingetragen',
+        value: session.bodyweight === null ? '' : formatNumber(session.bodyweight),
+        oninput: (e) => {
+          const value = parseBodyweight(e.target.value);
+          e.target.setAttribute('aria-invalid', String(value === undefined));
+          if (value === undefined) return;
+          session.bodyweight = value;
+          save();
+        },
+        onblur: (e) => { e.target.value = e.target._value; e.target.removeAttribute('aria-invalid'); },
+      })),
     h('p', { class: 'muted', 'data-key': 'tip', 'data-glide': 'tip' }, 'Tippe auf einen Satz, um ihn zu ändern.'),
     ...session.blocks.map((block, b) => h('article', {
       class: `card block${block.slots.length > 1 ? ' superset' : ''}`, 'data-key': `${session.id}-block-${b}`,
@@ -177,46 +172,50 @@ function renderDetail(app, session) {
               }, 'Satz löschen')));
         })));
     }))),
-    h('button', {
-      type: 'button', class: 'btn danger-quiet wide', 'data-key': 'delete-session', 'data-glide': 'delete-session',
-      onclick: () => removeSession(app, session),
-    }, 'Training löschen'),
+    h('div', { class: 'rows delete-rows', 'data-key': 'delete-session', 'data-glide': 'delete-session' },
+      h('button', { type: 'button', class: 'danger centred', onclick: () => removeSession(app, session) }, 'Training löschen')),
   ];
 }
 
-// The trainings, newest first, with a heading before those of each month.
+// The trainings, newest first, with a heading before those of each month. `end` closes the month's card.
 const byMonth = perSessions((sessions) => {
   const items = [];
   let month;
   for (const session of sessions) {
     const name = monthFormat.format(new Date(session.startedAt));
-    if (name !== month?.month) items.push(month = { month: name, count: 0 });
+    if (name !== month?.month) {
+      if (month) items.at(-1).end = true;
+      items.push(month = { month: name, count: 0 });
+    }
     month.count += 1;
-    items.push(session);
+    items.push({ session });
   }
+  if (month) items.at(-1).end = true;
   return items;
 });
 
-function sessionRow(app, session) {
+function sessionRow(app, { session, end }) {
   const date = new Date(session.startedAt);
   const names = [...new Set(entriesOf(session).map((e) => e.exerciseName))];
   // Without what the name says in brackets, such as the kind of machine.
   const short = [...new Set(names.map((name) => name.replace(/\s*\([^()]*\)$/, '')))];
-  return h('li', { 'data-key': session.id },
+  return h('li', { class: end && 'month-end', 'data-key': session.id },
     h('button', {
-      type: 'button', class: 'card session',
+      type: 'button', class: 'nav-row session',
       'aria-label': [dateFormat.format(date), session.routineName, amounts(session), ...names].join(', '),
       onclick: () => app.nav.open({ historyId: session.id }),
     },
-    h('strong', { class: 'two-lines' }, `${dayFormat.format(date)} · ${session.routineName}`),
-    h('span', { class: 'muted two-lines' }, `${unbroken(amounts(session))} · ${short.join(', ')}`)));
+    h('span', { class: 'stat-text' },
+      h('strong', null, `${dayFormat.format(date)} · ${session.routineName}`),
+      h('span', { class: 'muted two-lines' }, unbroken(`${amounts(session)} · ${short.join(', ')}`))),
+    chevron()));
 }
 
 const monthRow = ({ month, count }) => h('li', { class: 'month', 'data-key': month },
   h('h2', null, month),
   h('span', { class: 'muted' }, count === 1 ? '1 Training' : `${count} Trainings`));
 
-const sessionList = (app, sessions) => longList(sessions, { class: 'sessions', 'data-key': 'list' }, byMonth(sessions),
+const sessionList = (app, sessions) => longList(sessions, { class: 'months', 'data-key': 'list' }, byMonth(sessions),
   (item) => (item.month ? monthRow(item) : sessionRow(app, item)));
 
 /** @param {App} app */

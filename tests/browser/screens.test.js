@@ -24,7 +24,7 @@ const openTraining = async (app, date = /^Fr\., 13\.03\.2026/) => {
   await app.heading(SHORT).waitFor();
 };
 
-appTest('a row names the exercises once, without brackets and in two lines at most', async (app) => {
+appTest('a row names the exercises once, without brackets, and never cuts date and routine', async (app) => {
   const long = training({ id: 'n', date: daysAgo(1), done: { 'demo-kniebeuge': [[30, 8]], 'demo-rudern': [[15, 12]] } });
   const [first, second] = long.blocks.map((b) => b.slots[0].entry);
   first.exerciseName = 'Beinpresse (Maschine)';
@@ -39,9 +39,10 @@ appTest('a row names the exercises once, without brackets and in two lines at mo
   assert.match(text, /^Do\., 19\.03\. · Eine Routine .* 45 min · 3 Sätze · Beinpresse, Rudern am/);
   assert.doesNotMatch(text, /Maschine|Uhr|Beinpresse.*Beinpresse/);
   assert.match(await row.getAttribute('aria-label'), /^Do\., 19\.03\.2026, Eine Routine .* passt, 45 min · 3 Sätze, Beinpresse \(Maschine\), Rudern .* dahinter$/);
-  const lines = await row.evaluate((el) => [...el.children].map((part) => (
+  const lines = await row.evaluate((el) => [...el.querySelector('.stat-text').children].map((part) => (
     Math.round(part.getBoundingClientRect().height / parseFloat(getComputedStyle(part).lineHeight)))));
-  assert.deepEqual(lines, [2, 2]);
+  assert.ok(lines[0] >= 2 && lines[1] === 2, String(lines));
+  assert.ok(await row.locator('strong').evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && getComputedStyle(el).overflow === 'visible'));
   assert.equal(await app.main().evaluate((main) => main.scrollWidth - main.clientWidth), 0);
 });
 
@@ -135,7 +136,7 @@ appTest('the plan can be edited from the start screen, and back leads there', as
   await app.seed();
   const edit = app.button('Plan bearbeiten');
   assert.ok((await edit.boundingBox()).height >= 44);
-  assert.equal(await edit.innerText(), 'Bearbeiten');
+  assert.equal(await edit.innerText(), 'Plan bearbeiten');
   await edit.click();
   await app.heading('Plan bearbeiten').waitFor();
   await app.button(/^Ganzkörper \(kurz\)/).click();

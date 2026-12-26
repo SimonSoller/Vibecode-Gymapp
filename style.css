@@ -209,25 +209,24 @@ button:disabled { opacity: .35; cursor: default; }
 .btn.quiet { background: none; font-weight: 400; color: var(--accent); }
 .btn.danger-quiet { background: none; color: var(--danger); }
 .btn.wide { display: block; width: 100%; min-height: 3.125rem; margin-top: 8px; }
-.btn.choice.wide small { display: block; font-weight: 400; }
 .btn.big { min-height: 3.5rem; font-size: 1.125rem; }
 .btn[aria-pressed="true"].choice,
 .btn[aria-pressed="true"].chip,
 .chips .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--tint-on); color: var(--accent); }
 
 /* Set rows, steppers and lists keep their corners. */
-.btn.check, .btn.step, .set-actions > .btn, .rir .btn, .suggestion, .picker .btn.pick, .muscle-choice .btn { border-radius: var(--r); }
+.btn.check, .btn.step, .set-actions > .btn, .rir .btn, .suggestion, .muscle-choice .btn { border-radius: var(--r); }
 
 /* Pressed: down quickly, back with a small overshoot. --press is how far it gives way. Colours follow softly. */
-.btn, .set-summary, .session, .plan-open, .muscle-bar, summary, .recap-row, .exercise-link, #tabs svg {
+.btn, .set-summary, .muscle-bar, summary, .recap-row, .exercise-link, #tabs svg {
   --press: .97;
   transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), background-color .2s, border-color .2s, color .2s;
 }
-.btn.wide, .set-summary, .session, .plan-open, .muscle-bar, summary, .recap-row, .exercise-link { --press: .985; }
+.btn.wide, .set-summary, .muscle-bar, summary, .recap-row, .exercise-link { --press: .985; }
 /* The border that marks the next set moves at once. */
 .set-summary { transition-property: transform, background-color, color; }
 .btn.check, .btn.step, .btn.more, #tabs svg { --press: .94; }
-:is(.btn, .set-summary, .session, .plan-open, .muscle-bar, summary, .recap-row, .exercise-link):active:not(:disabled),
+:is(.btn, .set-summary, .muscle-bar, summary, .recap-row, .exercise-link):active:not(:disabled),
 #tabs button:active svg {
   transform: scale(var(--press));
   transition: transform .06s ease-out, background-color .2s, border-color .2s, color .2s;
@@ -237,14 +236,13 @@ button:disabled { opacity: .35; cursor: default; }
   display: block;
   min-width: 0;
   margin: 0 0 12px;
-  padding: 12px;
+  padding: 14px 16px;
   border: 0;
   border-radius: var(--r-card);
   background: var(--card);
 }
-.ready { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.ready ul { list-style: disc; padding-left: 20px; }
-.ready, .backup-reminder { margin-top: 12px; }
+/* The button between the groups of the start screen. */
+main > .btn.big { margin-bottom: 24px; }
 
 input[type="text"], textarea {
   width: 100%;
@@ -451,12 +449,13 @@ main > .workout-head {
 .note { display: block; }
 .btn.add-note { display: block; min-height: 44px; margin: -6px 0 -8px; padding: 0 8px; font-size: .875rem; }
 a.btn { display: flex; align-items: center; justify-content: center; color: inherit; text-decoration: none; }
+/* Grey capsules side by side; they wrap below each other only if a large font leaves no room. */
 .how-to { margin-bottom: 12px; }
-.how-to .row { margin-bottom: 4px; }
+.how-to .row { flex-wrap: wrap; margin-bottom: 4px; }
+.how-to .btn { padding-inline: 8px; font-size: 1rem; white-space: nowrap; }
 .how-to .explain { margin: 0; }
 
 /* History */
-.sessions .session { display: flex; flex-direction: column; width: 100%; text-align: left; }
 /* The back button of a detail view stays at the top. */
 main > .back-bar {
   position: sticky;
@@ -483,8 +482,14 @@ main > .back-bar {
 .back-bar ~ *, .back-bar ~ * :is(article, section, li, button, input, textarea, summary, .exercise) { scroll-margin-top: calc(var(--safe-top) + 76px); }
 main > h1 ~ *, main > h1 ~ * :is(article, section, li, button, input, textarea, summary) { scroll-margin-top: calc(var(--safe-top) + 56px); }
 
-/* Months of the list of trainings */
-.sessions .month { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 4px 8px; }
+/* The trainings: each month one card, made of its rows as the list fills in parts. */
+.months > li { position: relative; overflow: hidden; }
+.months > li:not(.month) { background: var(--card); }
+.months > .month + li { border-radius: var(--r-card) var(--r-card) 0 0; }
+.months > .month-end { margin-bottom: 24px; border-radius: 0 0 var(--r-card) var(--r-card); }
+.months > .month + .month-end { border-radius: var(--r-card); }
+.months > li:not(.month) + li:not(.month)::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; border-top: 1px solid var(--divider); }
+.months .month { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 16px 8px; }
 .month h2 { margin: 0; }
 .month span { flex: none; font-size: .875rem; }
 .two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
@@ -496,6 +501,11 @@ main > h1 ~ *, main > h1 ~ * :is(article, section, li, button, input, textarea, 
 .recap-row .stat-text { overflow-wrap: break-word; }
 .recap-list li + li { border-top: 1px solid var(--divider); }
 .exercise-link { justify-content: space-between; font: inherit; letter-spacing: inherit; }
+/* The arrow of what unfolds, in place of the browser's triangle. */
+summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ''; flex: none; width: 9px; height: 9px; margin-right: 4px; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+[open] > summary::after { transform: rotate(135deg); }
 .exercise-link > span:first-child { min-width: 0; }
 
 .version { text-align: center; font-size: .875rem; }
@@ -504,15 +514,18 @@ main > h1 ~ *, main > h1 ~ * :is(article, section, li, button, input, textarea, 
 /* Evaluation */
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 /* Three side by side: a volume in the thousands must fit on a narrow phone. */
-.tile strong { display: block; font-size: clamp(1.25rem, 6.5vw, 1.75rem); line-height: 1.2; letter-spacing: -.02em; }
+.tile strong { display: block; font-size: min(1.75rem, 6vw); line-height: 1.2; letter-spacing: -.02em; }
 .tile .together { white-space: normal; }
-.tile > span { color: var(--muted); font-size: .8125rem; }
 /* „Bestleistungen“ would break inside the word. */
-@media (max-width: 359px) { .tile > span { font-size: .75rem; } }
-.sessions .stat { flex-direction: row; align-items: center; gap: 12px; }
+.tile > span { color: var(--muted); font-size: max(11px, min(.8125rem, 3.4vw)); }
 .stat-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .stat-trend { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 4px; font-size: .875rem; }
-.stat-head { display: flex; justify-content: space-between; gap: 8px; }
+.stat-head { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; }
+/* The trend goes below the name where a large font leaves no room beside it. */
+.nav-row.stat { position: relative; flex-wrap: wrap; gap: 4px 12px; padding-right: 36px; }
+.stat > .stat-text { flex-basis: 8.5rem; }
+.stat > .stat-trend { margin-left: auto; }
+.stat > .chevron { position: absolute; top: 50%; right: 16px; margin-top: -.5em; }
 .record { flex: none; font-size: .875rem; }
 .spark { width: 72px; height: 28px; }
 .readout { display: flex; align-items: baseline; justify-content: space-between; margin: 12px 0 4px; }
@@ -527,11 +540,11 @@ main > h1 ~ *, main > h1 ~ * :is(article, section, li, button, input, textarea, 
 .chart circle { stroke: var(--card); stroke-width: 2; }
 .chart .selected { stroke: var(--text); }
 dl { margin: 0; }
-dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--divider); }
+dl > div { display: flex; justify-content: space-between; gap: 12px; }
 dt { color: var(--muted); }
 dd { display: flex; flex-direction: column; margin: 0; text-align: right; }
 dd .num { font-size: 1.25rem; }
-.since { margin: 10px 0 0; }
+.since { font-size: .9375rem; }
 .summary h3 { margin: 12px 0 4px; font-size: 1rem; }
 .summary li + li { margin-top: 6px; }
 
@@ -664,7 +677,8 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
   border-radius: 999px;
   background: none;
   color: var(--text);
-  font-size: .6875rem;
+  /* Four side by side: a large system font grows them only as far as they fit. */
+  font-size: max(11px, min(.6875rem, 2.9vw));
   line-height: 1.2;
   font-weight: 600;
   white-space: nowrap;
@@ -733,11 +747,12 @@ dialog {
   color: var(--text);
 }
 dialog::backdrop { background: var(--backdrop); }
-dialog ul { list-style: disc; padding-left: 20px; margin-bottom: 8px; }
-dialog ol { margin: 0 0 12px; padding-left: 20px; }
-dialog li { margin-bottom: 6px; }
+dialog ul { list-style: disc; padding-left: 22px; margin-bottom: 12px; }
+dialog ol { margin: 0 0 16px; padding-left: 22px; }
+dialog li { margin-bottom: 10px; padding-left: 2px; }
+dialog li::marker { color: var(--muted); }
 dialog h2 { font-size: 1.0625rem; font-weight: 600; }
-dialog h3 { margin: 0 0 6px; font-size: 1rem; }
+dialog h3 { margin: 16px 0 8px; font-size: 1.0625rem; }
 /* The buttons stay in reach while a long dialog scrolls. */
 .dialog-actions {
   position: sticky;
@@ -800,18 +815,19 @@ dialog.picker.leaving { top: 0; right: 0; bottom: 0; left: 0; display: flex; fle
 .picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(var(--safe-top) + 12px) 12px 8px; }
 .picker-head h2 { min-width: 0; margin: 0; font-size: 1.0625rem; font-weight: 600; }
 .picker-head .btn { flex: none; }
-.picker input.picker-search { flex: none; width: calc(100% - 24px); margin: 0 12px 8px; }
+.picker .search { position: relative; flex: none; margin: 0 12px 12px; }
+.picker .search svg { position: absolute; top: 50%; left: 12px; width: 20px; height: 20px; margin-top: -10px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.picker input.picker-search { padding-left: 40px; border-radius: 999px; }
 .picker-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px calc(var(--safe-bottom) + 16px); }
 /* Room to scroll the last rows above the keyboard. */
-.picker input.picker-search:focus + .picker-body { padding-bottom: 50vh; }
-.picker ul { margin: 0; padding: 0; list-style: none; }
-.picker .btn.pick { margin: 0; text-align: left; }
-.picker .btn.pick small { display: block; font-weight: 400; }
-.picker-group { margin-top: 14px; }
-.picker-group p { margin-bottom: 4px; font-size: .875rem; }
-.picker-group .btn.wide:first-child { margin-top: 0; }
-.picker-group .row .btn { flex: 1 1 auto; padding: 8px 6px; }
-.picker-body .btn.big { margin-top: 16px; }
+.picker .search:focus-within + .picker-body { padding-bottom: 50vh; }
+/* On the card of the dialog, the groups are a shade off it. */
+.picker .rows { background: var(--row); }
+.picker ul.rows { margin: 0; padding: 0; list-style: none; }
+.picker-body .field { display: block; }
+.picker-group { margin-top: 20px; }
+.picker-group p { margin: 0 16px 8px; font-size: .9375rem; }
+.picker-body .btn.big { margin-top: 24px; }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -824,6 +840,29 @@ dialog.picker.leaving { top: 0; right: 0; bottom: 0; left: 0; display: flex; fle
 .group-note p { margin-bottom: 4px; }
 .rows { overflow: hidden; border-radius: var(--r-card); background: var(--card); }
 .rows > * { position: relative; width: 100%; min-height: 52px; padding: 8px 16px; }
+.rows > li { min-height: 0; margin: 0; padding: 0; }
+.rows > .plain-row, .picker ul.rows > .plain-row { display: flex; align-items: center; min-height: 44px; padding: 8px 16px; }
+.group-title + .rows, .rows + .group-title { margin-top: 0; }
+main > .rows, main > .all-exercises, .plan-blocks { margin-bottom: 24px; }
+fieldset.group { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
+/* A row that is a button or a label: what it is about, and at the end a chevron or a tick. */
+.nav-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; border: 0; background: none; text-align: left; cursor: pointer; }
+.nav-row:active:not(:disabled) { background: var(--faint); }
+.nav-row:focus-visible { outline-offset: -2px; }
+.nav-row.action { color: var(--accent); }
+.rows > .centred { justify-content: center; }
+.choice-row { position: relative; }
+.choice-row input { position: absolute; top: 0; left: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice-row:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.check-mark { flex: none; width: 8px; height: 15px; margin: 0 6px 4px 0; border: solid var(--accent); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); visibility: hidden; }
+.choice-row > input:checked ~ .check-mark, .choice-row[aria-pressed="true"] > .check-mark { visibility: visible; }
+.field-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; cursor: text; }
+.field-row > span:first-child { flex: 1 1 auto; }
+/* Field and unit stay together; they go below the label if it leaves them no room. */
+.field-value { display: flex; flex: 1 1 6rem; align-items: center; gap: 6px; }
+.field-row input[type="text"] { flex: 1; width: 4rem; min-height: 44px; padding: 4px 0; background: none; text-align: right; }
+.field-row input[aria-invalid="true"] { color: var(--danger); }
+.field-row input:focus-visible { outline-offset: 0; }
 .rows > div { padding-block: 10px; }
 /* Hairlines between rows, from where the text starts. */
 .rows > * + *::before { content: ''; position: absolute; top: 0; right: 0; left: var(--indent, 16px); border-top: 1px solid var(--divider); }
@@ -858,7 +897,7 @@ dialog.picker.leaving { top: 0; right: 0; bottom: 0; left: 0; display: flex; fle
 .segmented input:checked + span { background: var(--raised); font-weight: 600; }
 :root[data-look="light"] .segmented input:checked + span { background: var(--card); box-shadow: var(--shadow); }
 .segmented input:focus-visible + span, .swatches input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 359px) { .segmented span, .segmented > button { padding-inline: 4px; font-size: .8125rem; } }
+@media (max-width: 359px) { .segmented span, .segmented > button { padding-inline: 4px; font-size: max(11px, min(.8125rem, 3.6vw)); } }
 /* The colours that mark the chosen segment are not drawn there. */
 @media (forced-colors: active) {
   .segmented input:checked + span, .segmented > [aria-pressed="true"], #tabs [aria-current="page"] { outline: 2px solid; outline-offset: -2px; }
@@ -879,17 +918,39 @@ dialog.picker.leaving { top: 0; right: 0; bottom: 0; left: 0; display: flex; fle
 /* Plan editor */
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .title-row h1 { min-width: 0; }
-/* „Bearbeiten“ beside the name of the plan on the start screen. */
-.title-row.plan-name p { min-width: 0; margin: 0; }
-.plan-name .btn { flex: none; min-height: 44px; margin: -6px -4px -2px 0; padding: 0 8px; font-size: .875rem; }
-.plan-row { display: flex; align-items: stretch; gap: 8px; }
-.plan-open { display: flex; flex: 1; flex-direction: column; justify-content: center; min-width: 0; min-height: 52px; padding: 4px 10px; border: 0; border-radius: var(--r); background: var(--row); text-align: left; }
-.plan-alternatives { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.plan-alternatives .btn { min-height: 40px; padding: 4px 8px; text-align: left; font-size: .875rem; }
-.stepper .field-error { grid-column: 1 / -1; }
+/* A routine: one card, made of its blocks and the row that adds one. */
+.plan-blocks > * { position: relative; background: var(--card); }
+.plan-blocks > :first-child { border-radius: var(--r-card) var(--r-card) 0 0; }
+.plan-blocks > :last-child { border-radius: 0 0 var(--r-card) var(--r-card); }
+.plan-blocks > :only-child { border-radius: var(--r-card); }
+.plan-blocks > * + *::before, .plan-slot + .plan-slot::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; border-top: 1px solid var(--divider); }
+.plan-slot { position: relative; }
+.plan-block.paired::after { content: ''; position: absolute; top: 10px; bottom: 10px; left: 4px; border-left: 3px solid var(--accent); border-radius: 3px; }
+.plan-block .superset-label { margin: 0; padding: 10px 16px 0; }
+.plan-row { display: flex; align-items: center; }
+.plan-row .plan-open { flex: 1; min-width: 0; }
+.plan-row .btn.more { margin: 0 8px 0 0; }
+.plan-alternatives { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 4px; }
+.plan-alternatives .btn { min-height: 44px; padding: 4px 8px; text-align: left; font-size: .9375rem; }
+/* A number with its buttons: beside its name where there is room, below it else. */
+.stepper-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.stepper-row .stepper-label { flex: 1 1 7rem; color: var(--text); font-size: 1rem; }
+.stepper-controls { display: grid; grid-template-columns: 44px 4.5rem 44px; gap: 6px; margin-left: auto; }
+.stepper-row input { text-align: center; font-size: 1.25rem; font-weight: 700; }
+.stepper-row .btn.step { min-height: 44px; min-width: 44px; }
+.stepper-row .field-error { flex-basis: 100%; }
+/* A text field in a card: its name beside it, or above where the text needs the room. */
+.rows > .field, details .field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.rows > .field { padding-block: 8px; }
+.field > span:first-child { flex: 1 1 auto; margin: 0; color: var(--text); font-size: 1rem; }
+.rows > .field > input, .field > .grow { flex: 1 1 11rem; width: auto; }
+.field > small, .field > .field-error { flex-basis: 100%; }
+.weights > p { margin-bottom: 0; }
 .field-error { margin: 4px 0 0; color: var(--danger); font-size: .875rem; }
 div.field { margin-bottom: 8px; }
+.rows > div.field { margin: 0; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
 .choices p { flex-basis: 100%; margin: 0; font-size: .875rem; }
 .choices .btn { flex: 1 1 8rem; padding: 8px; font-size: .875rem; }
-.all-exercises { margin-top: 8px; }
+.all-exercises > summary { padding-inline: 16px; border-radius: var(--r-card); background: var(--card); font-size: 1.0625rem; }
+.all-exercises[open] > summary { margin-bottom: 8px; }

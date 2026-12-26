@@ -108,6 +108,7 @@ appTest('a large heading gives way to a small title in a bar at the top', async 
   for (const tab of ['Auswertung', 'Verlauf', 'Einstellungen']) {
     await app.tab(tab);
     assert.equal(await app.heading(tab).evaluate((el) => getComputedStyle(el).fontSize), '34px');
+    await scroll(0); // a tab comes back where it was left
     await bar.waitFor({ state: 'hidden' });
     await scroll(9999);
     await bar.waitFor();

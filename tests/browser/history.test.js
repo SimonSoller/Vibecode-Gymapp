@@ -29,8 +29,8 @@ onBoth('the list and the detail of an exercise show the computed numbers', async
   await stats(app);
   const overview = await text(app.main());
   assert.match(overview, /3 Trainings 2 in 4 Wochen 1 Bestleistung zuletzt/);
-  assert.match(await text(app.button(/^Kniebeuge /)), /^Kniebeuge 32,5 kg × 8 vor 7 Tagen ↗ \+54 %$/);
-  assert.match(await text(app.button(/^Liegestütz /)), /^Liegestütz - × 12 vor 2 Wochen Neu$/);
+  assert.match(await text(app.button(/^Kniebeuge /)), /^Kniebeuge 32,5 kg × 8 vor 7 Tagen ↗ \+54 % ›$/);
+  assert.match(await text(app.button(/^Liegestütz /)), /^Liegestütz - × 12 vor 2 Wochen Neu ›$/);
 
   await openStats(app, 'Kniebeuge');
   await page.getByText('3 Trainings · zuletzt vor 7 Tagen').waitFor();
@@ -167,10 +167,10 @@ onBoth('a past training can be corrected, and the evaluation follows', async (ap
   const list = await page.getByRole('listitem').allInnerTexts();
   assert.deepEqual(list.map((t) => t.replace(/\s+/g, ' ').trim()), [
     'März 2026 2 Trainings',
-    'Fr., 13.03. · Ganzkörper (kurz) 45 min · 2 Sätze · Kniebeuge',
-    'Fr., 06.03. · Ganzkörper (kurz) 45 min · 4 Sätze · Kniebeuge, Liegestütz',
+    'Fr., 13.03. · Ganzkörper (kurz) 45 min · 2 Sätze · Kniebeuge ›',
+    'Fr., 06.03. · Ganzkörper (kurz) 45 min · 4 Sätze · Kniebeuge, Liegestütz ›',
     'Februar 2026 1 Training',
-    'So., 08.02. · Ganzkörper (kurz) 45 min · 3 Sätze · Kniebeuge',
+    'So., 08.02. · Ganzkörper (kurz) 45 min · 3 Sätze · Kniebeuge ›',
   ]);
   await page.getByRole('button', { name: 'Fr., 06.03.2026, Ganzkörper (kurz), 45 min · 4 Sätze, Kniebeuge, Liegestütz' }).waitFor();
   await app.button(/13\.03\.2026/).click();

@@ -3,7 +3,7 @@ import { aiReport, aiReportFilename } from '../aireport.js';
 import { csvFilename, sessionsToCsv, validateBackup, validateHistory } from '../formats.js';
 import { backUp, createOwnPlan, importPlan, loadDemoPlan, parseJson, pickFile, reportErrors } from './actions.js';
 import { h, svg, dialog, showError, toast } from './dom.js';
-import { formatDate } from './parts.js';
+import { chevron, formatDate, group } from './parts.js';
 import { shareFile } from './share.js';
 import { BUILD } from '../version.js';
 import { createShortcut, isIos, SHORTCUT_NAME, startRest } from './timer.js';
@@ -133,14 +133,8 @@ function row(label, onclick, { icon, value, leads = false, danger = false, disab
     svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: path }))),
   h('span', { class: 'row-label', id: value && `${icon}-label` }, label),
   value && h('span', { class: 'row-value', id: `${icon}-value` }, value),
-  leads && h('span', { class: 'chevron', 'aria-hidden': 'true' }, '›'));
+  leads && chevron());
 }
-
-/** A titled card of rows with its explanations below. */
-const group = (key, title, rows, ...notes) => h('section', { class: 'group', 'data-key': key },
-  h('h2', { class: 'group-title' }, title),
-  h('div', { class: 'rows' }, rows),
-  notes.some(Boolean) && h('div', { class: 'group-note muted' }, notes.map((note) => note && h('p', null, note))));
 
 // Real radios, so that the arrow keys work. theme.js applies the choice; nothing needs to be drawn again.
 const choices = (kind, label, attrs, face) => h('div', { ...attrs, role: 'radiogroup', 'aria-label': label },

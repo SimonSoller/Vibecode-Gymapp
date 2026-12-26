@@ -7,7 +7,9 @@ import { lineChart, radarChart, sparkline } from './chart.js';
 import { h, longList, svg } from './dom.js';
 import { bodyFigure, roleFigure } from './figure.js';
 import { unfoldBars } from './motion.js';
-import { METRIC_NAMES, backBar, figures, formatDate, formatValue, grouped, segmented, signed, tile } from './parts.js';
+import {
+  METRIC_NAMES, backBar, chevron, figures, formatDate, formatValue, grouped, segmented, signed, tile, unbroken,
+} from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
 /** @typedef {import('../types.js').Stats} Stats */
@@ -212,21 +214,22 @@ function partChoice(app) {
 }
 
 function exerciseList(app, stats) {
-  return h('ul', { class: 'sessions', 'data-key': 'list' }, stats.map((exercise) => {
+  return h('ul', { class: 'rows', 'data-key': 'list' }, stats.map((exercise) => {
     const { points, metrics, id } = exercise;
     const last = points.at(-1);
     return h('li', { 'data-key': id },
       h('button', {
-        type: 'button', class: 'card session stat',
+        type: 'button', class: 'nav-row stat',
         onclick: () => openExercise(app, id),
       },
       h('span', { class: 'stat-text' },
         h('strong', null, exercise.name),
-        h('span', { class: 'muted' }, formatSet(exercise, { ...last.best, rir: null })),
+        h('span', { class: 'muted' }, unbroken(formatSet(exercise, { ...last.best, rir: null }))),
         h('small', null, daysAgo(last.startedAt))),
       h('span', { class: 'stat-trend' },
-        h('span', null, trendText(exercise)),
-        points.length > 1 && metrics[0] !== 'reps' && sparkline(points.slice(-8).map((p) => p.values[metrics[0]])))));
+        h('span', null, unbroken(trendText(exercise))),
+        points.length > 1 && metrics[0] !== 'reps' && sparkline(points.slice(-8).map((p) => p.values[metrics[0]]))),
+      chevron()));
   }));
 }
 
@@ -244,14 +247,16 @@ function trainingList(app, exercise) {
   const value = (p, m) => formatValue(m, p.values[m], loadType);
   const row = (p) => h('li', { 'data-key': p.sessionId },
     h('button', {
-      type: 'button', class: 'card session',
+      type: 'button', class: 'nav-row',
       onclick: () => app.nav.open({ tab: 'history', historyId: p.sessionId }),
     },
-    h('span', { class: 'stat-head' }, h('strong', null, formatDate(p.startedAt)), p.records.length > 0 && h('span', { class: 'record' }, '★ Bestleistung')),
-    p.sets.map((set) => h('span', null, formatSet(p, set))),
-    h('small', null, metrics.map((m) => `${METRIC_NAMES[m]} ${value(p, m)}`).join(' · ')),
-    p.bodyweight?.value && h('small', null, `Körpergewicht ${formatNumber(p.bodyweight.value)} kg${p.bodyweight.own ? '' : ' (übernommen, nicht eingetragen)'}`)));
-  return longList(exercise, { class: 'sessions', 'data-key': `trainings-${exercise.id}` }, [...points].reverse(), row);
+    h('span', { class: 'stat-text' },
+      h('span', { class: 'stat-head' }, h('strong', null, formatDate(p.startedAt)), p.records.length > 0 && h('span', { class: 'record' }, '★ Bestleistung')),
+      p.sets.map((set) => h('span', null, unbroken(formatSet(p, set)))),
+      h('small', null, unbroken(metrics.map((m) => `${METRIC_NAMES[m]} ${value(p, m)}`).join(' · '))),
+      p.bodyweight?.value && h('small', null, unbroken(`Körpergewicht ${formatNumber(p.bodyweight.value)} kg${p.bodyweight.own ? '' : ' (übernommen, nicht eingetragen)'}`))),
+    chevron()));
+  return longList(exercise, { class: 'rows', 'data-key': `trainings-${exercise.id}` }, [...points].reverse(), row);
 }
 
 function curveCard(app, exercise, curves, known) {
@@ -298,14 +303,14 @@ function renderExercise(app, exercise) {
     curves.length
       ? curveCard(app, exercise, curves, known)
       : h('p', { class: 'muted', 'data-key': 'first' }, 'Ab dem zweiten Training entsteht hier eine Kurve.'),
-    h('section', { class: 'card', 'data-key': 'records' },
-      h('h2', null, 'Bestleistungen'),
-      h('dl', null, metrics.map((m) => h('div', null,
+    h('section', { class: 'group', 'data-key': 'records' },
+      h('h2', { class: 'group-title' }, 'Bestleistungen'),
+      h('dl', { class: 'rows' }, metrics.map((m) => h('div', null,
         h('dt', null, METRIC_NAMES[m]),
         h('dd', null, h('strong', null, figures(formatValue(m, records[m].value, loadType))), h('small', null, formatDate(records[m].startedAt)))))),
-      changes?.length > 0 && h('p', { class: 'since' }, `Seit Beginn: ${changes.join(' · ')}${progress.days > 0 ? ` in ${period(progress.days)}` : ''}`)),
+      changes?.length > 0 && h('p', { class: 'group-note since' }, unbroken(`Seit Beginn: ${changes.join(' · ')}${progress.days > 0 ? ` in ${period(progress.days)}` : ''}`))),
     exerciseMuscles(app, exercise),
-    h('h2', { 'data-key': 'all' }, 'Alle Trainings'),
+    h('h2', { class: 'group-title', 'data-key': 'all' }, 'Alle Trainings'),
     trainingList(app, exercise),
   ];
 }

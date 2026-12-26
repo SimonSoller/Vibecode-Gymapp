@@ -65,6 +65,7 @@ function morph(prev, next) {
   }
   if (prev.hasAttribute('style') || next.hasAttribute('style')) morphStyle(prev.style, next.style);
   for (const ev of EVENTS) prev[`on${ev}`] = next[`on${ev}`];
+  if (prev.type === 'radio') prev.checked = next.hasAttribute('checked'); // once tapped, the attribute says nothing
   if (prev.tagName === 'TEXTAREA' || prev.tagName === 'INPUT') {
     if (next._value !== undefined) syncValue(prev, next);
   } else {

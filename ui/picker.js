@@ -1,7 +1,7 @@
 // Choosing an exercise from all known ones, or creating a new one. Nothing is saved here.
 import { searchExercises } from '../logic.js';
 import { LIMITS, findByName, library, newExercise } from '../plan.js';
-import { h, present } from './dom.js';
+import { h, present, svg } from './dom.js';
 import { LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -10,20 +10,24 @@ import { LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
 const ROWS = 50;
 const dayMonth = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' });
 
-// Buttons of which exactly one is pressed.
-function choices(label, options, selected, pick, props) {
+// Buttons of which exactly one is pressed: rows with a tick if they come with examples, else side by side.
+function choices(label, options, selected, pick) {
+  const rows = options.some(([, , example]) => example);
   const buttons = options.map(([value, text, example]) => h('button', {
     type: 'button',
-    class: `btn choice${example ? ' wide' : ''}`,
+    class: rows && 'nav-row choice-row',
     'aria-pressed': String(value === selected),
     onclick: (e) => {
       for (const button of buttons) button.setAttribute('aria-pressed', String(button === e.currentTarget));
       pick(value);
     },
-  }, h('span', null, text), example && h('small', null, example)));
+  }, rows ? [
+    h('span', { class: 'stat-text' }, h('span', null, text), h('small', null, example)),
+    h('span', { class: 'check-mark', 'aria-hidden': 'true' }),
+  ] : text));
   return h('div', { class: 'picker-group', role: 'group', 'aria-label': label },
     h('p', { class: 'muted' }, label),
-    h('div', props, buttons));
+    h('div', { class: rows ? 'rows' : 'segmented halves' }, buttons));
 }
 
 /**
@@ -50,13 +54,13 @@ export function pickExercise(app, { title, exclude = [] }) {
     }
 
     function row(label, detail, onclick) {
-      return h('li', null, h('button', { type: 'button', class: 'btn wide pick', onclick },
-        h('span', null, label), detail && h('small', null, detail)));
+      return h('li', null, h('button', { type: 'button', class: `nav-row pick${detail ? '' : ' action'}`, onclick },
+        h('span', { class: 'stat-text' }, h('span', null, label), detail && h('small', null, detail))));
     }
 
     function list() {
       creating = false;
-      const rows = h('ul', null);
+      const rows = h('ul', { class: 'rows' });
       function fill() {
         const found = searchExercises(items, query, exclude);
         const text = query.trim();
@@ -65,8 +69,8 @@ export function pickExercise(app, { title, exclude = [] }) {
         rows.replaceChildren(...[
           ...found.slice(0, ROWS).map(({ exercise, lastDone }) => row(exercise.name,
             lastDone ? `zuletzt ${dayMonth.format(new Date(lastDone))}` : 'noch nie', () => done(exercise))),
-          hidden > 0 && h('li', { class: 'muted' }, `${hidden} weitere: such nach dem Namen.`),
-          !found.length && h('li', { class: 'muted' },
+          hidden > 0 && h('li', { class: 'plain-row muted' }, `${hidden} weitere: such nach dem Namen.`),
+          !found.length && h('li', { class: 'plain-row muted' },
             known && exclude.includes(known.exercise.id) ? `„${known.exercise.name}“ ist schon dabei.` : 'Keine passende Übung.'),
           text && !known && row(`„${text}“ neu anlegen`, null, () => create(text)),
           !text && row('Neue Übung anlegen', null, () => create('')),
@@ -84,7 +88,8 @@ export function pickExercise(app, { title, exclude = [] }) {
         oninput: (e) => { query = e.target.value; fill(); },
         onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
       });
-      show(title, () => el.close(), 'Abbrechen', search, h('div', { class: 'picker-body' }, rows));
+      const glass = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20' }));
+      show(title, () => el.close(), 'Abbrechen', h('div', { class: 'search' }, glass, search), h('div', { class: 'picker-body' }, rows));
       fill();
     }
 
@@ -117,7 +122,7 @@ export function pickExercise(app, { title, exclude = [] }) {
         h('label', { class: 'field' }, h('span', null, 'Name'), name),
         error,
         choices('Belastung', LOAD_CHOICES, loadType, (value) => { loadType = value; }),
-        choices('Zählen', METRIC_CHOICES, metric, (value) => { metric = value; }, { class: 'row' }),
+        choices('Zählen', METRIC_CHOICES, metric, (value) => { metric = value; }),
         h('button', { type: 'button', class: 'btn primary wide big', onclick: submit }, 'Anlegen')));
       el.querySelector('h2').focus();
     }

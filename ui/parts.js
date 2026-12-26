@@ -53,6 +53,12 @@ export function splitFigures(text) {
   }).filter((group) => group.parts.length);
 }
 
+/** `text` as nodes that break no number from its unit, in the type around it. */
+export const unbroken = (text) => splitFigures(String(text)).map(({ keep, parts }) => {
+  const run = parts.map((p) => p.text).join('');
+  return keep ? h('span', { class: 'together' }, run) : run;
+});
+
 /** `text` as nodes, numbers large and units small. */
 export function figures(text) {
   return splitFigures(String(text)).map(({ keep, parts }) => {
@@ -98,6 +104,25 @@ export const segmented = (label, options, current, pick, { class: extra = '', ..
   options.map(([value, text]) => h('button', {
     type: 'button', 'data-key': text, 'aria-pressed': String(value === current), onclick: () => pick(value),
   }, text)));
+
+// Groups: a title, one card of rows and a note below, as in the settings of the phone.
+export const group = (key, title, rows, ...notes) => h('section', { class: 'group', 'data-key': key },
+  title && h('h2', { class: 'group-title' }, title),
+  h('div', { class: 'rows' }, rows),
+  notes.some(Boolean) && h('div', { class: 'group-note muted' }, notes.map((note) => note && h('p', null, note))));
+
+/** At the end of a row that leads on. */
+export const chevron = () => h('span', { class: 'chevron', 'aria-hidden': 'true' }, '›');
+
+/**
+ * A row holding one short value: the label left, the field and its unit right. A tap anywhere focuses it.
+ * @param {string} label shown @param {string} name of the field, for screen readers
+ */
+export const fieldRow = (label, name, unit, props) => h('label', { class: 'field-row' },
+  h('span', null, label),
+  h('span', { class: 'field-value' },
+    h('input', { type: 'text', autocomplete: 'off', 'aria-label': name, ...props }),
+    h('span', { class: 'muted', 'aria-hidden': 'true' }, unit)));
 
 export const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, figures(value)), h('span', null, label));
 

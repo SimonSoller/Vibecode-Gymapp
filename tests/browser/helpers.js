@@ -425,8 +425,13 @@ export class App {
     await this.settle();
   }
 
+  /** The choice of a routine on the start screen. */
+  routine(name) {
+    return this.page.getByRole('radio', { name });
+  }
+
   async start(routine) {
-    if (routine) await this.click(new RegExp(`^${escape(routine)}`));
+    if (routine) await this.routine(new RegExp(`^${escape(routine)}`)).click();
     await this.click('Training starten');
     await this.button('Beenden').waitFor();
   }

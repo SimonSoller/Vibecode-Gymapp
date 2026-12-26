@@ -81,11 +81,11 @@ appTest('a tap right after a tap on the tab bar counts', { clock: 'install' }, a
   await pause(app); // the one this tap inside the page started
   await tap(app, app.button('Training', bar));
   await app.heading('Training').waitFor();
-  const short = app.button(/^Ganzkörper \(kurz\)/);
-  await tap(app, app.button(/^Ganzkörper \(lang\)/));
-  assert.equal(await short.getAttribute('aria-pressed'), 'false');
+  const short = app.routine(/^Ganzkörper \(kurz\)/);
+  await tap(app, app.routine(/^Ganzkörper \(lang\)/));
+  assert.equal(await short.isChecked(), false);
   await tap(app, short);
-  assert.equal(await short.getAttribute('aria-pressed'), 'true');
+  assert.equal(await short.isChecked(), true);
   // Also when the tab bar leads back from a detail to its list.
   await tap(app, app.button('Verlauf', bar));
   await app.heading('Ganzkörper (kurz)').waitFor();

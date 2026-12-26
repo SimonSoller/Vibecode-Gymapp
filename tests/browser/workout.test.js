@@ -36,7 +36,7 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   await app.seed({ sessions: [lastWeek()] });
   await page.getByRole('heading', { name: 'Steigerung steht an' }).waitFor();
   assert.deepEqual(await page.getByRole('listitem').allTextContents(), [KNEE, PLANK]);
-  await app.click(/^Ganzkörper \(kurz\)/);
+  await app.routine(/^Ganzkörper \(kurz\)/).click();
   const bodyweight = app.field('Körpergewicht (kg)');
   assert.equal(await bodyweight.inputValue(), '80');
   await bodyweight.fill('20');

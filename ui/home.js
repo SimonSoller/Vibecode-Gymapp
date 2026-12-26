@@ -4,39 +4,40 @@ import {
 } from '../logic.js';
 import { lastBodyweight } from '../sessions.js';
 import { h, showError } from './dom.js';
+import { fieldRow, group } from './parts.js';
 import { backUp, createOwnPlan, importPlan, loadDemoPlan } from './actions.js';
 
 /** @typedef {import('../types.js').App} App */
+
+// A row that does something.
+const action = (label, onclick, props) => h('button', { type: 'button', class: 'nav-row action', onclick, ...props }, label);
 
 function backupReminder(app) {
   const { sessions, lastBackup, backupSnoozedUntil } = app.state;
   const count = backupDue(sessions, lastBackup, backupSnoozedUntil, Date.now());
   const trainings = count === 1 ? '1 Training' : `${count} Trainings`;
-  return count > 0 && h('section', { class: 'card backup-reminder', 'data-key': 'backup-reminder' },
-    h('h2', null, lastBackup ? `${trainings} seit der letzten Sicherung` : `${trainings}, noch keine Sicherung`),
-    h('p', { class: 'muted' }, 'Deine Daten liegen nur auf diesem Gerät.'),
-    h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'btn', onclick: () => backUp(app) }, 'Jetzt sichern'),
-      h('button', { type: 'button', class: 'btn quiet', onclick: () => app.snoozeBackup() }, 'Später')));
+  return count > 0 && group('backup-reminder',
+    lastBackup ? `${trainings} seit der letzten Sicherung` : `${trainings}, noch keine Sicherung`,
+    [action('Jetzt sichern', () => backUp(app)), action('Später', () => app.snoozeBackup())],
+    'Deine Daten liegen nur auf diesem Gerät.');
 }
 
 /** @param {App} app */
 export function renderHome(app) {
   const { plan, sessions, ui } = app.state;
-  const update = app.state.updateWaiting && h('section', { class: 'card', 'data-key': 'update' },
-    h('h2', null, 'Update verfügbar'),
-    h('p', { class: 'muted' }, 'Eine neue Version der App liegt bereit.'),
-    h('button', { type: 'button', class: 'btn wide', onclick: () => app.installUpdate() }, 'Jetzt installieren'));
+  const update = app.state.updateWaiting && group('update', 'Update verfügbar',
+    action('Jetzt installieren', () => app.installUpdate()), 'Eine neue Version der App liegt bereit.');
 
   if (!plan) {
     return [
       h('h1', { 'data-key': 'title' }, 'Training'),
       update,
-      h('section', { class: 'card', 'data-key': 'empty' },
-        h('p', null, 'Noch kein Trainingsplan vorhanden. Importiere deine plan.json oder probiere die App mit dem Demo-Plan aus.'),
-        h('button', { type: 'button', class: 'btn primary wide', onclick: () => importPlan(app) }, 'Plan importieren'),
-        h('button', { type: 'button', class: 'btn wide', onclick: () => loadDemoPlan(app) }, 'Demo-Plan laden'),
-        h('button', { type: 'button', class: 'btn wide', onclick: () => createOwnPlan(app) }, 'Eigenen Plan erstellen')),
+      h('p', { 'data-key': 'empty' }, 'Noch kein Trainingsplan vorhanden. Importiere deine plan.json oder probiere die App mit dem Demo-Plan aus.'),
+      h('button', { type: 'button', class: 'btn primary wide big', 'data-key': 'import', onclick: () => importPlan(app) }, 'Plan importieren'),
+      group('other-ways', null, [
+        action('Demo-Plan laden', () => loadDemoPlan(app)),
+        action('Eigenen Plan erstellen', () => createOwnPlan(app)),
+      ]),
       backupReminder(app),
     ];
   }
@@ -64,39 +65,31 @@ export function renderHome(app) {
   return [
     h('h1', { 'data-key': 'title' }, 'Training'),
     update,
-    h('fieldset', { class: 'card', 'data-key': 'routines' },
+    h('fieldset', { class: 'group', 'data-key': 'routines' },
       h('legend', { class: 'sr-only' }, 'Routine wählen'),
-      h('div', { class: 'title-row plan-name' },
-        h('p', { class: 'muted' }, plan.name),
-        h('button', {
-          type: 'button', class: 'btn quiet', 'aria-label': 'Plan bearbeiten',
-          // At the top level of the editor, wherever it was left.
-          onclick: () => app.nav.open({ tab: 'data', editor: true, editRoutine: null, editExercise: null, editSlot: null }),
-        }, 'Bearbeiten')),
-      plan.routines.map((routine) => h('button', {
-        type: 'button',
-        class: 'btn choice wide',
-        'data-key': `routine-${routine.id}`,
-        'aria-pressed': String(routine.id === routineId),
-        onclick: () => { ui.routineId = routine.id; app.render(); },
-      }, h('span', null, routine.name), h('small', null, `ca. ${estimateMinutes(plan, routine.id)} Min.`)))),
-    h('section', { class: 'card', 'data-key': 'body' },
-      h('label', { class: 'field' },
-        h('span', null, 'Körpergewicht (kg)'),
-        h('input', {
-          type: 'text',
-          inputmode: 'decimal',
-          autocomplete: 'off',
-          value: bodyweight,
-          placeholder: 'optional',
-          oninput: (e) => { ui.bodyweight = e.target.value; app.render(); },
-        })),
-      h('small', null, 'Wird mit diesem Training gespeichert und fließt in die Auswertung ein.')),
+      h('h2', { class: 'group-title' }, plan.name),
+      h('div', { class: 'rows' },
+        plan.routines.map((routine) => h('label', { class: 'nav-row choice-row', 'data-key': `routine-${routine.id}` },
+          h('input', {
+            type: 'radio', name: 'routine', value: routine.id, checked: routine.id === routineId,
+            onchange: () => { ui.routineId = routine.id; app.render(); },
+          }),
+          h('span', { class: 'stat-text' }, h('strong', null, routine.name), h('small', null, `ca. ${estimateMinutes(plan, routine.id)} Min.`)),
+          h('span', { class: 'check-mark', 'aria-hidden': 'true' }))),
+        // At the top level of the editor, wherever it was left.
+        action('Plan bearbeiten', () => app.nav.open({ tab: 'data', editor: true, editRoutine: null, editExercise: null, editSlot: null }),
+          { 'data-key': 'edit' }))),
+    group('body', null, fieldRow('Körpergewicht', 'Körpergewicht (kg)', 'kg', {
+      inputmode: 'decimal',
+      value: bodyweight,
+      placeholder: 'optional',
+      oninput: (e) => { ui.bodyweight = e.target.value; app.render(); },
+    }), 'Wird mit diesem Training gespeichert und fließt in die Auswertung ein.'),
     // Above the hints, so that the button keeps its place however long they are.
     h('button', { type: 'button', class: 'btn primary wide big', 'data-key': 'start', onclick: start }, 'Training starten'),
-    ready.length > 0 && h('section', { class: 'card ready', 'data-key': 'ready' },
-      h('h2', null, 'Steigerung steht an'),
-      h('ul', null, ready.map((name) => h('li', null, name)))),
+    ready.length > 0 && h('section', { class: 'group', 'data-key': 'ready' },
+      h('h2', { class: 'group-title' }, 'Steigerung steht an'),
+      h('ul', { class: 'rows' }, ready.map((name) => h('li', { class: 'plain-row' }, name)))),
     backupReminder(app),
   ];
 }
