@@ -150,11 +150,12 @@ function instrument() {
     const original = history[name].bind(history);
     history[name] = (...args) => { original(...args); moved(); };
   }
-  // Also when another block of the workout is the open one.
+  // Also when another block of the workout is the open one, or an exercise of it is gone or swapped.
   let title = null;
   new MutationObserver(() => {
     const folded = [...document.querySelectorAll('main .block.folded')].map((el) => el.dataset.key);
-    const now = `${document.querySelector('main h1')?.textContent} ${folded}`;
+    const exercises = [...document.querySelectorAll('main .block h2')].map((el) => el.textContent);
+    const now = `${document.querySelector('main h1')?.textContent} ${folded} ${exercises}`;
     if (now !== title) moved();
     title = now;
   }).observe(document, { subtree: true, childList: true, characterData: true });

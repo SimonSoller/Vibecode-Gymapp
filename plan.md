@@ -57,7 +57,7 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Nach „Vorschlag übernehmen“ und nach dem Entfernen eines Satzes bietet eine Meldung etwa 6 Sekunden lang „Rückgängig“ an. Jede weitere Änderung, der Pausentimer, ein Ansichtswechsel oder eine neue Meldung nehmen das Angebot weg.
 - „Beenden“ ist erst dann in der Akzentfarbe, wenn alle Arbeitssätze abgehakt sind. An erledigten Sätzen trägt nur der Haken die Farbe.
 - „⋯“ neben jeder Übung zeigt nur, was gerade geht; eine Zeile unter dem Titel sagt, warum etwas fehlt:
-  - „Verlauf der Übung“ (sobald es eine Auswertung gibt) öffnet sie auf dem Tab „Auswertung“; das Training läuft weiter.
+  - „Auswertung ansehen“ (sobald es eine gibt) öffnet die Übung auf dem Tab „Auswertung“; das Training läuft weiter, „‹ Zurück“ führt wieder hin.
   - „Satz hinzufügen“ und „Satz entfernen“ (den letzten offenen Arbeitssatz; einer bleibt immer).
   - „Andere Übung nehmen“, etwa wenn das Gerät besetzt ist, solange kein Satz der Übung abgehakt ist. Die bisherige bleibt als Alternative wählbar.
   - „Aufwärmsatz hinzufügen“ (bis 5) und „Aufwärmsatz entfernen“, solange kein Arbeitssatz abgehakt ist. Die Vorschläge richten sich nach der neuen Anzahl; erledigte und von Hand geänderte Sätze behalten ihre Werte.
@@ -276,8 +276,8 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 - Dunkles Design, große Tippflächen, Eingabefelder akzeptieren das Dezimalkomma. Flächen, Schatten und Rundungen sind Variablen am Anfang von `style.css`. Zahlen stehen groß, Einheiten klein und grau.
 - **Bewegung** zeigt, was sich geändert hat, und lässt nie warten: Zustand, Daten und Fokus wechseln sofort, die Animation läuft nur hinterher (meist unter 0,3 s, Diagramme bis 0,5 s) und lässt sich jederzeit überholen. Einfaches regelt `style.css`, der Rest läuft über `ui/motion.js`. Bei „Bewegung reduzieren“ im System bewegt sich nichts.
   - Beim Tabwechsel gleitet nur die Markierung; Öffnen und Zurückgehen bewegen die Ansicht.
-  - Wechselt im Training der offene Block, schrumpft der eine, wächst der andere und die Seite rückt nach, in einem Zug: Die nächste Übung steht direkt unter der Kopfzeile; beim Antippen bleibt die angetippte Zeile unter dem Finger. Der Haken des letzten Satzes zeichnet sich dann in der Marke der zugeklappten Zeile.
-  - Werden im Plan-Editor Übungen verschoben, entfernt, getrennt oder verbunden oder im Verlauf ein Satz gelöscht, gleiten die Zeilen an ihren neuen Platz, neue blenden ein.
+  - Wechselt im Training der offene Block, schrumpft der eine, wächst der andere und die Seite rückt nach, in einem Zug: Die nächste Übung steht direkt unter der Kopfzeile, unter der Zeile der gerade erledigten, wenn sie ihr unmittelbar folgt und der nächste Satz dabei im Bild bleibt; beim Antippen bleibt die angetippte Zeile unter dem Finger. Der Haken des letzten Satzes zeichnet sich dann in der Marke der zugeklappten Zeile.
+  - Werden im Plan-Editor Übungen verschoben, entfernt, getrennt oder verbunden, im Training eine entfernt oder im Verlauf ein Satz gelöscht, gleiten die Zeilen an ihren neuen Platz, neue blenden ein.
   - Jedes Diagramm zeichnet sich je App-Start nur einmal (die Kurve einer anderen Übung zählt als anderes).
   - Dialoge und Menüs kommen vom unteren Rand; mit Textfeld bleiben sie in der Mitte, weil die Tastatur sie sonst verdeckt.
   - Haken und „★ Bestwert“ spielen nur beim Abhaken. Auf dem iPhone verdeckt sie der Wechsel zum Pausentimer, daher laufen sie dort bei der Rückkehr in die App.

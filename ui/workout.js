@@ -8,7 +8,9 @@ import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progres
 import { DAY } from '../sessions.js';
 import { exerciseStats, recordFinder } from '../stats.js';
 import { h, svg, dialog, dropToastAction, menu, toast } from './dom.js';
-import { celebrate, glideBlocks, glideRows, keepTexts, showBelowHead, wave } from './motion.js';
+import {
+  celebrate, glideBlocks, glideItems, glideName, glideRows, keepTexts, showBelowHead, wave,
+} from './motion.js';
 import { pickExercise } from './picker.js';
 import { METRIC_NAMES, figures, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
 import { isIos, startRest, stopRest } from './timer.js';
@@ -137,7 +139,8 @@ function focusIn(selector) {
 }
 
 // For a change after which another block may be open: `change` updates the state and renders, and all
-// moves at once. Otherwise only the set rows move, and the one matching `reveal` comes into view.
+// moves at once: the new one comes below the header, under the finished one if that is right above it.
+// Otherwise only the set rows move, and the one matching `reveal` comes into view.
 function moveOn(app, change, reveal) {
   const from = openIndex(app);
   const held = document.getElementById('main').contains(document.activeElement);
@@ -150,7 +153,8 @@ function moveOn(app, change, reveal) {
     return;
   }
   const selector = blockSelector(to < 0 ? from : to);
-  blocks(selector, to < 0 ? 'keep' : 'head');
+  const done = from >= 0 && to === from + 1 && !nextIn(blocksOf(app)[from], from);
+  blocks(selector, to < 0 ? 'keep' : 'head', done ? blockSelector(from) : null);
   app.nav.moved(); // the second tap of a double tap must not hit what is under the finger now
   if (held && document.activeElement === document.body) focusIn(selector);
 }
@@ -194,7 +198,8 @@ function showCheck(app, pos, set, delay) {
   if (row) celebrate(row, delay);
   else {
     const record = bestOf(app, entry.exerciseId)?.set === set;
-    celebrate(document.querySelector(slotSelector(pos)), delay, record);
+    // Just folded, the mark is only seen once the open content has faded.
+    celebrate(document.querySelector(slotSelector(pos)), delay ?? 180, record);
   }
 }
 
@@ -534,6 +539,7 @@ async function removeExercise(app, slot) {
     if (!yes || app.state.active?.session !== session) return;
   }
   const block = session.blocks[positionOf(session, slot).b];
+  const glide = glideItems();
   removeWorkoutSlot(session, slot);
   ui.entries.delete(slot);
   forgetPositions(app);
@@ -541,6 +547,8 @@ async function removeExercise(app, slot) {
   if (session.blocks.includes(block)) openBlock(app, block);
   changed(app);
   showCurrentBlock(app);
+  glide(); // the others close the gap
+  app.nav.moved();
 }
 
 // Entries that cannot be used now are left out; a line says why.
@@ -568,7 +576,7 @@ function exerciseMenu(app, slot) {
     note: why.join(' '),
     actions: [
       exerciseStats(app.state.sessions).some((e) => e.id === entry.exerciseId)
-        && { label: 'Verlauf der Übung', run: () => app.nav.open({ tab: 'stats', statsId: entry.exerciseId }) },
+        && { label: 'Auswertung ansehen', run: () => app.nav.open({ tab: 'stats', statsId: entry.exerciseId }) },
       { label: 'Satz hinzufügen', run: () => addSet(app, pos) },
       removable && { label: 'Satz entfernen', run: () => removeSet(app, pos) },
       !done && { label: 'Andere Übung nehmen', hint: 'Zum Beispiel, wenn das Gerät besetzt ist', run: () => takeOther(app, slot) },
@@ -647,7 +655,7 @@ function renderFolded(app, b, s) {
   const text = foldedText(entry);
   const best = bestOf(app, entry.exerciseId);
   const record = !!best && entry.sets.includes(best.set);
-  return h('section', { class: 'exercise', 'data-key': `slot-${s}` },
+  return h('section', { class: 'exercise', 'data-key': `slot-${s}`, 'data-glide': glideName(block.slots[s]) },
     h('div', { class: 'fold', 'data-key': 'fold' },
       h('span', { class: `mark${open ? '' : ' done'}`, 'aria-hidden': 'true' }, open || tick()),
       h('div', { class: 'fold-text' },
@@ -678,7 +686,7 @@ function renderSlot(app, b, s, next) {
   const firstOpenWork = entry.sets.findIndex((set) => set.type === 'work' && !set.done);
   // A finished block opened by hand folds again by its heading.
   const foldable = app.state.ui.shown === blocksOf(app)[b];
-  return h('section', { class: 'exercise', 'data-key': `slot-${s}` },
+  return h('section', { class: 'exercise', 'data-key': `slot-${s}`, 'data-glide': glideName(slot) },
     h('div', { class: 'exercise-head', 'data-key': 'title' },
       h('div', { class: `exercise-name${foldable ? ' foldable' : ''}` },
         h('h2', { tabindex: '-1' }, entry.exerciseName),
@@ -771,7 +779,11 @@ export function renderWorkout(app) {
     ...session.blocks.map((block, b) => {
       const superset = block.slots.length > 1;
       const folded = b !== open;
-      return h('article', { class: `card block${superset ? ' superset' : ''}${folded ? ' folded' : ''}`, 'data-key': `block-${b}` },
+      return h('article', {
+        class: `card block${superset ? ' superset' : ''}${folded ? ' folded' : ''}`,
+        'data-key': `block-${b}`,
+        'data-glide': glideName(block),
+      },
         superset && h('p', { class: 'superset-label', 'data-key': 'label' }, 'Supersatz · im Wechsel'),
         block.slots.map((_, s) => (folded ? renderFolded(app, b, s) : renderSlot(app, b, s, next))));
     }),

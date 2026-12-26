@@ -1,6 +1,6 @@
 // The running workout shows one block open, folds the others to a row each and says where one is.
 import assert from 'node:assert/strict';
-import { appTest, daysAgo, IPHONE, NOW, onBoth, training } from './helpers.js';
+import { appTest, daysAgo, demoPlan, IPHONE, NOW, onBoth, training } from './helpers.js';
 
 const KNEE = 'Kniebeuge';
 const PUSH = 'Liegestütz';
@@ -130,12 +130,74 @@ onBoth('the last set of a block folds it and brings the next one below the heade
   const moving = await app.button('Satz 2 abhaken', app.exercise(KNEE)).evaluate((button) => {
     button.click();
     const all = document.getAnimations().filter((a) => a.id === 'block');
-    return { durations: [...new Set(all.map((a) => a.effect.getTiming().duration))], ghosts: document.querySelectorAll('.ghost').length };
+    return { longest: Math.round(Math.max(...all.map((a) => a.effect.getComputedTiming().endTime))), ghosts: document.querySelectorAll('.ghost').length };
   });
-  assert.deepEqual(moving, { durations: [300], ghosts: 1 });
+  assert.deepEqual(moving, { longest: 300, ghosts: 1 });
+  await still(app);
+  near(await belowHeader(app, KNEE), 8, 'the finished row stays in view');
+  const row = await app.heading(KNEE, 2).evaluate((el) => el.closest('article').getBoundingClientRect().bottom);
+  const next = await app.heading(PUSH, 2).evaluate((el) => el.closest('article').getBoundingClientRect().top);
+  near(next - row, 8, 'the next block right below it');
+  assert.equal(await app.page.locator('.ghost, [style]:not(.progress i)').count(), 0);
+});
+
+/** The squats with all but one set done, and the superset with three exercises behind five warm-ups each. */
+async function beforeLongBlock(app) {
+  const plan = demoPlan();
+  plan.exercises.find((e) => e.id === 'demo-rudern').warmup = 5;
+  plan.routines.find((r) => r.id === 'demo-kurz').blocks[1].slots.push({ exerciseId: 'demo-beinpresse' });
+  await app.seed({ plan, sessions: [lastWeek()] });
+  await app.start('Ganzkörper (kurz)');
+  await app.check(KNEE, 'Satz 1');
+}
+const inView = (app) => app.page.evaluate(() => {
+  const set = document.querySelector('.set.next').getBoundingClientRect();
+  const main = document.getElementById('main').getBoundingClientRect();
+  const head = document.querySelector('.workout-head').getBoundingClientRect();
+  return set.top >= head.bottom && set.bottom <= main.bottom;
+});
+
+appTest('a long next block still shows its next set below the finished row', async (app) => {
+  await app.page.setViewportSize({ width: 390, height: 760 });
+  await beforeLongBlock(app);
+  await app.check(KNEE, 'Satz 2');
+  await still(app);
+  near(await belowHeader(app, KNEE), 8);
+  assert.ok(await inView(app));
+});
+
+appTest('the finished row is left out where it would push the next set out of view', async (app) => {
+  await app.page.setViewportSize({ width: 390, height: 410 });
+  await beforeLongBlock(app);
+  await app.check(KNEE, 'Satz 2');
   await still(app);
   near(await belowHeader(app, PUSH), 8);
-  assert.equal(await app.page.locator('.ghost, [style]:not(.progress i)').count(), 0);
+  assert.ok(await inView(app));
+});
+
+appTest('where the next block is elsewhere it comes below the header by itself', async (app) => {
+  await app.page.setViewportSize({ width: 390, height: 500 });
+  await start(app);
+  await folded(app, PLANK).click();
+  await app.check(PLANK, 'Satz 1');
+  await still(app);
+  assert.deepEqual(await open(app), [KNEE]);
+  near(await belowHeader(app, KNEE), 8);
+});
+
+appTest('removing an exercise lets the others close the gap', async (app) => {
+  await start(app);
+  await app.click(`Mehr zu ${KNEE}`);
+  await app.click('Übung entfernen', app.dialog());
+  await app.page.waitForFunction(() => document.getAnimations().some((a) => a.id === 'glide'));
+  await still(app);
+  assert.equal(await app.heading(KNEE, 2).count(), 0);
+  assert.equal(await app.page.locator('main [style]:not(.progress i)').count(), 0);
+  await app.show(PUSH);
+  await app.click(`Mehr zu ${PUSH}`);
+  const gliding = app.page.waitForFunction(() => document.getAnimations().some((a) => a.id === 'glide'));
+  await app.click('Übung entfernen', app.dialog());
+  await gliding; // the rest of the superset moves up
 });
 
 appTest('a tapped row stays where it is, and the keyboard keeps its place', async (app) => {
@@ -213,23 +275,24 @@ appTest('removing the last open set and adding an exercise leave that block open
   assert.deepEqual(await open(app), []);
 });
 
-appTest('changing tabs returns to the current block, also from the history of an exercise', async (app) => {
+appTest('changing tabs returns to the current block, also from the evaluation of an exercise', async (app) => {
   await app.page.setViewportSize({ width: 390, height: 500 });
   await start(app);
   await app.click(`Mehr zu ${KNEE}`);
-  await app.click('Verlauf der Übung', app.dialog());
+  await app.click('Auswertung ansehen', app.dialog());
   await app.heading(KNEE).waitFor();
   assert.equal(await app.page.getByRole('navigation').getByRole('button', { name: 'Training, läuft gerade' }).count(), 1);
-  await app.back();
+  await app.click('‹ Zurück');
   await app.button('Beenden').waitFor();
   await finishSquats(app);
   await still(app);
   const toEnd = () => app.main().evaluate((main) => { main.scrollTop = main.scrollHeight; });
-  for (const back of [() => app.tab('Training'), async () => app.back()]) {
+  const ways = [() => app.tab('Training'), () => app.back(), () => app.click('‹ Zurück')];
+  for (const back of ways) {
     await toEnd();
     await app.click(`Mehr zu ${PUSH}`);
-    assert.equal(await app.button('Verlauf der Übung', app.dialog()).count(), 1);
-    await app.click('Verlauf der Übung', app.dialog());
+    assert.equal(await app.button('Auswertung ansehen', app.dialog()).count(), 1);
+    await app.click('Auswertung ansehen', app.dialog());
     await app.heading(PUSH).waitFor();
     await back();
     await app.button('Beenden').waitFor();
@@ -238,11 +301,11 @@ appTest('changing tabs returns to the current block, also from the history of an
   }
 });
 
-appTest('an exercise without statistics has no history in its menu', async (app) => {
+appTest('an exercise without statistics has no way to its evaluation in the menu', async (app) => {
   await start(app);
   await app.show(PLANK);
   await app.click(`Mehr zu ${PLANK}`);
-  assert.equal(await app.button('Verlauf der Übung', app.dialog()).count(), 0);
+  assert.equal(await app.button('Auswertung ansehen', app.dialog()).count(), 0);
 });
 
 const many = () => Array.from({ length: 30 }, (_, i) => training({
@@ -280,7 +343,7 @@ appTest('with reduced motion blocks change at once and end in the same place', a
   await app.check(KNEE, 'Satz 2');
   assert.deepEqual(await app.page.evaluate(() => document.getAnimations().filter((a) => a.id).map((a) => a.id)), []);
   assert.equal(await app.page.locator('.ghost').count(), 0);
-  near(await belowHeader(app, PUSH), 8);
+  near(await belowHeader(app, KNEE), 8, 'the finished row');
 });
 
 appTest('iPhone: a folded block draws its tick when the app is seen again', { device: IPHONE }, async (app) => {

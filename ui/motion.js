@@ -162,6 +162,9 @@ export function glideRows() {
 // ---------- Folding and opening blocks of the workout ----------
 
 const BLOCK_MS = 300;
+// Folding, the old content is gone before the row that takes its place shows, so that no two texts overlap.
+const OUT = { duration: 110, easing: 'ease-out' };
+const IN = { duration: 200, delay: 100, fill: 'backwards' };
 const HEAD_GAP = 8; // between the header of the workout and a block brought below it
 
 const topOf = (el) => el.getBoundingClientRect().top;
@@ -179,9 +182,8 @@ function ghostOf(block) {
   // A clone has the text a field started with, not what it holds now.
   const fields = [...block.querySelectorAll('input, textarea')];
   ghost.querySelectorAll('input, textarea').forEach((field, i) => { field.value = fields[i].value; });
-  for (const el of ghost.querySelectorAll('[id], [data-key]')) {
-    el.removeAttribute('id');
-    el.removeAttribute('data-key');
+  for (const el of ghost.querySelectorAll('[id], [data-key], [data-glide]')) {
+    for (const name of ['id', 'data-key', 'data-glide']) el.removeAttribute(name);
   }
   const layer = document.createElement('div');
   layer.className = 'ghost';
@@ -194,7 +196,7 @@ function ghostOf(block) {
 
 function fadeOut(block, ghost) {
   block.append(ghost);
-  const fade = animate(ghost, [{ opacity: 1 }, { opacity: 0 }], { duration: BLOCK_MS, id: 'block', fill: 'forwards' });
+  const fade = animate(ghost, [{ opacity: 1 }, { opacity: 0 }], { ...OUT, id: 'block', fill: 'forwards' });
   if (!fade) {
     ghost.remove();
     return;
@@ -206,7 +208,8 @@ function fadeOut(block, ghost) {
 /**
  * Call before a render that folds or opens blocks, and the result after it: blocks grow and shrink from
  * their old height while the part matching `selector` goes, in the same movement, below the header
- * ('head') or stays where it was ('keep'), as far as the page can scroll.
+ * ('head') or stays where it was ('keep'), as far as the page can scroll. The block matching `above`, which
+ * ends where that one starts, goes below the header instead if the next set is still in view then.
  */
 export function glideBlocks() {
   const main = document.getElementById('main');
@@ -219,11 +222,18 @@ export function glideBlocks() {
   }));
   const tops = new Map([...main.querySelectorAll('.block, .block > .exercise')].map((el) => [el, topOf(el)]));
 
-  return (selector, place) => {
-    const anchor = main.querySelector(selector);
-    const from = tops.get(anchor) ?? main.getBoundingClientRect().bottom;
+  return (selector, place, above) => {
+    let anchor = main.querySelector(selector);
     const move = (y) => { main.scrollTop += topOf(anchor) - y; };
     // Where it ends is found in the final layout, before the blocks take their old height again.
+    if (above) {
+      const block = anchor;
+      anchor = main.querySelector(above);
+      move(belowHead(main));
+      const next = main.querySelector('.set.next');
+      if (next?.getBoundingClientRect().bottom > main.getBoundingClientRect().bottom) anchor = block;
+    }
+    const from = tops.get(anchor) ?? main.getBoundingClientRect().bottom;
     move(place === 'keep' ? from : belowHead(main));
     const to = topOf(anchor);
     let clock = null;
@@ -236,7 +246,7 @@ export function glideBlocks() {
       }
       const folded = block.classList.contains('folded');
       if (was?.folded === folded) continue;
-      for (const child of block.children) animate(child, FADE, { duration: BLOCK_MS, id: 'block' });
+      for (const child of block.children) animate(child, FADE, { ...(folded ? IN : { duration: BLOCK_MS }), id: 'block' });
       if (folded && was?.ghost) fadeOut(block, was.ghost);
     }
     if (clock) follow(main, clock, (progress) => move(from + (to - from) * progress));
