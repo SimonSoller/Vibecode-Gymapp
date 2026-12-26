@@ -4,7 +4,7 @@ import * as P from '../plan.js';
 import { sharePlan } from './actions.js';
 import { h, dialog, menu, showError, toast } from './dom.js';
 import { glideItems, roll } from './motion.js';
-import { backBar, chevron, group, growingTextarea, LOAD_CHOICES, METRIC_CHOICES, unbroken } from './parts.js';
+import { backBar, chevron, group, growingTextarea, LOAD_CHOICES, METRIC_CHOICES, unbroken, stepperRow } from './parts.js';
 import { pickExercise } from './picker.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -133,13 +133,7 @@ function stepper(app, { key, label, value, min, max, whole = true, step = 1, app
       return apply(n) || null;
     },
   });
-  return h('div', { class: 'stepper-row', 'data-key': key },
-    h('span', { class: 'stepper-label', 'data-key': 'label' }, label),
-    h('div', { class: 'stepper-controls', 'data-key': 'controls' },
-      change(down, -1, 'verringern'),
-      h('div', { class: 'number', 'data-key': 'number' }, field),
-      change(up, 1, 'erhöhen')),
-    error);
+  return stepperRow(key, label, change(down, -1, 'verringern'), field, change(up, 1, 'erhöhen'), error);
 }
 
 /** @param {{ key: string, label: string, choices: string[][], selected: string, pick: (value: string) => void,

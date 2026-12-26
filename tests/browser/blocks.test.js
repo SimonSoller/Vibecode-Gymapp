@@ -137,7 +137,7 @@ onBoth('the last set of a block folds it and brings the next one below the heade
   near(await belowHeader(app, KNEE), 8, 'the finished row stays in view');
   const row = await app.heading(KNEE, 2).evaluate((el) => el.closest('article').getBoundingClientRect().bottom);
   const next = await app.heading(PUSH, 2).evaluate((el) => el.closest('article').getBoundingClientRect().top);
-  near(next - row, 8, 'the next block right below it');
+  near(next - row, 12, 'the next block right below it');
   assert.equal(await app.page.locator('.ghost, [style]:not(.progress i)').count(), 0);
 });
 

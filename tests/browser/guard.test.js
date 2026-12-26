@@ -22,7 +22,7 @@ const tap = async (app, locator) => app.page.mouse.click(...await centre(locator
 appTest('a double tap on „‹ Auswertung“ opens nothing', { clock: 'install' }, async (app) => {
   await app.seed({ sessions: sessions() });
   // Low enough that the list can be scrolled until a row lies where the back link will be.
-  await app.page.setViewportSize({ width: 390, height: 300 });
+  await app.page.setViewportSize({ width: 390, height: 390 });
   await app.tab('Auswertung');
   const row = app.button(/^Kniebeuge /);
   await row.evaluate((el) => el.scrollIntoView({ block: 'start' }));
@@ -45,7 +45,7 @@ appTest('a double tap on „‹ Auswertung“ opens nothing', { clock: 'install'
 appTest('a double tap on „Training starten“ checks nothing', { clock: 'install' }, async (app) => {
   const { page } = app;
   await app.seed({ sessions: sessions() });
-  await app.page.setViewportSize({ width: 390, height: 330 });
+  await app.page.setViewportSize({ width: 390, height: 390 });
   // Where the first check button of the workout will be.
   await app.start('Ganzkörper (kurz)');
   const target = await centre(app.button('Aufwärmsatz abhaken').first());

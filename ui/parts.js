@@ -161,6 +161,16 @@ function setWeight(set, linked, weight) {
   for (const other of linked) other.weight = weight;
 }
 
+/**
+ * A name and its number between − and +, the one arrangement of the app. `after` goes below, such as why a
+ * value cannot be. The number is rolled by roll() of ui/motion.js, which clicked buttons find beside them.
+ */
+export const stepperRow = (key, label, minus, field, plus, after) => h('div', { class: 'stepper', 'data-key': key },
+  h('span', { class: 'stepper-label', 'data-key': 'label' }, label),
+  h('div', { class: 'stepper-control', 'data-key': 'control' },
+    minus, h('div', { class: 'number', 'data-key': 'number' }, field), plus),
+  after);
+
 /** @param {{ key: string, label: string, text: string, placeholder?: string, inputmode: string,
  *   minus: (() => void) | null, plus: (() => void) | null, onfocus?: () => void, oninput: (e: any) => void }} options */
 function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
@@ -169,12 +179,11 @@ function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, on
     action();
     roll(input, direction);
   });
-  return h('div', { class: 'stepper', 'data-key': key },
-    h('span', { class: 'stepper-label' }, label),
+  return stepperRow(key, label,
     h('button', {
       type: 'button', class: 'btn step', 'aria-label': `${label} verringern`, disabled: !minus, onclick: step(minus, -1),
     }, '−'),
-    h('div', { class: 'number' }, h('input', {
+    h('input', {
       type: 'text',
       inputmode,
       autocomplete: 'off',
@@ -185,7 +194,7 @@ function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, on
       onfocus: (e) => { onfocus?.(); e.target.select(); },
       oninput,
       onblur: (e) => { e.target.value = e.target._value; },
-    })),
+    }),
     h('button', {
       type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: step(plus, 1),
     }, '+'));
@@ -262,11 +271,11 @@ export function rirChips(set, onChange) {
     h('button', {
       type: 'button', class: 'btn quiet rir-help', 'aria-label': 'RIR erklären', 'aria-haspopup': 'dialog', onclick: explainRir,
     }, 'RIR', h('span', { class: 'help-mark', 'aria-hidden': 'true' }, '?')),
-    RIR.map(([value, text]) => h('button', {
+    h('div', { class: 'rir-chips' }, RIR.map(([value, text]) => h('button', {
       type: 'button',
       class: 'btn chip',
       'aria-label': `RIR ${text}`,
       'aria-pressed': String(set.rir === value),
       onclick: () => { set.rir = set.rir === value ? null : value; onChange(); },
-    }, text)));
+    }, text))));
 }
