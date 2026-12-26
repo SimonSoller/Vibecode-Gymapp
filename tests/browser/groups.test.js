@@ -75,8 +75,9 @@ appTest('no number is parted from its unit, on a narrow phone with a large font'
   await app.click('Auswertung', app.main().locator('.back-bar'));
   await app.click('Muskeln', app.main());
   await app.page.getByText('Im Detail').click();
-  const bar = await app.page.locator('.muscle-bar .bar').first().boundingBox();
-  assert.ok(bar.width >= 60, `bar ${bar.width}`);
+  // The laid out width: the bar draws itself in by a transform, which boundingBox() would include.
+  const width = await app.page.locator('.muscle-bar .bar').first().evaluate((el) => parseFloat(getComputedStyle(el).width));
+  assert.ok(width >= 60, `bar ${width}`);
 });
 
 appTest('a tap anywhere on the row of the body weight focuses its field', async (app) => {
