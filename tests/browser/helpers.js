@@ -150,9 +150,12 @@ function instrument() {
     const original = history[name].bind(history);
     history[name] = (...args) => { original(...args); moved(); };
   }
+  // Also when another block of the workout is the open one, or an exercise of it is gone or swapped.
   let title = null;
   new MutationObserver(() => {
-    const now = document.querySelector('main h1')?.textContent ?? null;
+    const folded = [...document.querySelectorAll('main .block.folded')].map((el) => el.dataset.key);
+    const exercises = [...document.querySelectorAll('main .block h2')].map((el) => el.textContent);
+    const now = `${document.querySelector('main h1')?.textContent} ${folded} ${exercises}`;
     if (now !== title) moved();
     title = now;
   }).observe(document, { subtree: true, childList: true, characterData: true });
@@ -301,6 +304,11 @@ export class App {
     return this.page.getByRole('dialog');
   }
 
+  /** The rows of the list of trainings, without the headings of the months. */
+  trainings() {
+    return this.main().getByRole('button', { name: /^\S\S\., \d\d\.\d\d\.\d{4}, / });
+  }
+
   /** Presses a button of the open dialog and waits for that dialog to close. */
   async answer(label) {
     const title = await this.dialog().last().getByRole('heading').first().textContent();
@@ -327,12 +335,35 @@ export class App {
     return this.exercise(exercise).getByRole('button', { name: new RegExp(`^${name} (ändern|schließen|bearbeiten):`) }).nth(index);
   }
 
+  /** Opens the block of an exercise of the workout if it is folded. Its first open set is then the next one. */
+  async show(exercise) {
+    const folded = this.button(new RegExp(`^${escape(exercise)} aufklappen:`));
+    // The exercise may have only just appeared.
+    await folded.or(this.exercise(exercise)).first().waitFor();
+    if (await folded.count()) await folded.click();
+  }
+
   async check(exercise, name, index = 0) {
+    await this.show(exercise);
     await this.exercise(exercise).getByRole('button', { name: `${name} abhaken`, exact: true }).nth(index).click();
   }
 
-  /** The text of all set rows of an exercise: name, values and the hint below. */
+  /**
+   * The text of all set rows of an exercise: name, values and the hint below. A folded block is opened for
+   * this and the one open before again.
+   */
   async sets(exercise) {
+    const open = this.main().locator('article:not(.folded) h2').first();
+    const folded = this.button(new RegExp(`^${escape(exercise)} aufklappen:`));
+    await folded.or(this.exercise(exercise)).first().waitFor();
+    const back = await folded.count() && await open.count() ? await open.textContent() : null;
+    await this.show(exercise);
+    const list = await this.setTexts(exercise);
+    if (back) await this.show(back);
+    return list;
+  }
+
+  async setTexts(exercise) {
     const rows = this.exercise(exercise).getByRole('button', { name: /^(Satz \d+|Aufwärmsatz) (ändern|schließen|bearbeiten):/ });
     // An exercise may have been added a moment ago.
     await rows.first().waitFor();
@@ -342,6 +373,7 @@ export class App {
 
   /** The note field of an exercise, asked for first if the note is still empty. */
   async note(exercise) {
+    await this.show(exercise);
     const part = this.exercise(exercise);
     const add = this.button('+ Notiz', part);
     // The exercise may have only just appeared.
@@ -350,7 +382,7 @@ export class App {
     return this.field('Notiz', part);
   }
 
-  /** The sets drawn with a border in the accent colour: the one to do next. */
+  /** The sets whose empty tick has its ring in the accent colour: the one to do next. */
   async highlighted(exercises) {
     const accent = await this.main().evaluate((main) => {
       const probe = main.appendChild(document.createElement('i'));
@@ -361,10 +393,11 @@ export class App {
     });
     const found = [];
     for (const name of exercises) {
-      const rows = this.exercise(name).getByRole('button', { name: /^(Satz \d+|Aufwärmsatz) (ändern|schließen):/ });
-      const marked = await rows.evaluateAll((list, color) => list
-        .filter((el) => getComputedStyle(el).borderTopColor === color && !el.matches(':focus-visible'))
-        .map((el) => el.getAttribute('aria-label').split(' ändern')[0].split(' schließen')[0]), accent);
+      const ticks = this.exercise(name).getByRole('button', { name: /^(Satz \d+|Aufwärmsatz) abhaken$/ });
+      const marked = await ticks.evaluateAll((list, color) => list
+        .filter((el) => getComputedStyle(el.querySelector('.tick')).borderTopColor === color)
+        .map((el) => el.closest('li').querySelector('button[aria-expanded]').getAttribute('aria-label')
+          .split(' ändern')[0].split(' schließen')[0]), accent);
       found.push(...marked.map((set) => `${name}: ${set}`));
     }
     return found;
@@ -378,9 +411,9 @@ export class App {
     await (await chooser).setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
   }
 
-  /** Imports a plan and trainings through the data tab, then returns to the start page. */
+  /** Imports a plan and trainings through the settings tab, then returns to the start page. */
   async seed({ plan = demoPlan(), sessions = [] } = {}) {
-    await this.tab('Daten');
+    await this.tab('Einstellungen');
     if (plan) {
       await this.chooseFile('Plan importieren', 'plan.json', plan);
       await this.page.getByRole('status').filter({ hasText: 'geladen' }).waitFor();
@@ -393,8 +426,13 @@ export class App {
     await this.settle();
   }
 
+  /** The choice of a routine on the start screen. */
+  routine(name) {
+    return this.page.getByRole('radio', { name });
+  }
+
   async start(routine) {
-    if (routine) await this.click(new RegExp(`^${escape(routine)}`));
+    if (routine) await this.routine(new RegExp(`^${escape(routine)}`)).click();
     await this.click('Training starten');
     await this.button('Beenden').waitFor();
   }

@@ -5,13 +5,14 @@ import { compact, createNav, knownEditor, sameView } from './nav.js';
 import { DAY, newestFirst } from './sessions.js';
 import { exerciseStats } from './stats.js';
 import { patch, fillLists, showError, hideError, dismissDialog, holdSteps } from './ui/dom.js';
-import { enterScreen, reducedMotion } from './ui/motion.js';
+import { enterScreen, settleTexts } from './ui/motion.js';
 import { renderHome } from './ui/home.js';
-import { elapsedText, leaveWorkout, renderWorkout } from './ui/workout.js';
+import { elapsedText, leaveWorkout, renderWorkout, showCurrentBlock } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
 import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
 import { renderEditor } from './ui/plan.js';
+import { showBarTitle } from './ui/parts.js';
 import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
 
 /** @typedef {import('./types.js').App} App */
@@ -31,12 +32,14 @@ const freshUi = () => ({
   bodyweight: null,
   open: null, // set of the active workout whose fields are shown
   next: null, // set to do next after the last one checked
+  shown: null, // finished block of the workout opened by hand
   entries: new Map(), // entries of alternatives switched away from
   historyId: null,
   editing: null,
   statsId: null, // exercise shown in detail
   statsMetric: null,
   statsPoint: null, // session id of the point picked in the chart
+  statsPart: 'exercises', // or 'muscles': what the overview of the evaluation shows
   musclePeriod: 28, // days shown in the muscle card, null for everything
   muscleDetails: false,
   muscleEdit: false,
@@ -127,12 +130,22 @@ const nav = createNav({
   dismiss: dismissDialog,
   scroll: () => main.scrollTop,
   render(scroll, kind) {
-    app.render();
-    if (scroll) fillLists(); // the position may lie beyond the first rows
-    if (scroll !== null) main.scrollTop = scroll;
+    arrive(() => {
+      app.render();
+      if (scroll) fillLists(); // the position may lie beyond the first rows
+      if (scroll !== null) main.scrollTop = scroll;
+    });
     enter(kind);
   },
 });
+
+// A running workout that comes on screen shows where one is, wherever the page was.
+function arrive(draw) {
+  const there = () => !!main.querySelector('.workout-head');
+  const was = there();
+  draw();
+  if (!was && there()) showCurrentBlock(app);
+}
 
 // Exercises the plan no longer has, rebuilt from history; kept until plan, sessions or workout are replaced.
 let rebuilt = { of: [], found: new Map() };
@@ -155,6 +168,7 @@ const app = {
   exercise: (id) => state.plan?.exercises.find((e) => e.id === id) || rebuiltExercise(id),
 
   render({ top = false, move } = {}) {
+    settleTexts(); // any render ends the show of taken values
     // A workout or a changed plan can take away what the editor shows.
     const known = knownEditor(currentView(), state.plan, state.active);
     if (!sameView(known, currentView())) {
@@ -190,11 +204,8 @@ const app = {
       main.scrollTop = 0;
       nav.moved();
     }
+    showBarTitle(main);
     if (move) enter(move);
-  },
-
-  reveal(selector) {
-    main.querySelector(selector)?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
   },
 
   persist() {
@@ -399,16 +410,17 @@ async function start() {
   };
   for (const type of ['pointerdown', 'mousedown', 'click']) main.addEventListener(type, settle, true);
   holdSteps();
+  main.addEventListener('scroll', () => showBarTitle(main), { passive: true });
   // iOS Safari shows :active, the pressed look of buttons, only with a touch listener on the page.
   document.addEventListener('touchstart', () => {}, { passive: true });
   nav.start();
   window.addEventListener('popstate', (e) => nav.pop(e.state));
-  app.render();
+  updateRest(); // its bar takes room from the page
+  arrive(() => app.render());
   setInterval(() => {
     const clock = document.getElementById('elapsed');
     if (clock && state.active) clock.textContent = elapsedText(state.active.session);
   }, 1000);
-  updateRest();
   setInterval(updateRest, 250);
   document.addEventListener('click', () => {
     syncWakeLock(!!state.active);

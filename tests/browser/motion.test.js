@@ -163,7 +163,7 @@ appTest('a sheet is closed at once and only its picture leaves', async (app) => 
 
 appTest('one dialog can follow another', async (app) => {
   await app.seed({ sessions: sessions() });
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Alle Trainings löschen');
   await app.answer('Weiter');
   const second = app.page.getByRole('dialog', { name: 'Wirklich endgültig löschen?' });
@@ -176,7 +176,7 @@ appTest('one dialog can follow another', async (app) => {
 
 appTest('a dialog with a text field stays in the middle', async (app) => {
   await app.seed();
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   await app.click('Routine hinzufügen');
   assert.equal(await app.page.locator('dialog[open].sheet').count(), 0);
@@ -198,10 +198,13 @@ async function tour(app, see) {
   await see();
   if (app.device === ANDROID) await app.click('Stopp', app.page.getByRole('timer'));
   await app.tab('Auswertung');
+  await app.click('Muskeln');
   await app.unfold('Im Detail');
+  await see();
+  await app.click('Übungen');
   await app.button(/^Kniebeuge /).click();
   await see();
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await app.tab('Verlauf');
   await app.button(/13\.03\.2026/).click();
   await app.button(/^Satz 1 bearbeiten/).first().click();
@@ -250,7 +253,11 @@ appTest('screens and charts move only when they come on screen within the app', 
   const bar = app.page.getByRole('navigation');
   assert.deepEqual(await clickAndSee(app.button('Auswertung', bar)), [], 'the marker is a transition');
   await still(app);
+  assert.deepEqual(await clickAndSee(app.button('Muskeln')), [], 'the screen stays; its charts wait to be seen');
+  await app.page.waitForFunction(() => document.getAnimations().some((a) => a.id === 'chart' && a.playState === 'running'));
+  await still(app);
   assert.deepEqual(await clickAndSee(app.button('Gesamt')), []);
+  await app.click('Übungen');
   assert.ok((await clickAndSee(app.button(/^Kniebeuge /))).includes('screen'));
   await app.page.waitForFunction(() => document.getAnimations().some((a) => a.id === 'chart' && a.playState === 'running'));
   await still(app);
@@ -278,17 +285,23 @@ appTest('each chart draws itself only once; another exercise has its own', async
     await app.page.waitForFunction(() => !document.getAnimations().some((a) => a.id === 'chart'));
   };
   await app.tab('Auswertung');
+  assert.deepEqual(await moving(app), []);
+  await app.click('Muskeln');
   assert.deepEqual(await moving(app), ['figure', 'radar']);
   await allSeen();
+  await app.click('Übungen');
+  await app.click('Muskeln');
+  assert.deepEqual(await moving(app), [], 'only once');
+  await app.click('Übungen');
   await app.button(/^Kniebeuge /).click();
   assert.deepEqual(await moving(app), ['chart', 'figure']);
   await allSeen();
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await app.heading('Auswertung').waitFor();
   assert.deepEqual(await moving(app), []);
   await app.button(/^Kniebeuge /).click();
   assert.deepEqual(await moving(app), []);
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await app.button(/^Kabelrudern /).click();
   assert.deepEqual(await moving(app), ['chart', 'figure']);
 });
@@ -304,6 +317,7 @@ async function below(app) {
   await app.seed({ sessions: sessions() });
   await app.page.setViewportSize({ width: 390, height: 500 });
   await app.tab('Auswertung');
+  await app.click('Muskeln');
 }
 
 appTest('a chart below the fold waits until it is seen, then draws once', async (app) => {
@@ -320,10 +334,15 @@ appTest('a chart below the fold waits until it is seen, then draws once', async 
 
 appTest('a chart not yet seen is complete after the system\'s back gesture', async (app) => {
   await below(app);
+  await app.click('Übungen');
   await app.button(/^Kniebeuge /).click();
+  const figure = () => app.page.locator('.figure').evaluate((el) => el.getAnimations({ subtree: true }).length);
+  assert.ok(await figure() > 0, 'it waits below the fold');
+  await app.button(/^13\.03\.2026/).click();
+  await app.heading('Ganzkörper (kurz)').waitFor();
   await app.back();
-  await app.heading('Auswertung').waitFor();
-  assert.deepEqual(await charts(app), { figure: [], radar: [] });
+  await app.heading('Kniebeuge').waitFor();
+  assert.equal(await figure(), 0);
 });
 
 appTest('without IntersectionObserver every chart is complete at once', { load: false }, async (app) => {
@@ -369,6 +388,7 @@ appTest('iPhone: the check is drawn when the app is seen again', { device: IPHON
   assert.deepEqual(played(await comeBack()), [], 'only once');
 
   await clickAndSee(app.button('Satz 2 abhaken', app.exercise(KNEE)));
+  await app.show(KNEE); // its work sets are done, so it folded
   await app.click('Satz 2 wieder öffnen', app.exercise(KNEE));
   assert.deepEqual(played(await comeBack()), [], 'no longer done');
 });
@@ -429,7 +449,7 @@ const tapAndSee = (locator) => locator.evaluate((el) => {
   const of = (id) => animations.filter((a) => a.id === id);
   return {
     closing: of('rows').map((a) => a.effect.getComputedTiming().endTime),
-    wave: of('wave').map((a) => [a.effect.target.querySelector('.badge').textContent, a.effect.getTiming().delay]),
+    wave: of('wave').map((a) => [a.effect.target.closest('.set').querySelector('.badge').textContent, a.effect.getTiming().delay]),
     duration: [...new Set(of('wave').map((a) => a.effect.getTiming().duration))],
     others: animations.map((a) => a.id).filter((id) => ['roll', 'tick'].includes(id)),
   };
@@ -458,14 +478,36 @@ appTest('taking over closes the set, then this row and the changed ones light up
   assert.equal(await fields(app).count(), 0, 'closed at once');
   assert.equal(seen.closing.length, 1);
   assert.deepEqual(seen.wave.map(([set]) => set), ['1', '2', '4'], 'set 3 had it already');
-  assert.equal(seen.wave[0][1], seen.closing[0], 'not before the set is closed');
-  assert.deepEqual(seen.wave.map(([, delay]) => delay - seen.wave[0][1]), [0, 130, 260]);
+  assert.equal(seen.wave[0][1], seen.closing[0] + 300, 'a pause after the set is closed');
+  assert.deepEqual(seen.wave.map(([, delay]) => delay - seen.wave[0][1]), [0, 150, 300]);
   assert.deepEqual(seen.duration, [600]);
   assert.deepEqual(seen.others, []);
   assert.deepEqual(await focused(app), { label: 'Satz 1 ändern', ring: false });
   await still(app);
   assert.deepEqual(await running(app), []);
+  assert.equal(await app.page.locator('.wash').count(), 0, 'the light leaves nothing behind');
   assert.deepEqual(await leftovers(app), []);
+});
+
+appTest('every row lights up in the same rounded shape, a little beyond the text column', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await still(app);
+  await tapAndHold(app);
+  const shapes = await app.page.evaluate(() => {
+    // Everything but the light has come to rest, as when the first row lights up.
+    for (const a of window.__show) if (a.id !== 'wave') a.finish();
+    return [...document.querySelectorAll('.wash')].map((wash) => {
+      const light = wash.getBoundingClientRect();
+      const text = wash.closest('.set').querySelector('.set-row').getBoundingClientRect();
+      const lit = wash.closest('.next, .open');
+      const inset = lit ? 8 : 0; // such a row has the margin itself
+      return [getComputedStyle(wash).borderRadius, Math.round(text.left - light.left) + inset, Math.round(light.right - text.right) + inset];
+    });
+  });
+  assert.equal(shapes.length, 3);
+  for (const shape of shapes) assert.deepEqual(shape, shapes[0]);
+  assert.equal(shapes[0][0], '18px');
 });
 
 appTest('after the keyboard the closed row shows the focus ring', async (app) => {
@@ -486,7 +528,7 @@ appTest('only the tapped row lights up when no later set changes, also for a war
   await app.click('Wiederholungen erhöhen', app.exercise(KNEE));
   await still(app);
   const seen = await tapAndSee(offered(app));
-  assert.deepEqual(seen.wave, [['W', seen.closing[0]]]);
+  assert.deepEqual(seen.wave, [['W', seen.closing[0] + 300]]);
   assert.equal(await fields(app).count(), 0);
   assert.equal((await focused(app)).label, 'Aufwärmsatz ändern');
 });
@@ -548,4 +590,121 @@ appTest('with reduced motion taking over closes at once and nothing lights up', 
   assert.deepEqual(await tapAndSee(offered(app)), { closing: [], wave: [], duration: [], others: [] });
   assert.equal(await fields(app).count(), 0);
   assert.equal((await focused(app)).label, 'Satz 1 ändern');
+});
+
+// The values change when a row lights up. The clock of the animations is set by hand, in ms after the tap.
+const CHANGE = 220 + 300 + 130; // the first row; each further one 150 later
+
+/** Taps the suggestion, holds everything that started with it and returns the rows' names as they are now. */
+const tapAndHold = (app) => offered(app).evaluate((el) => {
+  el.click();
+  window.__show = document.getAnimations().filter((a) => !a.transitionProperty);
+  for (const animation of window.__show) animation.pause();
+  return [...document.querySelectorAll('.set-summary')].map((row) => row.getAttribute('aria-label'));
+});
+const seek = (app, time) => app.page.evaluate((t) => {
+  for (const animation of window.__show) {
+    if (animation.playState === 'idle') continue; // cancelled
+    if (t < animation.effect.getComputedTiming().endTime) animation.currentTime = t;
+    else animation.finish(); // a paused one would not end by itself
+  }
+}, time);
+/** What can be seen of the text of a work set: value and line below, old or new. */
+const visible = (app, set) => app.set(KNEE, set).evaluate((row) => {
+  const opacity = (el) => (el === row ? 1 : Number(getComputedStyle(el).opacity) * opacity(el.parentElement));
+  const read = (selector) => [...row.querySelectorAll(selector)]
+    .filter((el) => opacity(el) > 0.99).map((el) => el.textContent).join('').replace(/\s/g, '');
+  return [read('.set-text > span:not(.was) :is(.num, .unit)'), read('.set-text > small :is(.num, .unit)')];
+});
+const old = (app) => app.page.locator('.set-text.was');
+const rise = (app, set, selector) => app.set(KNEE, set).evaluate((row, s) => [...row.querySelectorAll(s)]
+  .map((el) => Math.sign(Math.round(new DOMMatrix(getComputedStyle(el).transform).f))), selector);
+const before = ['30kg×8', 'Vorschlag:30kg×9']; // without spaces
+const after = ['30kg×9', 'Vorher:30kg×8'];
+
+appTest('a row shows its old values until it lights up, one row after another', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await still(app);
+  const names = await tapAndHold(app);
+  assert.ok(names.some((name) => name.startsWith('Satz 1 ändern: 30 kg × 9')), 'the data changed at once');
+  assert.equal(await old(app).count(), 3);
+  assert.deepEqual(await old(app).evaluateAll((list) => list.map((el) => [el.getAttribute('aria-hidden'),
+    getComputedStyle(el).pointerEvents])), Array(3).fill(['true', 'none']));
+  await seek(app, CHANGE - 10);
+  for (const set of ['Satz 1', 'Satz 2', 'Satz 4']) assert.deepEqual(await visible(app, set), before, set);
+  await seek(app, CHANGE + 100);
+  assert.deepEqual(await rise(app, 'Satz 1', '.was > span .num'), [0, -1], '30 stays, 8 leaves upwards');
+  assert.deepEqual(await rise(app, 'Satz 1', '.set-text:not(.was) > span:not(.was) .num'), [0, 1], '9 comes from below');
+  assert.deepEqual(await visible(app, 'Satz 2'), before, 'the next row waits');
+  await seek(app, CHANGE + 270);
+  assert.deepEqual(await visible(app, 'Satz 1'), after);
+  assert.deepEqual(await visible(app, 'Satz 4'), before);
+  await seek(app, 5000);
+  await app.page.waitForFunction(() => !document.querySelector('.set-text.was'));
+  for (const set of ['Satz 1', 'Satz 2', 'Satz 4']) assert.deepEqual(await visible(app, set), after, set);
+});
+
+appTest('a lower number comes from above', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 4').click();
+  await app.field('Wiederholungen', app.exercise(KNEE)).fill('12');
+  await still(app);
+  await tapAndHold(app);
+  await seek(app, CHANGE + 100);
+  assert.deepEqual(await rise(app, 'Satz 4', '.was > span .num'), [0, 1]);
+  assert.deepEqual(await rise(app, 'Satz 4', '.set-text:not(.was) > span:not(.was) .num'), [0, -1]);
+});
+
+appTest('another wording cross-fades as a whole line', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await app.field('Gewicht (kg)', app.exercise(KNEE)).fill('0');
+  await still(app);
+  await tapAndHold(app);
+  await seek(app, CHANGE - 10);
+  assert.equal((await visible(app, 'Satz 1'))[0], '-×8');
+  // The warm-ups follow the work weight, so they light up and wait like the work sets.
+  assert.equal(await old(app).count(), 5);
+  await seek(app, CHANGE + 100);
+  assert.deepEqual(await rise(app, 'Satz 1', '.set-text span'), Array(await app.set(KNEE, 'Satz 1')
+    .locator('.set-text span').count()).fill(0), 'nothing rolls');
+  await seek(app, 5000);
+  await app.page.waitForFunction(() => !document.querySelector('.set-text.was'));
+  assert.equal((await visible(app, 'Satz 1'))[0], '30kg×9');
+});
+
+for (const [what, button] of [
+  ['checking a set', (app) => app.button('Satz 2 abhaken', app.exercise(KNEE))],
+  ['opening a row', (app) => app.set(KNEE, 'Satz 3')],
+  ['„Rückgängig“', (app) => app.button('Rückgängig')],
+]) {
+  appTest(`${what} during the change shows every row's text at once`, async (app) => {
+    await takeOver(app);
+    await app.set(KNEE, 'Satz 1').click();
+    await still(app);
+    await tapAndHold(app);
+    await seek(app, CHANGE + 50);
+    await button(app).evaluate((el) => el.click());
+    assert.equal(await old(app).count(), 0);
+    assert.ok(!(await running(app)).includes('text'));
+    assert.deepEqual(await app.page.evaluate(() => [...new Set([...document.querySelectorAll('.set-text, .set-text *')]
+      .map((el) => getComputedStyle(el).opacity))]), ['1']);
+    assert.equal((await visible(app, 'Satz 4'))[0], what === '„Rückgängig“' ? before[0] : after[0]);
+  });
+}
+
+appTest('with reduced motion no copy of an old text is ever made', async (app) => {
+  await app.page.emulateMedia({ reducedMotion: 'reduce' });
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await app.page.evaluate(() => {
+    window.__copies = 0;
+    new MutationObserver((records) => {
+      for (const { addedNodes } of records) for (const node of addedNodes) window.__copies += !!node.matches?.('.was');
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+  await offered(app).click();
+  assert.equal(await app.page.evaluate(() => window.__copies), 0);
+  assert.deepEqual(await visible(app, 'Satz 1'), after);
 });

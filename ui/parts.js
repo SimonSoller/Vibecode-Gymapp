@@ -35,8 +35,8 @@ export function formatValue(metric, value, loadType) {
   return `${formatNumber(value)} s`;
 }
 
-// Runs that must not break across lines: a number with its unit, „× 12“ and the RIR.
-const GROUP = /(@ \d\+? RIR|× \d+(?:[.,]\d+)*(?: s\b)?|[+−±]?\d+(?:[.,]\d+)*(?: (?:kg|Wdh|s\b|%))?)/;
+// Runs that must not break across lines: a number with its unit or the word it counts, „× 12“ and the RIR.
+const GROUP = /(@ \d\+? RIR|× \d+(?:[.,]\d+)*(?: s\b)?|[+−±]?\d+(?:[.,]\d+)*(?: (?:kg|Wdh|s\b|%|min\b|Min\.|Uhr|Satz|Sätze|Trainings?|Übungen|Tagen|Wochen|Monaten))?)/;
 const NUMBER = /([+−±]?\d+(?:[.,]\d+)*)/;
 
 /**
@@ -53,6 +53,12 @@ export function splitFigures(text) {
   }).filter((group) => group.parts.length);
 }
 
+/** `text` as nodes that break no number from its unit, in the type around it. */
+export const unbroken = (text) => splitFigures(String(text)).map(({ keep, parts }) => {
+  const run = parts.map((p) => p.text).join('');
+  return keep ? h('span', { class: 'together' }, run) : run;
+});
+
 /** `text` as nodes, numbers large and units small. */
 export function figures(text) {
   return splitFigures(String(text)).map(({ keep, parts }) => {
@@ -61,7 +67,64 @@ export function figures(text) {
   });
 }
 
-export const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, figures(value)), h('span', null, label));
+/**
+ * The bar with the back button, which stays at the top of a detail view. `up` names the level above; a
+ * screen opened from another tab leads back there instead. The bar repeats the title once that has
+ * scrolled away, see showBarTitle().
+ */
+export function backBar(app, up, title) {
+  return h('div', { class: 'back-bar', 'data-key': 'back' },
+    // Only an arrow, drawn by style.css.
+    h('button', { type: 'button', class: 'btn back', 'aria-label': app.nav.returns() ? 'Zurück' : up, onclick: () => app.nav.back() }),
+    // Drawn by style.css, and hidden from screen readers: the heading is there for them.
+    h('span', { class: 'back-title', 'data-title': title, 'aria-hidden': 'true' }));
+}
+
+/**
+ * Call after a render and on scrolling: once the heading has gone under the bar at the top, the bar shows
+ * it. A detail view has its back bar, a main tab the #top-bar beside main, the workout a header of its own.
+ */
+export function showBarTitle(main) {
+  const back = main.querySelector('.back-bar');
+  const top = document.getElementById('top-bar');
+  const heading = !main.querySelector('.workout-head') && main.querySelector('h1');
+  const gone = !!heading && heading.getBoundingClientRect().bottom <= (back ?? top).getBoundingClientRect().bottom;
+  // Both classes are outside what patch() compares.
+  main.classList.toggle('titled', !!back && gone);
+  top.classList.toggle('titled', !back && gone);
+  if (heading) top.firstElementChild.dataset.title = heading.textContent;
+}
+
+/**
+ * A segmented control, one of a few side by side.
+ * @param {string} label name of the group @param {[unknown, string][]} options value and text
+ */
+export const segmented = (label, options, current, pick, { class: extra = '', ...attrs } = {}) => h('div',
+  { class: `segmented ${extra}`.trim(), role: 'group', 'aria-label': label, ...attrs },
+  options.map(([value, text]) => h('button', {
+    type: 'button', 'data-key': text, 'aria-pressed': String(value === current), onclick: () => pick(value),
+  }, text)));
+
+// Groups: a title, one card of rows and a note below, as in the settings of the phone.
+export const group = (key, title, rows, ...notes) => h('section', { class: 'group', 'data-key': key },
+  title && h('h2', { class: 'group-title' }, title),
+  h('div', { class: 'rows' }, rows),
+  notes.some(Boolean) && h('div', { class: 'group-note muted' }, notes.map((note) => note && h('p', null, note))));
+
+/** At the end of a row that leads on. */
+export const chevron = () => h('span', { class: 'chevron', 'aria-hidden': 'true' }, '›');
+
+/**
+ * A row holding one short value: the label left, the field and its unit right. A tap anywhere focuses it.
+ * @param {string} label shown @param {string} name of the field, for screen readers
+ */
+export const fieldRow = (label, name, unit, props) => h('label', { class: 'field-row' },
+  h('span', null, label),
+  h('span', { class: 'field-value' },
+    h('input', { type: 'text', autocomplete: 'off', 'aria-label': name, ...props }),
+    h('span', { class: 'muted', 'aria-hidden': 'true' }, unit)));
+
+export const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, figures(value)), h('span', null, unbroken(label)));
 
 export const WEIGHT_LABEL = {
   external: 'Gewicht (kg)',
@@ -98,6 +161,16 @@ function setWeight(set, linked, weight) {
   for (const other of linked) other.weight = weight;
 }
 
+/**
+ * A name and its number between − and +, the one arrangement of the app. `after` goes below, such as why a
+ * value cannot be. The number is rolled by roll() of ui/motion.js, which clicked buttons find beside them.
+ */
+export const stepperRow = (key, label, minus, field, plus, after) => h('div', { class: 'stepper', 'data-key': key },
+  h('span', { class: 'stepper-label', 'data-key': 'label' }, label),
+  h('div', { class: 'stepper-control', 'data-key': 'control' },
+    minus, h('div', { class: 'number', 'data-key': 'number' }, field), plus),
+  after);
+
 /** @param {{ key: string, label: string, text: string, placeholder?: string, inputmode: string,
  *   minus: (() => void) | null, plus: (() => void) | null, onfocus?: () => void, oninput: (e: any) => void }} options */
 function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
@@ -106,12 +179,11 @@ function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, on
     action();
     roll(input, direction);
   });
-  return h('div', { class: 'stepper', 'data-key': key },
-    h('span', { class: 'stepper-label' }, label),
+  return stepperRow(key, label,
     h('button', {
       type: 'button', class: 'btn step', 'aria-label': `${label} verringern`, disabled: !minus, onclick: step(minus, -1),
     }, '−'),
-    h('div', { class: 'number' }, h('input', {
+    h('input', {
       type: 'text',
       inputmode,
       autocomplete: 'off',
@@ -122,7 +194,7 @@ function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, on
       onfocus: (e) => { onfocus?.(); e.target.select(); },
       oninput,
       onblur: (e) => { e.target.value = e.target._value; },
-    })),
+    }),
     h('button', {
       type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: step(plus, 1),
     }, '+'));
@@ -199,11 +271,11 @@ export function rirChips(set, onChange) {
     h('button', {
       type: 'button', class: 'btn quiet rir-help', 'aria-label': 'RIR erklären', 'aria-haspopup': 'dialog', onclick: explainRir,
     }, 'RIR', h('span', { class: 'help-mark', 'aria-hidden': 'true' }, '?')),
-    RIR.map(([value, text]) => h('button', {
+    h('div', { class: 'rir-chips' }, RIR.map(([value, text]) => h('button', {
       type: 'button',
       class: 'btn chip',
       'aria-label': `RIR ${text}`,
       'aria-pressed': String(set.rir === value),
       onclick: () => { set.rir = set.rir === value ? null : value; onChange(); },
-    }, text)));
+    }, text))));
 }

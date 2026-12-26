@@ -25,7 +25,7 @@ onBoth('first start offers three ways to a plan, and every tab explains what is 
   await page.getByText('Nach deinem ersten abgeschlossenen Training siehst du hier alle Übungen').waitFor();
   await app.tab('Verlauf');
   await page.getByText('Noch keine abgeschlossenen Trainings.').waitFor();
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await page.getByText('Kein Plan geladen.').waitFor();
   await page.getByText('Noch keine Sicherung').waitFor();
   assert.ok(await app.button('CSV exportieren').isDisabled());
@@ -40,17 +40,17 @@ onBoth('the demo plan shows its routines with an estimate and survives a reload'
   const { page } = app;
   await app.click('Demo-Plan laden');
   await page.getByRole('status').filter({ hasText: 'Plan „Demo-Plan“ geladen' }).waitFor();
-  const long = app.button(/^Ganzkörper \(lang\)/);
-  const short = app.button(/^Ganzkörper \(kurz\)/);
-  assert.match(await long.textContent(), /ca\. 50 Min\./);
-  assert.match(await short.textContent(), /ca\. 25 Min\./);
-  assert.equal(await long.getAttribute('aria-pressed'), 'true');
+  const long = app.routine(/^Ganzkörper \(lang\)/);
+  const short = app.routine(/^Ganzkörper \(kurz\)/);
+  assert.match(await long.locator('..').textContent(), /ca\. 50 Min\./);
+  assert.match(await short.locator('..').textContent(), /ca\. 25 Min\./);
+  assert.equal(await long.isChecked(), true);
   await short.click();
-  assert.equal(await short.getAttribute('aria-pressed'), 'true');
-  assert.equal(await long.getAttribute('aria-pressed'), 'false');
+  assert.equal(await short.isChecked(), true);
+  assert.equal(await long.isChecked(), false);
   await app.reload();
   await page.getByText('Demo-Plan', { exact: true }).waitFor();
-  assert.equal(await app.button(/^Ganzkörper/).count(), 2);
+  assert.equal(await app.routine(/^Ganzkörper/).count(), 2);
 });
 
 appTest('an invalid plan file names its errors and changes nothing', async (app) => {
@@ -75,7 +75,7 @@ appTest('an invalid plan file names its errors and changes nothing', async (app)
 appTest('replacing a plan asks first; the demo plan is only offered without one', async (app) => {
   const { page } = app;
   await app.seed({ plan: demoPlan() });
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.chooseFile('Plan importieren', 'plan.json', otherPlan());
   const dialog = page.getByRole('dialog', { name: 'Plan ersetzen?' });
   await dialog.getByText('„Demo-Plan“ wird durch „Zweitplan“ ersetzt').waitFor();
@@ -86,7 +86,7 @@ appTest('replacing a plan asks first; the demo plan is only offered without one'
   await page.getByText('Zweitplan', { exact: true }).waitFor();
   assert.equal(await app.button('Demo-Plan laden').count(), 0);
   await app.tab('Training');
-  assert.equal(await app.button(/^Tag A/).count(), 1);
+  assert.equal(await app.routine(/^Tag A/).count(), 1);
 });
 
 appTest('the start button comes before the hints, however many there are', async (app) => {

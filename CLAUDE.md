@@ -24,10 +24,11 @@ Pure modules (no DOM, no storage; tested):
 Rest:
 
 - `app.js` state, persistence, rendering the tab, service worker
+- `theme.js` look (dark, light, automatic) and colour of this device; a classic script run before the stylesheet
 - `db.js` IndexedDB
 - `types.js` JSDoc typedefs for the data (nothing imports it at runtime)
 - `sw.js` offline cache; `version.js` build number; `scripts/stamp-sw.js`
-- `ui/` views: `home`, `workout`, `stats`, `history`, `data`, `plan` (editor)
+- `ui/` views: `home`, `workout`, `stats`, `history`, `data` (settings), `plan` (editor)
 - `ui/` shared: `dom` (h, patch, dialogs, holding a button), `motion` (every scripted animation), `parts`
   (set fields, wording), `actions` (import, backup, new plan), `picker`, `chart`, `figure` + `body` (path
   data), `share`, `timer`
@@ -48,18 +49,34 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
 - Every write goes through `write()` in `app.js`, so that a failure is shown.
 - Every change to the running workout goes through `changed()` in `ui/workout.js` (or calls `dropToastAction()`),
   or an older „Rückgängig“ would overwrite it.
+- Which block of the running workout is open is derived (`openIndex`: `ui.shown`, a finished block opened by
+  hand, else the one with the next set). A change that can move it goes through `moveOn()` or `glideBlocks()`,
+  which also keep the place on screen; keep the affected block open with `openBlock()`.
 - `set.own` marks values set by hand in the running workout; `dropOwnMarks` keeps it out of files and history.
 - `shareFile`, the file picker and the `shortcuts://` timer links must run directly inside the tap: no
   `await` before them, or iOS ignores them.
 - The Content Security Policy is strict: no inline script, no inline style, no `style` attribute. Draw
   variable sizes with SVG attributes, classes or custom properties (`h('i', { vars: { '--share': 0.3 } })`).
-- Colours, shadows and radii are variables at the top of `style.css`. `color-mix` only inside `@supports`:
-  with `var()` in it, a fallback in the same rule does not work.
+- Colours, shadows and radii are variables at the top of `style.css`, once per look; no colour further down.
+  `tests/colors.test.js` checks their contrasts. `color-mix` only inside `@supports`: with `var()` in it, a
+  fallback in the same rule does not work.
 - Animations only follow what has already happened. Scripted ones go through `animate()` in `ui/motion.js`,
   which respects reduced motion, and leave nothing behind. `patch()` keeps elements, so CSS transitions work
   across renders and `@keyframes` run only for new elements.
 - Views return new nodes on every render and `patch()` morphs them into the page. Keep `data-key` stable,
   and keep state outside of closures that must survive a render (focus and caret do).
+- A detail view starts with `backBar()` of `ui/parts.js`; `nav.js` decides where it leads. Do not add classes to
+  elements inside `<main>` from outside, the next `patch()` removes them.
+- `#bottom` (rest timer, toast, tab bar) floats over `main`; `--bar-space` in `style.css` is what it covers. Never
+  `position: fixed` there. `main` keeps that as padding and scroll padding; code that compares positions with
+  main's lower edge subtracts it (`viewBottom()` in `ui/motion.js`).
+- Lists are groups: `group()` of `ui/parts.js`, or `.rows` with `.nav-row` buttons; `chevron()` where a row leads on,
+  `fieldRow()` for one short value. Lists that fill in parts round their own rows (`.months`).
+- One of a few side by side is `segmented()` of `ui/parts.js`, or radios in `.segmented`.
+- A number with − and + is `stepperRow()` of `ui/parts.js`, in the workout, the history and the plan editor.
+- Rows that `glideItems()` (`ui/motion.js`) moves carry `data-glide`, a name that stays with the item, unlike
+  the positional `data-key`. An element around another takes it along, so all places are measured before anything
+  moves.
 - Every new file of the app goes into the precache list in `sw.js`.
 - Texts shown to the user are German.
 - Real plans and training data never enter the repository. Tests use invented numbers only.

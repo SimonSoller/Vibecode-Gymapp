@@ -20,7 +20,7 @@ onBoth('back goes up one level at a time, through every level', async (app) => {
   await app.back();
   await atHeading(app, 'Auswertung');
 
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   await app.button(/^Ganzkörper \(lang\)/).click();
   await app.button(/^Kniebeuge 3 Sätze/).click();
@@ -30,7 +30,7 @@ onBoth('back goes up one level at a time, through every level', async (app) => {
   await app.back();
   await atHeading(app, 'Plan bearbeiten');
   await app.back();
-  await atHeading(app, 'Daten');
+  await atHeading(app, 'Einstellungen');
 });
 
 appTest('back links and a tap on the open tab return to the list without adding history', async (app) => {
@@ -38,22 +38,22 @@ appTest('back links and a tap on the open tab return to the list without adding 
   const round = async () => {
     await app.tab('Verlauf');
     await app.button(/19\.03\.2026/).click();
-    await app.click('‹ Verlauf');
+    await app.click('Verlauf', app.main());
     await atHeading(app, 'Verlauf');
     await app.button(/19\.03\.2026/).click();
     await atHeading(app, 'Ganzkörper (kurz)');
     await app.tab('Verlauf');
     await app.tab('Auswertung');
     await app.button(/^Kniebeuge /).click();
-    await app.click('‹ Auswertung');
+    await app.click('Auswertung', app.main());
     await atHeading(app, 'Auswertung');
-    await app.tab('Daten');
+    await app.tab('Einstellungen');
     await app.click('Plan bearbeiten');
     await app.button(/^Ganzkörper \(lang\)/).click();
     await app.button(/^Kniebeuge 3 Sätze/).click();
     await atHeading(app, 'Kniebeuge');
-    await app.tab('Daten'); // three levels up at once
-    await atHeading(app, 'Daten');
+    await app.tab('Einstellungen'); // three levels up at once
+    await atHeading(app, 'Einstellungen');
     await app.tab('Training');
   };
   await round();
@@ -87,7 +87,7 @@ onBoth('going back restores the scroll position of the list', async (app) => {
   // The 40th row: long lists may be filled in two steps.
   const target = app.button(/08\.02\.2026/);
   await target.waitFor();
-  assert.equal(await app.page.getByRole('listitem').count(), 45);
+  assert.equal(await app.trainings().count(), 45);
   await target.scrollIntoViewIfNeeded();
   const top = await app.scrollTop();
   assert.ok(top > 200, `the list is scrolled (${top})`);
@@ -98,7 +98,7 @@ onBoth('going back restores the scroll position of the list', async (app) => {
   await atHeading(app, 'Verlauf');
   assert.equal(await app.scrollTop(), top);
   await target.click();
-  await app.click('‹ Verlauf');
+  await app.click('Verlauf', app.main());
   await atHeading(app, 'Verlauf');
   assert.equal(await app.scrollTop(), top);
 });

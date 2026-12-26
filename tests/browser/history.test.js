@@ -29,8 +29,8 @@ onBoth('the list and the detail of an exercise show the computed numbers', async
   await stats(app);
   const overview = await text(app.main());
   assert.match(overview, /3 Trainings 2 in 4 Wochen 1 Bestleistung zuletzt/);
-  assert.match(await text(app.button(/^Kniebeuge /)), /^Kniebeuge 32,5 kg × 8 vor 7 Tagen ↗ \+54 %$/);
-  assert.match(await text(app.button(/^Liegestütz /)), /^Liegestütz - × 12 vor 2 Wochen Neu$/);
+  assert.match(await text(app.button(/^Kniebeuge /)), /^Kniebeuge 32,5 kg × 8 vor 7 Tagen ↗ \+54 % ›$/);
+  assert.match(await text(app.button(/^Liegestütz /)), /^Liegestütz - × 12 vor 2 Wochen Neu ›$/);
 
   await openStats(app, 'Kniebeuge');
   await page.getByText('3 Trainings · zuletzt vor 7 Tagen').waitFor();
@@ -54,7 +54,7 @@ onBoth('the list and the detail of an exercise show the computed numbers', async
   await page.getByText('450 kg', { exact: true }).first().waitFor();
   assert.match(await text(app.main()), /450 kg 08\.02\.2026/);
 
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await openStats(app, 'Liegestütz');
   const push = await text(app.main());
   assert.match(push, /Maximalkraft 72,8 kg 06\.03\.2026/);
@@ -65,6 +65,7 @@ onBoth('the list and the detail of an exercise show the computed numbers', async
 appTest('muscle card: periods, figure, list and untrained muscles', async (app) => {
   const { page } = app;
   await stats(app);
+  await app.click('Muskeln');
   // Four weeks, four weeks of history: Quadrizeps 4 sets / 4, Brust 2 / 4, secondary muscles half.
   const figure = page.getByRole('img', { name: /^Körperfigur/ });
   assert.equal(await figure.getAttribute('aria-label'), 'Körperfigur, Sätze pro Woche je Muskel, 4 Wochen: '
@@ -101,9 +102,11 @@ appTest('muscle card: periods, figure, list and untrained muscles', async (app) 
 appTest('the figure is coloured relative to the most trained muscle of the period', async (app) => {
   const { page } = app;
   await stats(app);
+  await app.click('Muskeln');
   const figure = page.getByRole('img', { name: /^Körperfigur/ });
   // Fill of a muscle next to the accent colour, as the browser computes both.
-  const colours = (muscle) => figure.locator(`[data-muscle="${muscle}"]`).first().evaluate((path) => {
+  const colours = (muscle) => figure.locator(`[data-muscle="${muscle}"]`).first().evaluate(async (path) => {
+    await Promise.all(path.getAnimations().map((a) => a.finished));
     const probe = document.body.appendChild(document.createElement('i'));
     probe.style.color = 'var(--accent)';
     const accent = getComputedStyle(probe).color;
@@ -124,6 +127,7 @@ appTest('the figure is coloured relative to the most trained muscle of the perio
 appTest('a period without trainings has no legend for the figure', async (app) => {
   const { page } = app;
   await stats(app, sessions().slice(0, 1)); // 40 days ago
+  await app.click('Muskeln');
   await page.getByText('In diesem Zeitraum hast du nicht trainiert.').waitFor();
   assert.equal(await page.getByText(/bis .* pro Woche/).count(), 0);
   await app.click('Gesamt', page.getByRole('group', { name: 'Zeitraum wählen' }));
@@ -146,8 +150,10 @@ appTest('an own muscle choice is kept and can go back to automatic', async (app)
   await app.tab('Auswertung');
   await openStats(app, 'Kniebeuge');
   await page.getByText('Quadrizeps · mit: Waden', { exact: true }).waitFor();
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
+  await app.click('Muskeln');
   assert.match(await page.getByRole('img', { name: /^Körperfigur/ }).getAttribute('aria-label'), /Waden 0,5/);
+  await app.click('Übungen');
   await openStats(app, 'Kniebeuge');
   await app.click('Ändern');
   await app.click('Automatisch');
@@ -160,10 +166,13 @@ onBoth('a past training can be corrected, and the evaluation follows', async (ap
   await app.tab('Verlauf');
   const list = await page.getByRole('listitem').allInnerTexts();
   assert.deepEqual(list.map((t) => t.replace(/\s+/g, ' ').trim()), [
-    'Fr., 13.03.2026 · Ganzkörper (kurz) 10:00 Uhr · 45 min · 2 Sätze',
-    'Fr., 06.03.2026 · Ganzkörper (kurz) 10:00 Uhr · 45 min · 4 Sätze · 80 kg',
-    'So., 08.02.2026 · Ganzkörper (kurz) 10:00 Uhr · 45 min · 3 Sätze',
+    'März 2026 2 Trainings',
+    'Fr., 13.03. · Ganzkörper (kurz) 45 min · 2 Sätze · Kniebeuge ›',
+    'Fr., 06.03. · Ganzkörper (kurz) 45 min · 4 Sätze · Kniebeuge, Liegestütz ›',
+    'Februar 2026 1 Training',
+    'So., 08.02. · Ganzkörper (kurz) 45 min · 3 Sätze · Kniebeuge ›',
   ]);
+  await page.getByRole('button', { name: 'Fr., 06.03.2026, Ganzkörper (kurz), 45 min · 4 Sätze, Kniebeuge, Liegestütz' }).waitFor();
   await app.button(/13\.03\.2026/).click();
   await page.getByRole('heading', { name: 'Zusammenfassung' }).waitFor();
   await app.button(/^Satz 1 bearbeiten: 32,5 kg × 8/).click();
@@ -206,14 +215,14 @@ appTest('sets and trainings can be deleted after asking', async (app) => {
   await page.getByRole('dialog', { name: 'Training löschen?' }).waitFor();
   await app.answer('Löschen');
   await app.heading('Verlauf').waitFor();
-  assert.equal(await page.getByRole('listitem').count(), 2);
+  assert.equal(await app.trainings().count(), 2);
   await app.button(/06\.03\.2026/).click();
   await app.click('Training löschen');
   await app.answer('Löschen');
   await app.heading('Verlauf').waitFor();
   await app.reload();
   await app.tab('Verlauf');
-  assert.equal(await page.getByRole('listitem').count(), 1);
+  assert.equal(await app.trainings().count(), 1);
 });
 
 appTest('deleting all trainings needs two confirmations and keeps plan and running workout', async (app) => {
@@ -221,15 +230,15 @@ appTest('deleting all trainings needs two confirmations and keeps plan and runni
   await app.seed({ sessions: sessions() });
   await app.start('Ganzkörper (kurz)');
   await app.check('Kniebeuge', 'Satz 1');
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Alle Trainings löschen');
   await page.getByText('3 Trainings werden gelöscht.').waitFor();
   await app.answer('Weiter');
   await page.getByRole('dialog', { name: 'Wirklich endgültig löschen?' }).waitFor();
   await app.answer('Abbrechen');
   await app.tab('Verlauf');
-  assert.equal(await page.getByRole('listitem').count(), 3);
-  await app.tab('Daten');
+  assert.equal(await app.trainings().count(), 3);
+  await app.tab('Einstellungen');
   await app.click('Alle Trainings löschen');
   await app.answer('Weiter');
   await app.answer('Endgültig löschen');
@@ -251,7 +260,7 @@ appTest('one training gives best marks but no curve; the second one does', async
   assert.equal(await page.getByRole('group', { name: 'Kurve wählen' }).count(), 0);
   assert.equal(await page.getByRole('img', { name: / von .* bis / }).count(), 0);
   assert.match(await text(app.main()), /Bestleistungen Maximalkraft 72,8 kg/);
-  await app.click('‹ Auswertung');
+  await app.click('Auswertung', app.main());
   await openStats(app, 'Kniebeuge');
   await page.getByRole('img', { name: /^Maximalkraft von / }).waitFor();
   assert.equal(await page.getByText('Ab dem zweiten Training').count(), 0);

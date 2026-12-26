@@ -22,7 +22,7 @@ const tap = async (app, locator) => app.page.mouse.click(...await centre(locator
 appTest('a double tap on „‹ Auswertung“ opens nothing', { clock: 'install' }, async (app) => {
   await app.seed({ sessions: sessions() });
   // Low enough that the list can be scrolled until a row lies where the back link will be.
-  await app.page.setViewportSize({ width: 390, height: 300 });
+  await app.page.setViewportSize({ width: 390, height: 390 });
   await app.tab('Auswertung');
   const row = app.button(/^Kniebeuge /);
   await row.evaluate((el) => el.scrollIntoView({ block: 'start' }));
@@ -31,7 +31,7 @@ appTest('a double tap on „‹ Auswertung“ opens nothing', { clock: 'install'
   await app.page.mouse.click(...at);
   await app.heading('Kniebeuge').waitFor();
   await pause(app);
-  const back = await centre(app.button('‹ Auswertung'));
+  const back = await centre(app.button('Auswertung', app.main()));
   await app.page.mouse.click(...back);
   await app.heading('Auswertung').waitFor();
   await app.page.mouse.click(...back);
@@ -45,7 +45,7 @@ appTest('a double tap on „‹ Auswertung“ opens nothing', { clock: 'install'
 appTest('a double tap on „Training starten“ checks nothing', { clock: 'install' }, async (app) => {
   const { page } = app;
   await app.seed({ sessions: sessions() });
-  await app.page.setViewportSize({ width: 390, height: 330 });
+  await app.page.setViewportSize({ width: 390, height: 390 });
   // Where the first check button of the workout will be.
   await app.start('Ganzkörper (kurz)');
   const target = await centre(app.button('Aufwärmsatz abhaken').first());
@@ -81,11 +81,11 @@ appTest('a tap right after a tap on the tab bar counts', { clock: 'install' }, a
   await pause(app); // the one this tap inside the page started
   await tap(app, app.button('Training', bar));
   await app.heading('Training').waitFor();
-  const short = app.button(/^Ganzkörper \(kurz\)/);
-  await tap(app, app.button(/^Ganzkörper \(lang\)/));
-  assert.equal(await short.getAttribute('aria-pressed'), 'false');
+  const short = app.routine(/^Ganzkörper \(kurz\)/);
+  await tap(app, app.routine(/^Ganzkörper \(lang\)/));
+  assert.equal(await short.isChecked(), false);
   await tap(app, short);
-  assert.equal(await short.getAttribute('aria-pressed'), 'true');
+  assert.equal(await short.isChecked(), true);
   // Also when the tab bar leads back from a detail to its list.
   await tap(app, app.button('Verlauf', bar));
   await app.heading('Ganzkörper (kurz)').waitFor();
@@ -138,7 +138,7 @@ appTest('a finished workout does not come back when the app is hidden at once', 
   await tapWhileHiding(app, app.button('Beenden', app.dialog()), 'Zusammenfassung');
   await reopened(app);
   await app.tab('Verlauf');
-  assert.equal(await app.page.getByRole('listitem').count(), 1);
+  assert.equal(await app.trainings().count(), 1);
 });
 
 appTest('a discarded workout does not come back when the app is hidden at once', { clock: 'real' }, async (app) => {
@@ -150,7 +150,7 @@ appTest('a discarded workout does not come back when the app is hidden at once',
 
 appTest('a replaced workout does not come back when the app is hidden at once', { clock: 'real' }, async (app) => {
   await running(app);
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.chooseFile('Sicherung wiederherstellen', 'backup.json', backupFile());
   await tapWhileHiding(app, app.button('Überschreiben', app.dialog()), 'Sicherung wiederhergestellt');
   await app.tab('Training');

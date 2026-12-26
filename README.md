@@ -9,25 +9,25 @@ Läuft ab iOS 15.4 und ab Chrome 98.
 1. In Safari <https://simonsoller.github.io/Vibecode-Gymapp/> öffnen.
 2. **Teilen → Zum Home-Bildschirm** wählen.
 3. Die App ab jetzt nur über das Symbol öffnen, denn Safari und die installierte App haben getrennte Speicher.
-4. Unter **Daten** eine `plan.json` importieren, den Demo-Plan laden oder einen eigenen Plan erstellen.
+4. Unter **Einstellungen** eine `plan.json` importieren, den Demo-Plan laden oder einen eigenen Plan erstellen.
 
 ## Auf Android installieren
 
 1. In Chrome <https://simonsoller.github.io/Vibecode-Gymapp/> öffnen.
 2. **⋮ → Zum Startbildschirm hinzufügen → Installieren** wählen. „Verknüpfung erstellen“ reicht nicht, denn viele Launcher zeigen nur installierte Apps.
-3. Unter **Daten** eine `plan.json` importieren, den Demo-Plan laden oder einen eigenen Plan erstellen.
+3. Unter **Einstellungen** eine `plan.json` importieren, den Demo-Plan laden oder einen eigenen Plan erstellen.
 
 ## Plan ändern
 
-Unter **Daten → Plan bearbeiten** lassen sich Routinen, Übungen, Sätze, Pausen und Gewichtsschritte ändern, eigene Übungen auch mitten im Training hinzufügen. Der Verlauf bleibt dabei erhalten.
+Unter **Einstellungen → Plan bearbeiten** (oder auf der Startseite **Bearbeiten** neben dem Plannamen) lassen sich Routinen, Übungen, Sätze, Pausen und Gewichtsschritte ändern, eigene Übungen auch mitten im Training hinzufügen. Der Verlauf bleibt dabei erhalten.
 
 ## Zwei Geräte
 
-Jedes Gerät hat eigene Daten, einen automatischen Abgleich gibt es nicht. Zum Übernehmen neuer Trainings auf dem einen Gerät **Daten → Sicherung erstellen**, die Datei auf das andere bringen und dort **Daten → Trainings importieren**. Korrekturen, Löschungen und der Plan werden dabei nicht übertragen.
+Jedes Gerät hat eigene Daten, einen automatischen Abgleich gibt es nicht. Zum Übernehmen neuer Trainings auf dem einen Gerät **Einstellungen → Sicherung erstellen**, die Datei auf das andere bringen und dort **Einstellungen → Trainings importieren**. Korrekturen, Löschungen und der Plan werden dabei nicht übertragen.
 
-Wird das Symbol gelöscht, sind auch die Daten weg. Unter **Daten → Sicherung erstellen** lässt sich jederzeit eine Sicherungsdatei ablegen; die App erinnert von Zeit zu Zeit daran.
+Wird das Symbol gelöscht, sind auch die Daten weg. Unter **Einstellungen → Sicherung erstellen** lässt sich jederzeit eine Sicherungsdatei ablegen; die App erinnert von Zeit zu Zeit daran.
 
-Für Tipps zum Training lässt sich unter **Daten → Für KI teilen** eine Textdatei mit Plan und Trainings an eine KI der Wahl schicken.
+Für Tipps zum Training lässt sich unter **Einstellungen → Für KI teilen** eine Textdatei mit Plan und Trainings an eine KI der Wahl schicken.
 
 ## Entwicklung
 

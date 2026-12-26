@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { appTest, daysAgo, demoPlan, onBoth, training } from './helpers.js';
 
 const toRoutine = async (app, name) => {
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   await app.button(new RegExp(`^${name.replace(/[()]/g, '\\$&')}`)).click();
   await app.heading(name).waitFor();
@@ -74,7 +74,7 @@ onBoth('routine actions: move, superset, alternatives, replace, add, remove', as
 appTest('routines: add, rename, copy, move, delete; the plan can be renamed', async (app) => {
   const { page } = app;
   await app.seed();
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   const routines = async () => (await app.button(/Min\./).allInnerTexts()).map((t) => t.split('\n')[0]);
   await app.field('Name des Plans').fill('Plan Probe');
@@ -99,7 +99,7 @@ appTest('routines: add, rename, copy, move, delete; the plan can be renamed', as
   await routineAction(/^Routine kopieren/);
   await page.getByRole('status').filter({ hasText: 'Kopie angelegt' }).waitFor();
   await routineAction(/^Nach oben/);
-  await app.click('‹ Plan');
+  await app.click('Plan', app.main());
   assert.deepEqual(await routines(), ['Ganzkörper (lang)', 'Arme', 'Ganzkörper (kurz)', 'Arme (Kopie)']);
   await app.button(/^Arme \d/).click();
   await routineAction(/^Nach unten/);
@@ -110,7 +110,7 @@ appTest('routines: add, rename, copy, move, delete; the plan can be renamed', as
   await app.heading('Plan bearbeiten').waitFor();
   await page.getByRole('button', { name: /^Arme \d/ }).waitFor({ state: 'detached' });
   assert.deepEqual(await routines(), ['Ganzkörper (lang)', 'Ganzkörper (kurz)', 'Arme (Kopie)']);
-  await app.click('‹ Daten');
+  await app.click('Einstellungen', app.main());
   await page.getByText('Plan Probe', { exact: true }).waitFor();
 });
 
@@ -149,11 +149,12 @@ appTest('exercise fields: steppers, typing, choices, and the workout uses them',
   await app.click('Wiederholungen');
   assert.deepEqual([await value('Wiederholungen von'), await value('Wiederholungen bis')], ['8', '12']);
 
-  await app.click('‹ Ganzkörper (lang)');
+  await app.click('Ganzkörper (lang)', app.main());
   await page.getByText('4 Sätze · 8–12 Wdh · Pause 1:15').waitFor();
   await app.reload();
   await app.tab('Training');
   await app.start('Ganzkörper (lang)');
+  await app.show('Curl stehend');
   assert.equal(await app.field('Notiz', app.exercise('Curl stehend')).inputValue(), 'Ellbogen am Körper');
   assert.deepEqual((await app.sets('Curl stehend')).map((s) => s.split(', Ziel')[0]),
     ['Aufwärmsatz: 4,5 kg × 5', 'Satz 1: 7,5 kg × 8', 'Satz 2: 7,5 kg × 8', 'Satz 3: 7,5 kg × 8', 'Satz 4: 7,5 kg × 8']);
@@ -204,9 +205,9 @@ appTest('weight lists, sets per routine, fixed kind with history and removing an
   await page.getByText('Gilt in allen Routinen').waitFor();
   await step(app, 'Sätze in dieser Routine', 'verringern');
   assert.equal(await app.field('Sätze in dieser Routine').inputValue(), '2');
-  await app.click('‹ Ganzkörper (lang)');
+  await app.click('Ganzkörper (lang)', app.main());
   await page.getByRole('button', { name: /^Kabelrudern 2 Sätze/ }).waitFor();
-  await app.click('‹ Plan');
+  await app.click('Plan', app.main());
   await app.button(/^Ganzkörper \(kurz\)/).click();
   await page.getByRole('button', { name: /^Kabelrudern 2 Sätze/ }).waitFor();
 
@@ -216,11 +217,11 @@ appTest('weight lists, sets per routine, fixed kind with history and removing an
   for (const name of ['Körpergewicht', 'Mit Unterstützung', 'Sekunden']) await disabled(app, name);
   assert.equal(await app.button('Aus dem Plan entfernen').count(), 0, 'it is used in routines');
 
-  await app.click('‹ Ganzkörper (kurz)');
-  await app.click('‹ Plan');
+  await app.click('Ganzkörper (kurz)', app.main());
+  await app.click('Plan', app.main());
   await app.button(/^Ganzkörper \(lang\)/).click();
   await act(app, 'Bizepscurl', 'Aus Routine entfernen');
-  await app.click('‹ Plan');
+  await app.click('Plan', app.main());
   await app.unfold('Alle Übungen im Plan (7)');
   await app.button(/^Bizepscurl nicht verwendet/).click();
   await app.click('Aus dem Plan entfernen');
@@ -235,7 +236,7 @@ appTest('a plan at its limits offers nothing more', async (app) => {
   const routines = Array.from({ length: 50 }, (_, i) => (
     { id: `r${i}`, name: `R${i}`, blocks: i ? [{ slots: [{ exerciseId: 'x0' }] }] : Array(50).fill(block) }));
   await app.seed({ plan: { schemaVersion: 1, name: 'Voll', exercises, routines } });
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   await disabled(app, 'Routine hinzufügen');
   await app.button(/^R0 /).click();
@@ -263,6 +264,6 @@ appTest('an own plan from scratch, and the editor is locked during a workout', a
   await app.tab('Training');
   await app.start();
   assert.equal((await app.sets('Testzug')).length, 3);
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await disabled(app, 'Plan bearbeiten');
 });

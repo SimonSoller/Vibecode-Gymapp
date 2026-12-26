@@ -43,9 +43,10 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 
 ### Aktives Training
 - Gesamtzeit oben fixiert, darunter ein schmaler Balken mit dem Anteil der erledigten Arbeitssätze. Anzeige nach Blöcken, Supersätze zusammengefasst.
+- Nur ein Block ist offen: der mit dem nächsten Satz. Die anderen sind je Übung eine Zeile mit runder Marke (Haken oder Zahl der offenen Arbeitssätze), Name und einer Zeile dazu: erledigt die Arbeitssätze, begonnen „1 von 3 Sätzen · 30 kg × 9“, unberührt „3 Sätze · 30 kg × 9“, ohne Gewicht „3 Sätze · 8–12 Wdh“; „★ Bestwert“ bleibt sichtbar. Ein Tipp auf eine solche Zeile öffnet ihren Block; hat er offene Sätze, ist sein erster der nächste. Ein erledigter Block, zum Nachsehen geöffnet, ändert daran nichts und klappt über seine Überschrift wieder zu. Sind alle Arbeitssätze eines Blocks abgehakt, halten ausgelassene Aufwärmsätze ihn nicht offen. Sind alle erledigt, ist alles zugeklappt. Das ist nur Anzeige und wird nicht gespeichert.
 - Eingabe von Gewicht, Wiederholungen (oder Sekunden) und RIR (`0`, `1`, `2+`) über große Tasten. Plus oder Minus gedrückt halten zählt schnell weiter. Ein Tipp auf „RIR ?“ erklärt den Begriff.
 - Jeder Satz zeigt die Werte vom letzten Mal; sind sie unverändert, genügt ein Tipp auf den Haken.
-- Antippen eines Satzes öffnet die Felder zum Ändern, samt „Vorher“-Wert (z. B. `10 kg × 11 @ 1 RIR`). Von selbst öffnet sich nichts.
+- Antippen eines Satzes öffnet die Felder zum Ändern, samt „Vorher“-Wert (z. B. `10 kg × 11 @ 1 RIR`). Die Felder öffnen sich nie von selbst; klappt der Block zu, schließen sie sich.
 - Die Empfehlung steht als Vorschlag am Satz und lässt sich mit einem Tipp übernehmen. Das gilt für diesen Satz und die späteren offenen, deren Gewicht oder Wiederholungen nicht von Hand eingestellt wurden (mitgezogene Gewichte, vorausgefüllte Werte und übernommene Vorschläge zählen nicht; die Merkung `own` steht nur im laufenden Training, nicht in Verlauf oder Exporten). Beim ersten Mal ohne Gewicht steht am ersten offenen Satz „Erstes Mal: Gewicht schätzen“.
 - Nach einer Pause steht unter der Übung, wie lange sie her ist und was das bedeutet („Zuletzt vor 40 Tagen: erst einmal wiederholen“, ab 60 Tagen in Monaten).
 - Aufwärmsätze sind markiert und zählen nicht für Progression oder Auswertung. Gewicht und Wiederholungen schlägt die App vor (siehe „Aufwärmsätze“).
@@ -56,6 +57,7 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Nach „Vorschlag übernehmen“ und nach dem Entfernen eines Satzes bietet eine Meldung etwa 6 Sekunden lang „Rückgängig“ an. Jede weitere Änderung, der Pausentimer, ein Ansichtswechsel oder eine neue Meldung nehmen das Angebot weg.
 - „Beenden“ ist erst dann in der Akzentfarbe, wenn alle Arbeitssätze abgehakt sind. An erledigten Sätzen trägt nur der Haken die Farbe.
 - „⋯“ neben jeder Übung zeigt nur, was gerade geht; eine Zeile unter dem Titel sagt, warum etwas fehlt:
+  - „Auswertung ansehen“ (sobald es eine gibt) öffnet die Übung auf dem Tab „Auswertung“; das Training läuft weiter, „Zurück“ führt wieder hin.
   - „Satz hinzufügen“ und „Satz entfernen“ (den letzten offenen Arbeitssatz; einer bleibt immer).
   - „Andere Übung nehmen“, etwa wenn das Gerät besetzt ist, solange kein Satz der Übung abgehakt ist. Die bisherige bleibt als Alternative wählbar.
   - „Aufwärmsatz hinzufügen“ (bis 5) und „Aufwärmsatz entfernen“, solange kein Arbeitssatz abgehakt ist. Die Vorschläge richten sich nach der neuen Anzahl; erledigte und von Hand geänderte Sätze behalten ihre Werte.
@@ -68,16 +70,18 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 ### Pausentimer
 - **iPhone:** läuft über den Timer des Systems, denn eine Web-App kann dort weder vibrieren noch sich bei gesperrtem Bildschirm melden.
 - Beim Abhaken eines Arbeitssatzes startet die App den Kurzbefehl „Pausentimer“ und übergibt die Pause der Übung in Sekunden. Nach dem letzten Satz startet kein Timer.
-- Den Kurzbefehl legt man einmal selbst an. Unter „Daten“ stehen ein Testknopf und „Anleitung zum Einrichten“: sechs Schritte, Hilfe bei Fehlern und ein Knopf, der einen leeren Kurzbefehl öffnet (`shortcuts://create-shortcut`). Ohne den Kurzbefehl meldet iOS nach jedem Satz einen Fehler.
+- Den Kurzbefehl legt man einmal selbst an. Unter „Einstellungen“ stehen ein Testknopf und „Anleitung zum Einrichten“: sechs Schritte, Hilfe bei Fehlern und ein Knopf, der einen leeren Kurzbefehl öffnet (`shortcuts://create-shortcut`). Ohne den Kurzbefehl meldet iOS nach jedem Satz einen Fehler.
 - iOS wechselt dabei zur Kurzbefehle-App. Einen laufenden Timer kann die App nicht anhalten.
 - **Android und andere:** Countdown über der Tab-Leiste mit einem Balken, der abläuft, am Ende Vibration und Hinweis. Das klappt nur bei geöffneter App und eingeschaltetem Bildschirm.
 - Im Training bleibt der Bildschirm per Wake Lock an, soweit das System es unterstützt.
 
 ### Auswertung
 - Übersicht aller je gemachten Übungen, auch solcher, die nicht mehr im Plan stehen: bester Satz des letzten Trainings, Trend gegenüber dem Stand vor bis zu 4 Trainings, Mini-Kurve. „Stagniert“ heißt: seit dem Training mit der ersten aktuellen Bestleistung mindestens 4 weitere Trainings der Übung, das letzte davon mindestens 28 Tage später, ohne neue Bestleistung (Gleichstand zählt nicht als neue).
-- Karte „Muskelgruppen“ zwischen Kennzahlen und Übungsliste, für 4 Wochen (28 Tage), 3 Monate (91 Tage) oder Gesamt: oben eine Körperfigur, darunter ein Netzdiagramm mit Rücken, Brust, Rumpf, Schultern, Arme und Beine, gestrichelt dahinter der gleich lange Zeitraum davor (nicht bei „Gesamt“ und nur, wenn darin trainiert wurde). Unter „Im Detail“ Balken je Muskel; die Schulter ist dort in vordere, seitliche und hintere geteilt, der Bauch in geraden und seitlichen.
+- Unter den Kennzahlen wählt man „Übungen“ (die Liste, Vorgabe) oder „Muskeln“; die Wahl bleibt, solange die App läuft.
+- Karte „Muskelgruppen“ unter „Muskeln“, für 4 Wochen (28 Tage), 3 Monate (91 Tage) oder Gesamt: oben eine Körperfigur, darunter ein Netzdiagramm mit Rücken, Brust, Rumpf, Schultern, Arme und Beine, gestrichelt dahinter der gleich lange Zeitraum davor (nicht bei „Gesamt“ und nur, wenn darin trainiert wurde). Unter „Im Detail“ Balken je Muskel; die Schulter ist dort in vordere, seitliche und hintere geteilt, der Bauch in geraden und seitlichen.
   - Körperfigur von vorne und hinten: vier Stufen relativ zum stärksten Muskel des Zeitraums (je ein Viertel seiner Sätze pro Woche), dazu 0 für nicht trainiert; die Legende nennt seinen Wert.
   - Antippen eines Muskels (in der Figur, unter „Im Detail“ oder in „Nicht trainiert“) umrandet ihn und nennt Sätze pro Woche, das letzte Training überhaupt und die Übungen des Zeitraums. Erneutes Antippen hebt die Wahl auf. Ein Tipp knapp daneben nimmt den nächsten Muskel.
+  - Wechselt der Zeitraum oder die Rolle eines Muskels, blenden die Farben der Figur über.
   - Eine kleine Figur ohne Antippen zeigt in der Zusammenfassung eines Trainings und in den Details einer Übung Haupt- und mittrainierte Muskeln. Sie fehlt, wenn nichts erkannt wird.
   - Die Umrisse stammen aus `react-native-body-highlighter` (MIT, Hinweis in `ui/body.js`).
   - Gezählt werden erledigte Arbeitssätze pro Woche: Hauptmuskel 1, mittrainierter Muskel 0,5. Je Bereich zählt eine Übung nur mit ihrem höchsten Gewicht, nicht mit der Summe ihrer Muskeln.
@@ -88,24 +92,30 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Ohne jeden Körpergewichtseintrag gibt es bei Übungen mit Körpergewicht oder Unterstützung nur Gewicht und Wiederholungen, keinen Trend.
 
 ### Verlauf
-- Liste vergangener Trainings mit Details.
+- Liste vergangener Trainings mit Details, je Monat eine Überschrift mit der Zahl der Trainings. Eine Zeile zeigt Wochentag, Datum und Routine (höchstens zwei Zeilen), darunter in höchstens zwei Zeilen Dauer, Sätze und die Übungen (ohne Zusätze in Klammern, ohne Doppelte). Uhrzeit und Körpergewicht stehen nur im Training.
+- Im Training führt jede Übung (in der Zusammenfassung und über ihren Sätzen, mit „›“) zu ihrer Auswertung.
 - Jedes Training zeigt eine Zusammenfassung (nach dem Beenden direkt sichtbar): Gesamtvolumen, Veränderung zum letzten Training derselben Routine, neue Bestleistungen und je Übung den besten Satz mit Vergleich zum vorigen Mal. Spätere Trainings ändern sie nicht.
 - Sätze, Körpergewicht und Trainings nachträglich korrigieren oder löschen. Ein Hinweis über der ersten Übung sagt, dass man dafür auf den Satz tippt.
 
 ### Zurück
-- Die Wischgeste vom linken Rand (iPhone) und die Zurück-Taste (Android) führen aus einer Übung oder einem Training zurück zur vorigen Ansicht, Listen dabei an die alte Scrollposition. Dafür legt jede geöffnete Detailansicht einen Eintrag im Browserverlauf an, ohne die Adresse zu ändern. Ein Tabwechsel ersetzt nur den aktuellen Eintrag; „‹ Auswertung“, „‹ Verlauf“ und ein Tipp auf den offenen Tab hinterlassen keine doppelten Einträge. Damit ein Doppeltipp auf „‹ Zurück“ oder „Training starten“ nichts öffnet oder abhakt, zählen Tipps in der Ansicht erst 350 ms nach einem solchen Wechsel wieder, auch nach der Wischgeste und der Zurück-Taste. Ein Wechsel über die Tab-Leiste löst diese Pause nicht aus; Scrollen, Tabs und Dialoge sind nie betroffen. Ein laufendes Training bleibt unberührt. Der Plan-Editor geht dabei eine Ebene zurück (Übung → Routine → Plan → „Daten“).
+- In jeder Detailansicht (Übung, Training, Plan-Editor) bleibt der Zurück-Knopf, rund und nur mit einem Pfeil, beim Scrollen oben stehen; ist die Überschrift weggescrollt, steht ihr Text klein in der Mitte der Leiste. Auf den vier Tabs erscheint dann ebenso eine schmale Leiste mit dem Titel. Die Namen „Zurück“, „Auswertung“, „Verlauf“ liest der Screenreader vor.
+- Wurde die Ansicht aus einem anderen Tab geöffnet (Training → Übung, Übung → Training, Startseite → Plan bearbeiten), heißt der Knopf „Zurück“ und führt genau dorthin, samt Scrollposition. Sonst nennt er die Ebene darüber und geht dorthin; so auch nach einem Neuladen oder wenn es die Ansicht nicht mehr gibt.
+- Die Wischgeste vom linken Rand (iPhone) und die Zurück-Taste (Android) führen aus einer Übung oder einem Training zurück zur vorigen Ansicht, Listen dabei an die alte Scrollposition. Dafür legt jede geöffnete Detailansicht einen Eintrag im Browserverlauf an, ohne die Adresse zu ändern. Ein Tabwechsel ersetzt nur den aktuellen Eintrag; „Auswertung“, „Verlauf“ und ein Tipp auf den offenen Tab hinterlassen keine doppelten Einträge. Damit ein Doppeltipp auf „Zurück“ oder „Training starten“ nichts öffnet oder abhakt, zählen Tipps in der Ansicht erst 350 ms nach einem solchen Wechsel wieder, auch nach der Wischgeste und der Zurück-Taste. Ein Wechsel über die Tab-Leiste löst diese Pause nicht aus; Scrollen, Tabs und Dialoge sind nie betroffen. Ein laufendes Training bleibt unberührt. Dieselbe Pause folgt, wenn im Training ein anderer Block aufklappt. Der Plan-Editor geht dabei eine Ebene zurück (Übung → Routine → Plan → „Einstellungen“).
+- Die Tabs merken sich, solange die App läuft, wo sie verlassen wurden, Liste wie offene Detailansicht. Ein laufendes Training zeigt beim Zurückkommen und nach einem Neustart stattdessen den offenen Block unter der Kopfzeile, mit dem nächsten Satz im Bild.
 - Ist ein Dialog offen (Übungsauswahl, „⋯“-Menü, Rückfrage), schließt die Geste nur ihn; Ansicht und Verlauf bleiben, wie sie waren. In der Übungsauswahl führt sie vom Anlegen erst zurück zur Liste. Android schließt Dialoge selbst, sonst geht die App im Browserverlauf wieder vor (`nav.js`); beides hinterlässt keine zusätzlichen Einträge.
 
 ### Plan bearbeiten
-- Unter „Daten → Plan bearbeiten“, ohne Plan „Eigenen Plan erstellen“ (auch auf der Startseite): Die App fragt nach einer ersten Übung und legt „Mein Plan“ mit einer Routine an. Während eines Trainings ist der Editor nicht erreichbar.
+- Unter „Einstellungen → Plan bearbeiten“ oder auf der Startseite mit „Plan bearbeiten“ unter den Routinen, ohne Plan „Eigenen Plan erstellen“ (auch auf der Startseite): Die App fragt nach einer ersten Übung und legt „Mein Plan“ mit einer Routine an. Während eines Trainings ist der Editor nicht erreichbar.
 - **Plan:** Name, die Routinen mit Zahl der Übungen und geschätzter Dauer, „Routine hinzufügen“ (Name, dann erste Übung), eingeklappt alle Übungen des Plans und „Plan als Datei teilen“ (`plan.json`, wieder importierbar).
 - **Routine:** Name, je Block die Übungen mit Sätzen, Bereich und Pause, Supersätze in einem Rahmen, Alternativen als „oder …“. „⋯“ je Übung: nach oben oder unten, Supersatz bilden oder trennen, Alternative hinzufügen oder entfernen, ersetzen, aus der Routine entfernen. „⋯“ im Titel: kopieren, verschieben, löschen.
 - **Übung:** Arbeits- und Aufwärmsätze, Wiederholungen oder Sekunden von/bis, Pause, Gewichtsschritt (eine Gewichtsliste lässt sich durch einen Schritt ersetzen). Gilt in allen Routinen; dort kann eine Routine zusätzlich weniger „Sätze in dieser Routine“ nutzen. Unter „Mehr“: Name, Startgewicht (zählt nur ohne Historie), Steigerung, Belastung, Zählweise und Notiz. Belastung und Zählweise sind fest, sobald ein abgeschlossenes Training die Übung enthält. Nur unbenutzte Übungen lassen sich aus dem Plan entfernen.
 - Jede gültige Änderung wird sofort gespeichert, eine ungültige Eingabe nennt den Grund am Feld und lässt den alten Wert stehen. Die Historie hängt an der Übungs-ID und bleibt beim Bearbeiten erhalten. Nach einem Umbenennen zeigt die Auswertung den neuen Namen ab dem nächsten Training.
 
-### Daten
+### Einstellungen
+- Gruppen mit Zeilen wie in den Einstellungen des Telefons: Darstellung, Trainingsplan, Sicherung, Weitergeben, Pausentimer, Löschen.
+- **Darstellung:** „Dunkel“ (Vorgabe), „Hell“ oder „Automatisch“ (folgt dem System, auch bei offener App) und sechs Farben: Himmelblau (Vorgabe), Türkis, Limette, Orange, Rosa, Violett. Beides gilt nur für dieses Gerät und steht weder in Plan noch Sicherung. Abgehakte Sätze sind bei jeder Farbe grün.
 - Plan importieren, mit Prüfung und verständlicher Fehlermeldung. Vor dem Ersetzen eines Plans wird nachgefragt, weil eigene Änderungen daran verloren gehen.
-- Sicherungsdatei erstellen und wiederherstellen. Vor dem Überschreiben wird nachgefragt. Die Karte nennt das Datum der letzten Sicherung.
+- Sicherungsdatei erstellen und wiederherstellen. Vor dem Überschreiben wird nachgefragt. Die Gruppe nennt das Datum der letzten Sicherung.
 - „Für KI teilen“: eine Textdatei `training-fuer-ki-JJJJ-MM-TT.txt` für eine KI nach Wahl (siehe „Text für eine KI“). Ohne abgeschlossenes Training nicht möglich, zählt nicht als Sicherung.
 - Fehlende Trainings aus einer Datei oder der Sicherung eines anderen Geräts hinzufügen, ohne Plan oder vorhandene Trainings zu ändern (Typ `workout-tracker-history`, sonst aufgebaut wie eine Sicherung).
 - CSV-Export der Historie für eigene Auswertungen.
@@ -258,20 +268,26 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 
 ## 6. Technik
 
-- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `style.css`, `app.js`, `ui/`, `logic.js`, `progression.js`, `plan.js`, `stats.js`, `muscles.js`, `links.js`, `sessions.js`, `types.js` (nur Typbeschreibungen), `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
+- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `theme.js`, `style.css`, `app.js`, `ui/`, `logic.js`, `progression.js`, `plan.js`, `stats.js`, `muscles.js`, `links.js`, `sessions.js`, `types.js` (nur Typbeschreibungen), `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
 - `logic.js` (Trainings, Aufwärmsätze, Anzeige), `progression.js` (Progression), `plan.js` (Plan bearbeiten, eigene Übungen), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen), `formats.js` (Plan-Prüfung, Sicherung, CSV), `aireport.js` (Text für eine KI) und `nav.js` (Zurück-Navigation) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
 - **Mindestversionen:** iOS 15.4 (Safari) und Chrome 98, wegen `structuredClone`, `findLast`, `at`, `Object.hasOwn` und `<dialog>`. Ohne `color-mix` (vor iOS 16.2 und Chrome 111) stuft die Körperfigur die Akzentfarbe über die Deckkraft ab; `overscroll-behavior` (ab iOS 16) ist reiner Komfort. Keine Polyfills.
 - **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.
 - **Service Worker** für den Offline-Betrieb. Ein Update unterbricht nie ein geöffnetes Training; es wird auf der Startseite angeboten oder beim nächsten vollständigen Neustart der App aktiv.
-- `version.js` enthält die Versionsnummer. Sie steigt mit jeder Veröffentlichung und steht unten auf „Daten“.
-- Eine feste Akzentfarbe, das Blau des App-Symbols.
-- Dunkles Design, große Tippflächen, Eingabefelder akzeptieren das Dezimalkomma. Flächen, Schatten und Rundungen sind Variablen am Anfang von `style.css`. Zahlen stehen groß, Einheiten klein und grau.
+- `version.js` enthält die Versionsnummer. Sie steigt mit jeder Veröffentlichung und steht unten auf „Einstellungen“.
+- Listen sind Gruppen: eine Karte je Gruppe, Zeilen mit Haarlinien, ein Pfeil, wo es weitergeht (Routinen mit Haken an der gewählten, Verlauf je Monat, Übungen der Auswertung, Plan-Editor, Übungsauswahl). Ein einzelner kurzer Wert steht in einer Zeile neben seiner Bezeichnung (Körpergewicht). Zahl und Einheit bleiben in einer Zeile.
+- Unten schweben Tab-Leiste und darüber der Pausentimer als Kapseln aus Glas (ohne Weichzeichner oder bei reduzierter Transparenz deckend); der Inhalt läuft darunter durch, am Ende jeder Ansicht bleibt Platz für sie. Meldungen erscheinen darüber, Menüs und Rückfragen als Blatt mit Abstand zum Rand.
+- Flache Flächen, dunkel oder hell, große Tippflächen, Eingabefelder akzeptieren das Dezimalkomma. Farben, Schatten und Rundungen sind Variablen am Anfang von `style.css`; die Farben zur Wahl sind Werte der Tailwind-Palette. Zahlen stehen groß, Einheiten klein und grau. `theme.js` setzt Darstellung und Farbe vor dem ersten Zeichnen.
+- Sätze sind Zeilen der Karte mit Trennlinien, rechts ein runder Haken (leerer Ring, erledigt grün gefüllt). Der nächste und ein geöffneter Satz liegen auf einer hellen Fläche, der nächste hat den Ring in der Akzentfarbe. Im geöffneten Satz steht je Feld eine Zeile: Name links, rechts „− Zahl +“ als eine Kapsel (− und + mindestens 56 × 48 px); ein langer Name bricht daneben in zwei Zeilen um, und wenn auch das nicht reicht (schmales Telefon, große Systemschrift), steht er darüber. Der Plan-Editor und der Satz im Verlauf verwenden dieselbe Zeile. Das gewählte RIR ist in der Akzentfarbe hinterlegt und fett. Alternativen sind ein Umschalter, lange Namen brechen in Kapseln um.
+- Die Kopfzeile des Trainings ist höchstens zwei Zeilen hoch: ein langer Name endet mit „…“, Zeit und Sätze bleiben in einer Zeile.
+- Die Statusleiste des iPhones ist bei heller Darstellung `default` statt `black-translucent` (dessen Schrift ist immer weiß). Falls iOS das erst beim nächsten Start übernimmt, liegt in der installierten App ein dunkler Streifen hinter ihr.
 - **Bewegung** zeigt, was sich geändert hat, und lässt nie warten: Zustand, Daten und Fokus wechseln sofort, die Animation läuft nur hinterher (meist unter 0,3 s, Diagramme bis 0,5 s) und lässt sich jederzeit überholen. Einfaches regelt `style.css`, der Rest läuft über `ui/motion.js`. Bei „Bewegung reduzieren“ im System bewegt sich nichts.
   - Beim Tabwechsel gleitet nur die Markierung; Öffnen und Zurückgehen bewegen die Ansicht.
+  - Wechselt im Training der offene Block, schrumpft der eine, wächst der andere und die Seite rückt nach, in einem Zug: Die nächste Übung steht direkt unter der Kopfzeile, unter der Zeile der gerade erledigten, wenn sie ihr unmittelbar folgt und der nächste Satz dabei im Bild bleibt; beim Antippen bleibt die angetippte Zeile unter dem Finger. Der Haken des letzten Satzes zeichnet sich dann in der Marke der zugeklappten Zeile.
+  - Werden im Plan-Editor Übungen verschoben, entfernt, getrennt oder verbunden, im Training eine entfernt oder im Verlauf ein Satz gelöscht, gleiten die Zeilen an ihren neuen Platz, neue blenden ein.
   - Jedes Diagramm zeichnet sich je App-Start nur einmal (die Kurve einer anderen Übung zählt als anderes).
   - Dialoge und Menüs kommen vom unteren Rand; mit Textfeld bleiben sie in der Mitte, weil die Tastatur sie sonst verdeckt.
   - Haken und „★ Bestwert“ spielen nur beim Abhaken. Auf dem iPhone verdeckt sie der Wechsel zum Pausentimer, daher laufen sie dort bei der Rückkehr in die App.
-  - „Vorschlag übernehmen“ schließt den Satz; danach läuft eine Welle über ihn und die mitgeänderten Sätze (von Hand eingestellte bleiben aus).
+  - „Vorschlag übernehmen“ schließt den Satz; kurz darauf läuft ein weiches Licht in der Akzentfarbe nacheinander über ihn und die mitgeänderten Sätze (auch nachgezogene Aufwärmsätze; von Hand eingestellte bleiben aus). Erst beim Aufleuchten wechselt eine Zeile ihren Text, geänderte Zahlen rollen.
   - Die Zurück-Geste bekommt keine eigene Animation, weil iOS sie selbst zeigt.
 - Hosting über GitHub Pages. Die Adresse soll sich nicht mehr ändern, weil der Speicher an sie gebunden ist.
 - Erst auf dem Home-Bildschirm installieren, dann eintragen: Safari und die installierte App haben getrennte Speicher.

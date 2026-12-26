@@ -3,8 +3,8 @@ import { formatNumber, parseNumber } from '../logic.js';
 import * as P from '../plan.js';
 import { sharePlan } from './actions.js';
 import { h, dialog, menu, showError, toast } from './dom.js';
-import { roll } from './motion.js';
-import { growingTextarea, LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
+import { glideItems, roll } from './motion.js';
+import { backBar, chevron, group, growingTextarea, LOAD_CHOICES, METRIC_CHOICES, unbroken, stepperRow } from './parts.js';
 import { pickExercise } from './picker.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -19,12 +19,25 @@ const START_LABEL = {
 };
 const STEPS = [0.25, 0.5, 1, 1.25, 2, 2.5, 5, 7.5, 10, 15, 20, 25];
 
-const button = (label, onclick, props) => h('button', { type: 'button', class: 'btn wide', onclick, ...props }, label);
+// A row that does something, in a card of rows.
+const button = (label, onclick, props) => h('button', { type: 'button', class: 'nav-row action', onclick, ...props }, label);
+// A row that leads on: a name and, below, what there is to know about it.
+const openRow = (name, detail, onclick) => h('button', { type: 'button', class: 'nav-row plan-open', onclick },
+  h('span', { class: 'stat-text' }, h('strong', null, name), h('small', null, detail)),
+  chevron());
 const options = (slot) => [slot.exerciseId, ...slot.alternatives];
 const exerciseName = (app, id) => app.exercise(id).name;
 
 function save(app, plan) {
   if (plan !== app.state.plan) app.savePlan(plan);
+}
+
+// Saves a change that moves, adds or removes rows; `moved` is the exercise whose row stays in view.
+function rearrange(app, plan, moved) {
+  if (plan === app.state.plan) return;
+  const glide = glideItems();
+  app.savePlan(plan);
+  glide(moved && `[data-glide="${CSS.escape(`slot ${moved}`)}"]`);
 }
 
 // Lets the user choose an exercise and saves what `apply(plan, id)` makes of the plan holding it.
@@ -37,7 +50,7 @@ async function pickFor(app, title, exclude, apply) {
     toast('Das ist hier nicht möglich');
     return false;
   }
-  save(app, next);
+  rearrange(app, next);
   return true;
 }
 
@@ -120,12 +133,7 @@ function stepper(app, { key, label, value, min, max, whole = true, step = 1, app
       return apply(n) || null;
     },
   });
-  return h('div', { class: 'stepper', 'data-key': key },
-    h('span', { class: 'stepper-label', 'data-key': 'label' }, label),
-    change(down, -1, 'verringern'),
-    h('div', { class: 'number', 'data-key': 'number' }, field),
-    change(up, 1, 'erhöhen'),
-    error);
+  return stepperRow(key, label, change(down, -1, 'verringern'), field, change(up, 1, 'erhöhen'), error);
 }
 
 /** @param {{ key: string, label: string, choices: string[][], selected: string, pick: (value: string) => void,
@@ -138,10 +146,6 @@ function choice({ key, label, choices, selected, pick, disabled }) {
       disabled: disabled && value !== selected, onclick: () => pick(value),
     }, text)));
 }
-
-const back = (app, label) => h('button', {
-  type: 'button', class: 'btn quiet back', 'data-key': 'edit-back', onclick: () => app.nav.up(),
-}, `‹ ${label}`);
 
 const more = (label, onclick) => h('button', {
   type: 'button', class: 'btn quiet more', 'aria-label': label, 'data-key': 'more', onclick,
@@ -174,9 +178,9 @@ function planView(app) {
   const { plan, ui } = app.state;
   const exercises = [...plan.exercises].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   return [
-    back(app, 'Daten'),
+    backBar(app, 'Einstellungen', 'Plan bearbeiten'),
     h('h1', { 'data-key': 'edit-title' }, 'Plan bearbeiten'),
-    h('section', { class: 'card', 'data-key': 'edit-plan-name' },
+    h('div', { class: 'rows', 'data-key': 'edit-plan-name' },
       textField(app, {
         key: 'plan-name', label: 'Name des Plans', value: plan.name, maxlength: String(P.LIMITS.name),
         apply: (text) => {
@@ -185,23 +189,19 @@ function planView(app) {
           return null;
         },
       })),
-    h('h2', { 'data-key': 'edit-routines-title' }, 'Routinen'),
-    h('ul', { class: 'sessions', 'data-key': 'edit-routines' }, plan.routines.map((routine) => h('li', { 'data-key': routine.id },
-      h('button', { type: 'button', class: 'card session', onclick: () => app.nav.open({ editRoutine: routine.id }) },
-        h('strong', null, routine.name),
-        h('span', { class: 'muted' }, P.routineText(plan, routine.id)))))),
-    button('Routine hinzufügen', () => addRoutine(app),
-      { 'data-key': 'edit-add-routine', disabled: plan.routines.length >= P.LIMITS.routines }),
+    h('h2', { class: 'group-title', 'data-key': 'edit-routines-title' }, 'Routinen'),
+    h('ul', { class: 'rows', 'data-key': 'edit-routines' },
+      plan.routines.map((routine) => h('li', { 'data-key': routine.id },
+        openRow(routine.name, unbroken(P.routineText(plan, routine.id)), () => app.nav.open({ editRoutine: routine.id })))),
+      h('li', { 'data-key': 'add' }, button('Routine hinzufügen', () => addRoutine(app), { disabled: plan.routines.length >= P.LIMITS.routines }))),
     h('details', { class: 'all-exercises', 'data-key': 'edit-all', open: ui.editorAll, ontoggle: (e) => { ui.editorAll = e.currentTarget.open; } },
       h('summary', null, `Alle Übungen im Plan (${plan.exercises.length})`),
-      h('ul', { class: 'sessions' }, exercises.map((e) => {
+      h('ul', { class: 'rows' }, exercises.map((e) => {
         const routines = usedIn(plan, e.id);
         return h('li', { 'data-key': e.id },
-          h('button', { type: 'button', class: 'card session', onclick: () => openExercise(app, e.id) },
-            h('strong', null, e.name),
-            h('span', { class: 'muted' }, routines.length ? `in ${routines.map((r) => r.name).join(', ')}` : 'nicht verwendet')));
+          openRow(e.name, routines.length ? `in ${routines.map((r) => r.name).join(', ')}` : 'nicht verwendet', () => openExercise(app, e.id)));
       }))),
-    button('Plan als Datei teilen', share, { 'data-key': 'edit-share' }),
+    h('div', { class: 'rows', 'data-key': 'edit-share' }, button('Plan als Datei teilen', share)),
   ];
 }
 
@@ -214,7 +214,9 @@ function slotMenu(app, routine, b, s) {
   const others = block.slots.filter((o) => o !== slot).map((o) => o.exerciseId);
   const superset = block.slots.length > 1;
   // An action that would change nothing is disabled.
-  const edit = (label, next, more) => ({ label, disabled: next === plan, run: () => save(app, next), ...more });
+  const edit = (label, next, more) => ({
+    label, disabled: next === plan, run: () => rearrange(app, next, slot.exerciseId), ...more,
+  });
   const whole = superset ? { hint: 'ganzer Supersatz' } : {};
   menu({
     title: exerciseName(app, slot.exerciseId),
@@ -286,22 +288,20 @@ function routineMenu(app, routine) {
 function routineView(app, routine) {
   const slotRow = (slot, b, s) => {
     const exercise = app.exercise(slot.exerciseId);
-    return h('div', { class: 'exercise', 'data-key': `slot-${s}` },
+    return h('div', { class: 'plan-slot', 'data-key': `slot-${s}`, 'data-glide': `slot ${slot.exerciseId}` },
       h('div', { class: 'plan-row' },
-        h('button', { type: 'button', class: 'plan-open', onclick: () => openExercise(app, exercise.id, `${b}.${s}`) },
-          h('strong', null, exercise.name),
-          h('small', null, P.slotText(exercise, slot.setCount))),
+        openRow(exercise.name, unbroken(P.slotText(exercise, slot.setCount)), () => openExercise(app, exercise.id, `${b}.${s}`)),
         more(`${exercise.name}: Aktionen`, () => slotMenu(app, routine, b, s))),
       slot.alternatives.length > 0 && h('div', { class: 'plan-alternatives' }, slot.alternatives.map((id) => h('button', {
         type: 'button', class: 'btn quiet', 'data-key': id, onclick: () => openExercise(app, id),
       }, `oder ${exerciseName(app, id)}`))));
   };
   return [
-    back(app, 'Plan'),
+    backBar(app, 'Plan', routine.name),
     h('div', { class: 'title-row', 'data-key': 'edit-title' },
       h('h1', null, routine.name),
       more('Routine: Aktionen', () => routineMenu(app, routine))),
-    h('section', { class: 'card', 'data-key': `edit-name-${routine.id}` },
+    h('div', { class: 'rows', 'data-key': `edit-name-${routine.id}` },
       textField(app, {
         key: `routine-${routine.id}`, label: 'Name der Routine', value: routine.name, maxlength: String(P.LIMITS.name),
         apply: (text) => {
@@ -310,14 +310,20 @@ function routineView(app, routine) {
           return null;
         },
       })),
-    ...routine.blocks.map((block, b) => {
-      const superset = block.slots.length > 1;
-      return h('article', { class: `card block${superset ? ' superset' : ''}`, 'data-key': `edit-block-${b}` },
-        superset && h('p', { class: 'superset-label', 'data-key': 'label' }, 'Supersatz'),
-        block.slots.map((slot, s) => slotRow(slot, b, s)));
-    }),
-    button('Übung hinzufügen', () => pickFor(app, 'Übung hinzufügen', [], (held, id) => P.addSlot(held, routine.id, id)),
-      { 'data-key': 'edit-add', disabled: routine.blocks.length >= P.LIMITS.blocks }),
+    // One card, drawn by its rows, so that each takes its part of it along when it glides.
+    h('div', { class: 'plan-blocks', 'data-key': 'edit-blocks' },
+      routine.blocks.map((block, b) => {
+        const superset = block.slots.length > 1;
+        return h('article', {
+          class: `plan-block${superset ? ' paired' : ''}`, 'data-key': `edit-block-${b}`,
+          'data-glide': `block ${block.slots[0].exerciseId}`,
+        },
+          superset && h('p', { class: 'superset-label', 'data-key': 'label' }, 'Supersatz'),
+          block.slots.map((slot, s) => slotRow(slot, b, s)));
+      }),
+      h('div', { 'data-key': 'edit-add', 'data-glide': 'add' },
+        button('Übung hinzufügen', () => pickFor(app, 'Übung hinzufügen', [], (held, id) => P.addSlot(held, routine.id, id)),
+          { disabled: routine.blocks.length >= P.LIMITS.blocks }))),
   ];
 }
 
@@ -360,17 +366,17 @@ function exerciseView(app, exercise, routine) {
   };
   const fixed = !P.canChangeKind(sessions, id);
   return [
-    back(app, routine?.name ?? 'Plan'),
+    backBar(app, routine?.name ?? 'Plan', exercise.name),
     h('h1', { 'data-key': 'edit-title' }, exercise.name),
-    slot && (routines.length > 1 || slot.setCount !== null) && h('section', { class: 'card', 'data-key': field('slot') },
+    slot && (routines.length > 1 || slot.setCount !== null) && group(field('slot'), null,
       stepper(app, {
         key: field('set-count'), label: 'Sätze in dieser Routine', value: Math.min(slot.setCount ?? sets, sets),
         min: 1, max: sets,
         apply: (n) => save(app, P.setSlotCount(app.state.plan, routine.id, b, s, n >= sets ? null : n)),
       }),
-      h('small', null, `Nur in „${routine.name}“, höchstens so viele wie Arbeitssätze.`)),
+      `Nur in „${routine.name}“, höchstens so viele wie Arbeitssätze.`),
     routines.length > 1 && h('p', { class: 'muted', 'data-key': 'edit-shared' }, 'Gilt in allen Routinen'),
-    h('section', { class: 'card', 'data-key': field('main') },
+    h('div', { class: 'rows', 'data-key': field('main') },
       stepper(app, { key: field('sets'), label: 'Arbeitssätze', value: sets, min: 1, max: P.LIMITS.sets, apply: (n) => update({ sets: n }) }),
       stepper(app, {
         key: field('warmup'), label: 'Aufwärmsätze', value: warmup, min: 0, max: P.LIMITS.warmup,
@@ -384,10 +390,12 @@ function exerciseView(app, exercise, routine) {
         apply: (n) => update({ restSeconds: n }),
       }),
       weights
-        ? h('div', { 'data-key': field('weights') },
+        ? h('div', { class: 'weights', 'data-key': field('weights') },
           h('p', { class: 'muted' }, `Vorhandene Gewichte (kg): ${weights.map(formatNumber).join(' · ')}`),
-          button('Durch festen Gewichtsschritt ersetzen',
-            () => update({ weights: null, weightStep: exercise.weightStep ?? (weights[1] - weights[0] || 2.5) })))
+          h('button', {
+            type: 'button', class: 'btn wide',
+            onclick: () => update({ weights: null, weightStep: exercise.weightStep ?? (weights[1] - weights[0] || 2.5) }),
+          }, 'Durch festen Gewichtsschritt ersetzen'))
         : stepper(app, {
           key: field('step'), label: 'Gewichtsschritt (kg)', value: exercise.weightStep, min: 0.01, max: P.LIMITS.weightStep,
           whole: false, placeholder: '-',
@@ -422,8 +430,8 @@ function exerciseView(app, exercise, routine) {
         key: field('note'), label: 'Notiz', value: exercise.note, multiline: true, maxlength: '1000',
         apply: (note) => { update({ note }); return null; },
       })),
-    routines.length === 0 && plan.exercises.length > 1 && button('Aus dem Plan entfernen', () => removeExercise(app, exercise),
-      { class: 'btn danger-quiet wide', 'data-key': field('remove') }),
+    routines.length === 0 && plan.exercises.length > 1 && h('div', { class: 'rows', 'data-key': field('remove') },
+      h('button', { type: 'button', class: 'danger centred', onclick: () => removeExercise(app, exercise) }, 'Aus dem Plan entfernen')),
   ];
 }
 

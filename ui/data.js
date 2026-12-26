@@ -1,9 +1,9 @@
-// The „Daten“ tab: plan, backup and restore, exports, rest timer setup and deleting.
+// The „Einstellungen“ tab (key `data`): look, plan, backup and restore, exports, rest timer and deleting.
 import { aiReport, aiReportFilename } from '../aireport.js';
 import { csvFilename, sessionsToCsv, validateBackup, validateHistory } from '../formats.js';
 import { backUp, createOwnPlan, importPlan, loadDemoPlan, parseJson, pickFile, reportErrors } from './actions.js';
-import { h, dialog, showError, toast } from './dom.js';
-import { formatDate } from './parts.js';
+import { h, svg, dialog, showError, toast } from './dom.js';
+import { chevron, formatDate, group } from './parts.js';
 import { shareFile } from './share.js';
 import { BUILD } from '../version.js';
 import { createShortcut, isIos, SHORTCUT_NAME, startRest } from './timer.js';
@@ -101,51 +101,92 @@ async function deleteAllSessions(app) {
   if (second && await app.deleteAllSessions()) toast('Alle Trainings gelöscht');
 }
 
+// Colour of the square and glyph of each row's icon.
+const ICONS = {
+  plan: ['blue', 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01'],
+  create: ['blue', 'M12 5v14M5 12h14'],
+  importPlan: ['blue', 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14'],
+  demo: ['blue', 'M8 5l11 7-11 7z'],
+  backUp: ['green', 'M12 15V4M7.5 8.5L12 4l4.5 4.5M5 20h14'],
+  restore: ['green', 'M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5'],
+  add: ['green', 'M12 5v14M5 12h14'],
+  ai: ['indigo', 'M12 3l2.3 6.7L21 12l-6.7 2.3L12 21l-2.3-6.7L3 12l6.7-2.3z'],
+  table: ['gray', 'M4 5h16v14H4zM4 10h16M10 5v14'],
+  timer: ['orange', 'M12 9.5v4l2.5 2M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM9.5 2.5h5'],
+  guide: ['orange', 'M9 8.5a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.3-1.6 2.5M12 18.5h.01'],
+};
+
+/**
+ * A row of a group. `value` stands at the right and describes the row; `leads`: the tap opens something.
+ */
+function row(label, onclick, { icon, value, leads = false, danger = false, disabled = false } = {}) {
+  const [color, path] = icon ? ICONS[icon] : [];
+  return h('button', {
+    type: 'button',
+    class: `${icon ? 'with-icon' : ''}${danger ? ' danger' : ''}`,
+    onclick,
+    disabled,
+    'aria-labelledby': value && `${icon}-label`,
+    'aria-describedby': value && `${icon}-value`,
+  },
+  icon && h('span', { class: 'row-icon', vars: { '--icon': `var(--icon-${color})` }, 'aria-hidden': 'true' },
+    svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: path }))),
+  h('span', { class: 'row-label', id: value && `${icon}-label` }, label),
+  value && h('span', { class: 'row-value', id: `${icon}-value` }, value),
+  leads && chevron());
+}
+
+// Real radios, so that the arrow keys work. theme.js applies the choice; nothing needs to be drawn again.
+const choices = (kind, label, attrs, face) => h('div', { ...attrs, role: 'radiogroup', 'aria-label': label },
+  window.appearance.options(kind).map(([value, name]) => h('label', null,
+    h('input', {
+      type: 'radio', name: kind, value, checked: window.appearance.get(kind) === value,
+      onchange: () => window.appearance.set(kind, value),
+    }),
+    face(value, name))));
+
 /** @param {App} app */
 export function renderData(app) {
-  const { plan, sessions, active } = app.state;
-  const button = (label, onclick, props) => h('button', { type: 'button', class: 'btn wide', onclick, ...props }, label);
+  const { plan, sessions, active, lastBackup } = app.state;
+  const locked = !!active;
+  const empty = sessions.length === 0;
   return [
-    h('h1', { 'data-key': 'title' }, 'Daten'),
-    h('section', { class: 'card', 'data-key': 'plan' },
-      h('h2', null, 'Trainingsplan'),
-      h('p', { class: 'muted' }, plan ? plan.name : 'Kein Plan geladen.'),
-      active && h('p', { class: 'muted' }, 'Während eines Trainings kann der Plan nicht geändert werden.'),
+    h('h1', { 'data-key': 'title' }, 'Einstellungen'),
+    group('look', 'Darstellung', [
+      h('div', null, choices('look', 'Erscheinungsbild', { class: 'segmented' }, (_, name) => h('span', null, name))),
+      h('div', null, choices('color', 'Farbe', { class: 'swatches' }, (value, name) =>
+        h('span', { vars: { '--swatch': `var(--${value})` } }, h('b', { class: 'sr-only' }, name)))),
+    ]),
+    group('plan', 'Trainingsplan', [
       plan
-        ? button('Plan bearbeiten', () => app.nav.open({ editor: true }), { disabled: !!active })
-        : button('Eigenen Plan erstellen', () => createOwnPlan(app), { disabled: !!active }),
-      button('Plan importieren', () => importPlan(app), { disabled: !!active }),
-      !plan && button('Demo-Plan laden', () => loadDemoPlan(app), { disabled: !!active })),
-    h('section', { class: 'card', 'data-key': 'backup' },
-      h('h2', null, 'Sicherung'),
-      h('p', { class: 'muted' }, app.state.lastBackup
-        ? `Letzte Sicherung: ${formatDate(app.state.lastBackup)}`
-        : 'Noch keine Sicherung'),
-      button('Sicherung erstellen', () => backUp(app)),
-      button('Sicherung wiederherstellen', () => restoreBackup(app)),
-      button('CSV exportieren', () => exportCsv(app).catch((e) => showError('CSV-Export fehlgeschlagen.', e)),
-        { disabled: sessions.length === 0 })),
-    h('section', { class: 'card', 'data-key': 'ai' },
-      h('h2', null, 'KI-Auswertung'),
-      h('p', { class: 'muted' }, 'Schickt deinen Plan und deine Trainings der letzten 3 Monate mit einer fertigen Frage an eine KI deiner Wahl, zum Beispiel Claude.'),
-      button('Für KI teilen', () => shareForAi(app).catch((e) => showError('Teilen fehlgeschlagen.', e)),
-        { disabled: sessions.length === 0 }),
-      h('small', null, 'Enthält auch Körpergewicht und Notizen. Verschickt wird erst, wenn du eine App auswählst.')),
-    h('section', { class: 'card', 'data-key': 'history' },
-      h('h2', null, 'Trainings hinzufügen'),
-      h('p', { class: 'muted' }, 'Übernimmt fehlende Trainings aus der Sicherung eines anderen Geräts. Plan und vorhandene Trainings bleiben unverändert.'),
-      button('Trainings importieren', () => importSessions(app))),
-    h('section', { class: 'card', 'data-key': 'timer' },
-      h('h2', null, 'Pausentimer'),
-      h('p', { class: 'muted' }, isIos
-        ? 'Nach jedem Arbeitssatz startet der Timer des iPhones. Dafür brauchst du einmalig einen Kurzbefehl.'
-        : 'Nach jedem Arbeitssatz läuft die Pause unten in der App, am Ende vibriert das Gerät. Lass die App dabei offen: Im Hintergrund oder bei gesperrtem Bildschirm vibriert es nicht.'),
-      button('Timer testen (10 s)', () => startRest(10)),
-      isIos && button('Anleitung zum Einrichten', guide)),
-    h('section', { class: 'card', 'data-key': 'delete' },
-      h('h2', null, 'Löschen'),
-      button('Alle Trainings löschen', () => deleteAllSessions(app), { class: 'btn danger-quiet wide', disabled: sessions.length === 0 })),
-    h('p', { class: 'muted', 'data-key': 'note' },
+        ? row('Plan bearbeiten', () => app.nav.open({ editor: true }), { icon: 'plan', value: plan.name, leads: true, disabled: locked })
+        : row('Eigenen Plan erstellen', () => createOwnPlan(app), { icon: 'create', leads: true, disabled: locked }),
+      row('Plan importieren', () => importPlan(app), { icon: 'importPlan', leads: true, disabled: locked }),
+      !plan && row('Demo-Plan laden', () => loadDemoPlan(app), { icon: 'demo', disabled: locked }),
+    ], !plan && 'Kein Plan geladen.', locked && 'Während eines Trainings kann der Plan nicht geändert werden.'),
+    group('backup', 'Sicherung', [
+      row('Sicherung erstellen', () => backUp(app), { icon: 'backUp', leads: true }),
+      row('Sicherung wiederherstellen', () => restoreBackup(app), { icon: 'restore', leads: true }),
+      row('Trainings importieren', () => importSessions(app), { icon: 'add', leads: true }),
+    ], lastBackup ? `Letzte Sicherung: ${formatDate(lastBackup)}` : 'Noch keine Sicherung',
+    '„Trainings importieren“ übernimmt fehlende Trainings aus der Sicherung eines anderen Geräts. Plan und vorhandene Trainings bleiben unverändert.'),
+    group('share', 'Weitergeben', [
+      row('Für KI teilen', () => shareForAi(app).catch((e) => showError('Teilen fehlgeschlagen.', e)),
+        { icon: 'ai', leads: true, disabled: empty }),
+      row('CSV exportieren', () => exportCsv(app).catch((e) => showError('CSV-Export fehlgeschlagen.', e)),
+        { icon: 'table', leads: true, disabled: empty }),
+    ], '„Für KI teilen“ schickt deinen Plan und deine Trainings der letzten 3 Monate mit einer fertigen Frage an eine KI deiner Wahl, zum Beispiel Claude.',
+    'Die Datei enthält auch Körpergewicht und Notizen. Verschickt wird erst, wenn du eine App auswählst.'),
+    group('timer', 'Pausentimer', [
+      row('Timer testen (10 s)', () => startRest(10), { icon: 'timer' }),
+      isIos && row('Anleitung zum Einrichten', guide, { icon: 'guide', leads: true }),
+    ], isIos
+      ? 'Nach jedem Arbeitssatz startet der Timer des iPhones. Dafür brauchst du einmalig einen Kurzbefehl.'
+      : 'Nach jedem Arbeitssatz läuft die Pause unten in der App, am Ende vibriert das Gerät. Lass die App dabei offen: Im Hintergrund oder bei gesperrtem Bildschirm vibriert es nicht.'),
+    group('delete', 'Löschen', [
+      row('Alle Trainings löschen', () => deleteAllSessions(app), { danger: true, disabled: empty }),
+    ]),
+    h('p', { class: 'muted group-note', 'data-key': 'note' },
       'Alle Daten liegen nur auf diesem Gerät. Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind sie weg. Nur eine Sicherungsdatei schützt davor.'),
     h('p', { class: 'muted version', 'data-key': 'version' }, `Version ${BUILD}`),
   ];

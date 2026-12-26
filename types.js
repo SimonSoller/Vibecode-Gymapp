@@ -169,12 +169,14 @@
  * @property {string | null} bodyweight text typed on the start page
  * @property {SetPosition | null} open
  * @property {SetPosition | null} next
+ * @property {Session['blocks'][number] | null} shown finished block of the workout opened by hand
  * @property {Map<SessionSlot, Map<string, Entry>>} entries entries of alternatives switched away from
  * @property {string | null} historyId
  * @property {string | null} editing "block.slot.set" in the history
  * @property {string | null} statsId
  * @property {StatMetric | null} statsMetric
  * @property {string | null} statsPoint
+ * @property {'exercises' | 'muscles'} statsPart
  * @property {number | null} musclePeriod days, null: everything
  * @property {boolean} muscleDetails
  * @property {boolean} muscleEdit
@@ -207,7 +209,6 @@
  * @property {ReturnType<typeof import('./nav.js').createNav>} nav
  * @property {(id: string) => Exercise | null} exercise from the plan, or rebuilt from the history
  * @property {(options?: { top?: boolean }) => void} render
- * @property {(selector: string) => void} reveal
  * @property {() => void} persist saves the running workout
  * @property {(session: Session) => Promise<void>} startWorkout
  * @property {(session: Session) => Promise<void>} finishWorkout

@@ -65,6 +65,7 @@ function morph(prev, next) {
   }
   if (prev.hasAttribute('style') || next.hasAttribute('style')) morphStyle(prev.style, next.style);
   for (const ev of EVENTS) prev[`on${ev}`] = next[`on${ev}`];
+  if (prev.type === 'radio') prev.checked = next.hasAttribute('checked'); // once tapped, the attribute says nothing
   if (prev.tagName === 'TEXTAREA' || prev.tagName === 'INPUT') {
     if (next._value !== undefined) syncValue(prev, next);
   } else {
@@ -149,7 +150,7 @@ export function dialog({ title, text, items, content, actions = [], ok = 'OK', c
       h('div', { class: 'dialog-actions' },
         actions.map(({ label, primary, onclick }) =>
           h('button', { type: 'button', class: `btn${primary ? ' primary' : ''}`, onclick }, label)),
-        cancel && h('button', { type: 'button', class: 'btn', onclick: () => el.close() }, cancel),
+        cancel && h('button', { type: 'button', class: 'btn cancel', onclick: () => el.close() }, cancel),
         confirm));
     el.addEventListener('close', () => resolve(result));
     // The iPhone's keyboard would cover a sheet at the lower edge.
@@ -178,7 +179,7 @@ export function menu({ title, note, actions }) {
       if (danger && !disabled) setTimeout(() => { button.disabled = false; }, 700);
       return button;
     }),
-    h('button', { type: 'button', class: 'btn quiet wide', onclick: () => el.close() }, 'Abbrechen'));
+    h('button', { type: 'button', class: 'btn cancel wide', onclick: () => el.close() }, 'Abbrechen'));
   present(el, true);
 }
 
@@ -210,10 +211,11 @@ function leave(el) {
   if (el.contains(document.activeElement)) document.activeElement.blur();
   const low = el.classList.contains('sheet') || el.classList.contains('picker');
   // The backdrop is gone with the open state: a wide shadow fades in its place.
-  const shade = (alpha) => `0 0 0 100vmax rgb(0 0 0 / ${alpha})`;
+  const shade = (color) => `0 0 0 100vmax ${color}`;
+  const backdrop = getComputedStyle(el).getPropertyValue('--backdrop');
   const animation = animate(el, [
-    { transform: 'none', opacity: 1, boxShadow: shade(0.7) },
-    { transform: low ? 'translateY(100%)' : 'translateY(12px)', opacity: low ? 1 : 0, boxShadow: shade(0) },
+    { transform: 'none', opacity: 1, boxShadow: shade(backdrop) },
+    { transform: low ? 'translateY(calc(100% + 8px))' : 'translateY(12px)', opacity: low ? 1 : 0, boxShadow: shade('transparent') },
   ], { duration: 180, easing: 'ease-in', fill: 'forwards' });
   const gone = () => el.remove();
   if (!animation) {

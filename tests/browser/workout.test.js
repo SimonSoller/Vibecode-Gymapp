@@ -1,6 +1,6 @@
 // A whole workout: start, sets, suggestions, highlighting, best marks, finishing and discarding.
 import assert from 'node:assert/strict';
-import { appTest, daysAgo, NOW, onBoth, training } from './helpers.js';
+import { appTest, daysAgo, demoPlan, NOW, onBoth, training } from './helpers.js';
 
 const KNEE = 'Kniebeuge';
 const PUSH = 'Liegestütz';
@@ -25,7 +25,10 @@ async function startShort(app, sessions = [lastWeek()]) {
   await app.start('Ganzkörper (kurz)');
 }
 
-const open = async (app, exercise, set, index) => app.set(exercise, set, index).click();
+const open = async (app, exercise, set, index) => {
+  await app.show(exercise);
+  await app.set(exercise, set, index).click();
+};
 const value = (app, exercise, label) => app.field(label, app.exercise(exercise)).inputValue();
 
 onBoth('a whole workout: previous values, suggestions, superset order, best mark, summary', async (app) => {
@@ -33,7 +36,7 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   await app.seed({ sessions: [lastWeek()] });
   await page.getByRole('heading', { name: 'Steigerung steht an' }).waitFor();
   assert.deepEqual(await page.getByRole('listitem').allTextContents(), [KNEE, PLANK]);
-  await app.click(/^Ganzkörper \(kurz\)/);
+  await app.routine(/^Ganzkörper \(kurz\)/).click();
   const bodyweight = app.field('Körpergewicht (kg)');
   assert.equal(await bodyweight.inputValue(), '80');
   await bodyweight.fill('20');
@@ -93,6 +96,7 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   await open(app, KNEE, 'Satz 2');
   await app.field('Wiederholungen').fill('8');
   await app.check(KNEE, 'Satz 2');
+  await page.locator('.ghost').waitFor({ state: 'detached' }); // the folding block fades out
   assert.equal(await page.getByText('★ Bestwert').count(), 1, 'only the strongest set is marked');
 
   // In the superset the next set alternates between the two exercises.
@@ -120,7 +124,8 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   await app.answer('Beenden');
 
   await page.getByRole('heading', { name: 'Zusammenfassung' }).waitFor();
-  const text = await app.main().innerText();
+  // Numbers hold on to their units with no-break spaces.
+  const text = (await app.main().innerText()).replaceAll('\u00a0', ' ');
   assert.match(text, /1\.976 kg\s+Volumen/);
   assert.match(text, /−6 %\s+Volumen zum letzten Mal/);
   assert.match(text, /2\s+neue Bestleistungen/);
@@ -277,8 +282,9 @@ appTest('a reload in the middle continues the workout, and the clock runs', asyn
   await page.getByText('1/7 Sätze').waitFor();
   assert.equal(await page.getByLabel('Trainingsdauer').textContent(), '12:34');
   assert.deepEqual(await app.sets(KNEE), before.map((s) => s.replace(/(Satz 2: 27,5 kg × 10).*/, '$1, Ziel RIR 0, Vorher: 30 kg × 10 @ 1 RIR')));
+  await app.show(ROW);
   assert.equal(await value(app, ROW, 'Notiz'), 'enger Griff');
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await page.getByText('Während eines Trainings kann der Plan nicht geändert werden.').waitFor();
   for (const name of ['Plan bearbeiten', 'Plan importieren']) assert.ok(await app.button(name).isDisabled(), name);
   await app.tab('Training');
@@ -313,6 +319,7 @@ appTest('discarding asks with a delayed button; finishing without a done set off
 
 appTest('„+ Notiz“ shows the field with the focus, which stays until the screen is left', async (app) => {
   await startShort(app);
+  await app.show(ROW);
   const row = app.exercise(ROW); // the squat has a note from the plan
   const add = app.button('+ Notiz', row);
   assert.equal(await app.field('Notiz', row).count(), 0);
@@ -320,7 +327,7 @@ appTest('„+ Notiz“ shows the field with the focus, which stays until the scr
   await add.click();
   const field = app.field('Notiz', row);
   assert.ok(await field.evaluate((el) => el === document.activeElement));
-  const next = app.set(PLANK, 'Satz 1');
+  const next = app.button(/^Unterarmstütz aufklappen:/); // the block below
   const before = await next.boundingBox();
   await field.blur();
   assert.deepEqual(await next.boundingBox(), before, 'nothing jumps under the next tap');
@@ -351,13 +358,16 @@ appTest('„Beenden“ takes the accent with the last set, in the same place; do
   const open = await look(app.set(KNEE, 'Satz 2'));
   await app.check(KNEE, 'Satz 1');
   assert.equal(await look(app.set(KNEE, 'Satz 1')), open, 'a done row looks like an open one');
-  const accent = await look(app.button('Satz 1 wieder öffnen', app.exercise(KNEE)));
-  assert.notEqual(accent, open);
+  assert.equal(await look(app.button('Satz 1 wieder öffnen', app.exercise(KNEE)).locator('.tick')), 'rgb(154, 230, 0)', 'green, not the accent');
   const boxes = app.main().getByRole('button', { name: /^Satz \d abhaken$/ });
-  while (await boxes.count() > 1) await boxes.first().click();
+  const left = async () => {
+    const [, done, total] = (await app.page.getByText(/\d+\/\d+ Sätze/).textContent()).match(/(\d+)\/(\d+)/);
+    return total - done;
+  };
+  while (await left() > 1) await boxes.first().click();
   assert.equal(await look(finish), quiet, 'still one set open');
   await boxes.first().click();
-  assert.equal(await look(finish), accent);
+  assert.equal(await look(finish), 'rgb(0, 188, 255)');
   assert.deepEqual(await finish.boundingBox(), box);
 });
 
@@ -374,4 +384,57 @@ appTest('the RIR label explains itself in a sheet', async (app) => {
   await sheet.getByText(/freiwillig/).waitFor();
   await app.answer('Schließen');
   assert.equal(await app.button('RIR 1', app.exercise(KNEE)).getAttribute('aria-pressed'), 'false');
+});
+
+appTest('the fields of a set keep their size; where label and control do not fit, the label goes above', async (app) => {
+  await startShort(app);
+  await open(app, KNEE, 'Satz 1');
+  const place = (n = 0) => app.page.locator('.set.open .stepper').nth(n).evaluate((el) => {
+    const box = (selector) => el.querySelector(selector).getBoundingClientRect();
+    const [label, minus, number, plus] = ['.stepper-label', '.step:first-of-type', '.number', '.step:last-of-type'].map(box);
+    const inside = plus.right <= el.getBoundingClientRect().right + 0.5;
+    return { above: label.bottom <= minus.top + 0.5, inside, small: minus.width < 56 || plus.width < 56 || minus.height < 48 || number.width < 72 };
+  });
+  await app.page.setViewportSize({ width: 390, height: 700 });
+  assert.deepEqual(await place(), { above: false, inside: true, small: false });
+  await app.page.setViewportSize({ width: 320, height: 700 });
+  assert.deepEqual(await place(), { above: true, inside: true, small: false });
+  await app.page.setViewportSize({ width: 390, height: 700 });
+  await app.page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+  // A name of two words stands on two lines beside the capsule; a long word goes above it, whole.
+  assert.deepEqual(await place(0), { above: false, inside: true, small: false });
+  assert.deepEqual(await place(1), { above: true, inside: true, small: false });
+});
+
+appTest('the chevron of a reopened exercise stays beside its name at 320 px', async (app) => {
+  const plan = demoPlan();
+  plan.exercises.find((e) => e.name === KNEE).name = 'Kniebeuge mit der Langhantel im Nacken';
+  await app.seed({ plan });
+  await app.page.setViewportSize({ width: 320, height: 700 });
+  await app.start('Ganzkörper (kurz)');
+  const name = 'Kniebeuge mit der Langhantel im Nacken';
+  await app.check(name, 'Satz 1');
+  await app.check(name, 'Satz 2');
+  await app.show(name);
+  const heading = app.heading(name, 2);
+  await app.button(`${name} zuklappen`).waitFor();
+  const { height, line, fits } = await heading.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = range.getBoundingClientRect();
+    return { height: el.getBoundingClientRect().height, line: text.height, fits: el.scrollWidth <= el.clientWidth };
+  });
+  assert.ok(height <= line + 4 && fits, `${height} for ${line}`);
+});
+
+appTest('the head of the workout stays two lines on a narrow phone with a large font', async (app) => {
+  await startShort(app);
+  await app.page.setViewportSize({ width: 320, height: 700 });
+  await app.page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+  const rows = await app.page.locator('.workout-head h1, .workout-head p').evaluateAll((list) => list.map((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return [new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size, el.scrollWidth <= el.clientWidth || el.tagName === 'H1'];
+  }));
+  assert.deepEqual(rows, [[1, true], [1, true]]);
 });

@@ -6,11 +6,13 @@ import {
 import { withExercise } from '../plan.js';
 import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
 import { DAY } from '../sessions.js';
-import { recordFinder } from '../stats.js';
+import { exerciseStats, recordFinder } from '../stats.js';
 import { h, svg, dialog, dropToastAction, menu, toast } from './dom.js';
-import { celebrate, glideRows, wave } from './motion.js';
+import {
+  celebrate, glideBlocks, glideItems, glideName, glideRows, keepTexts, showBelowHead, wave,
+} from './motion.js';
 import { pickExercise } from './picker.js';
-import { METRIC_NAMES, figures, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
+import { METRIC_NAMES, figures, formatValue, rirChips, segmented, setFields, setName, growingTextarea } from './parts.js';
 import { isIos, startRest, stopRest } from './timer.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -38,10 +40,13 @@ function hint(entry, action, heavier) {
   }[action] || '';
 }
 
+function rangeText({ range: [lo, hi], metric }) {
+  return `${lo === hi ? lo : `${lo}–${hi}`} ${metric === 'seconds' ? 's' : 'Wdh'}`;
+}
+
 // The repetitions are a minimum: what ends a set is the RIR.
 function targetText(entry, i) {
-  const [lo, hi] = entry.range;
-  return [`Ziel ${lo === hi ? lo : `${lo}–${hi}`} ${entry.metric === 'seconds' ? 's' : 'Wdh'} · weiter bis `,
+  return [`Ziel ${rangeText(entry)} · weiter bis `,
     h('span', { class: 'together' }, `RIR ${targetRir(entry, i)}`)];
 }
 
@@ -53,8 +58,21 @@ const warmupText = (set) => (set.suggestion
   ? 'Vorschlag aus deinem Arbeitsgewicht, zählt nicht für die Steigerung'
   : 'Zählt nicht für die Steigerung');
 
-const slotAt = (app, pos) => app.state.active.session.blocks[pos.b].slots[pos.s];
-const firstOpen = (slot) => slot.entry.sets.findIndex((s) => !s.done);
+const blocksOf = (app) => app.state.active.session.blocks;
+const slotAt = (app, pos) => blocksOf(app)[pos.b].slots[pos.s];
+const openWork = (entry) => entry.sets.filter((s) => s.type === 'work' && !s.done).length;
+// A warm-up left out is nothing to come back to once the work is done.
+const firstOpen = ({ entry }) => (openWork(entry) ? entry.sets.findIndex((s) => !s.done) : -1);
+
+// The set to do next within a block: in a superset, go round by round.
+function nextIn({ slots }, b) {
+  let best = null;
+  slots.forEach((slot, s) => {
+    const i = firstOpen(slot);
+    if (i >= 0 && (!best || i < best.i)) best = { b, s, i };
+  });
+  return best;
+}
 
 // The highlighted set: the one following the last check, otherwise the first open one.
 function nextSet(app) {
@@ -62,16 +80,24 @@ function nextSet(app) {
   const { next } = app.state.ui;
   if (next && blocks[next.b]?.slots[next.s]?.entry.sets[next.i]?.done === false) return next;
   for (let b = 0; b < blocks.length; b += 1) {
-    const { slots } = blocks[b];
-    // Within a superset, go round by round.
-    let best = null;
-    slots.forEach((slot, s) => {
-      const i = firstOpen(slot);
-      if (i >= 0 && (!best || i < best.i)) best = { b, s, i };
-    });
-    if (best) return best;
+    const found = nextIn(blocks[b], b);
+    if (found) return found;
   }
   return null;
+}
+
+// Only one block is open: a finished one looked at by hand, else the one with the next set. -1 if none.
+function openIndex(app, next = nextSet(app)) {
+  const shown = blocksOf(app).indexOf(app.state.ui.shown);
+  return shown >= 0 ? shown : next?.b ?? -1;
+}
+
+// Makes this block the open one. With sets left, one of them is the next.
+function openBlock(app, block) {
+  const b = blocksOf(app).indexOf(block);
+  const first = nextIn(block, b);
+  app.state.ui.shown = first ? null : block;
+  if (first && nextSet(app).b !== b) app.state.ui.next = first;
 }
 
 function nextAfter(app, pos) {
@@ -101,8 +127,58 @@ function changed(app) {
 const samePos = (a, b) => !!a && !!b && a.b === b.b && a.s === b.s && a.i === b.i;
 const sameLoad = (a, b) => a.weight === b.weight && a.value === b.value;
 
-const rowSelector = ({ b, s, i }) => `[data-key="workout:block-${b}"] [data-key="slot-${s}"] .sets > [data-key="set-${i}"]`;
+const blockSelector = (b) => `[data-key="workout:block-${b}"]`;
+const slotSelector = ({ b, s }) => `${blockSelector(b)} [data-key="slot-${s}"]`;
+const rowSelector = (pos) => `${slotSelector(pos)} .sets > [data-key="set-${pos.i}"]`;
 const rowAt = (pos) => document.querySelector(rowSelector(pos));
+
+// For a control that went away with its block: the way to fold or open it, else its heading.
+function focusIn(selector) {
+  const part = document.querySelector(selector);
+  (part.querySelector('.fold-button') ?? part.querySelector('h2')).focus({ preventScroll: true });
+}
+
+// For a change after which another block may be open: `change` updates the state and renders, and all
+// moves at once: the new one comes below the header, under the finished one if that is right above it.
+// Otherwise only the set rows move, and the one matching `reveal` comes into view.
+function moveOn(app, change, reveal) {
+  const from = openIndex(app);
+  const held = document.getElementById('main').contains(document.activeElement);
+  const rows = glideRows();
+  const blocks = glideBlocks();
+  change();
+  const to = openIndex(app);
+  if (to === from) {
+    rows(reveal);
+    return;
+  }
+  const selector = blockSelector(to < 0 ? from : to);
+  const done = from >= 0 && to === from + 1 && !nextIn(blocksOf(app)[from], from);
+  blocks(selector, to < 0 ? 'keep' : 'head', done ? blockSelector(from) : null);
+  app.nav.moved(); // the second tap of a double tap must not hit what is under the finger now
+  if (held && document.activeElement === document.body) focusIn(selector);
+}
+
+// Folds or opens by a tap: what was tapped stays under the finger.
+function tapBlock(app, event, selector, change) {
+  const held = event.currentTarget === document.activeElement;
+  const glide = glideBlocks();
+  change();
+  app.render();
+  glide(selector, 'keep');
+  app.nav.moved();
+  if (held) focusIn(selector);
+}
+
+/** For a workout coming on screen: the open block below the header, with the next set in view. */
+export function showCurrentBlock(app) {
+  const b = openIndex(app);
+  if (b < 0) return;
+  const main = document.getElementById('main');
+  if (b === 0) main.scrollTop = 0;
+  else showBelowHead(main.querySelector(blockSelector(b)));
+  main.querySelector('.set.next')?.scrollIntoView({ block: 'nearest' });
+}
 
 // A check still to be shown: the rest timer of the iPhone leaves the app within the tap.
 let unseen = null;
@@ -112,28 +188,40 @@ document.addEventListener('visibilitychange', () => {
   unseen = null;
 });
 
-// Plays the check of a set if it is still there and done. Only ever called for the set just checked.
+// Plays the check of a set if it is still there and done, on the mark of its block once that has folded.
+// Only ever called for the set just checked.
 function showCheck(app, pos, set, delay) {
-  if (set.done && app.state.active && slotAt(app, pos)?.entry.sets[pos.i] === set) celebrate(rowAt(pos), delay);
+  if (!set.done || !app.state.active) return;
+  const entry = blocksOf(app)[pos.b]?.slots[pos.s]?.entry;
+  if (entry?.sets[pos.i] !== set) return;
+  const row = rowAt(pos);
+  if (row) celebrate(row, delay);
+  else {
+    const record = bestOf(app, entry.exerciseId)?.set === set;
+    // Just folded, the mark is only seen once the open content has faded.
+    celebrate(document.querySelector(slotSelector(pos)), delay ?? 180, record);
+  }
 }
 
 function toggleDone(app, pos) {
   const { entry } = slotAt(app, pos);
   const set = entry.sets[pos.i];
   const { active, ui } = app.state;
-  const glide = glideRows();
-  set.done = !set.done;
-  if (set.type === 'work') suggestAgain(app, entry);
-  if (samePos(ui.open, pos)) ui.open = null;
-  ui.next = set.done ? nextAfter(app, pos) : pos;
-  changed(app);
-  const { done, total } = countDoneSets(active.session);
-  // No rest after warmups or after the last set of the workout.
-  // Must run directly in the tap: iOS ignores app switches requested later, e.g. after saving.
-  const rest = set.done && set.type === 'work' && entry.restSeconds > 0 && done < total;
-  if (rest) startRest(entry.restSeconds);
-  else stopRest();
-  glide(set.done ? '.set.next' : null);
+  let rest = false;
+  moveOn(app, () => {
+    set.done = !set.done;
+    if (set.type === 'work') suggestAgain(app, entry);
+    if (samePos(ui.open, pos)) ui.open = null;
+    ui.shown = null;
+    ui.next = set.done ? nextAfter(app, pos) : pos;
+    changed(app);
+    const { done, total } = countDoneSets(active.session);
+    // No rest after warmups or after the last set of the workout.
+    // Must run directly in the tap: iOS ignores app switches requested later, e.g. after saving.
+    rest = set.done && set.type === 'work' && entry.restSeconds > 0 && done < total;
+    if (rest) startRest(entry.restSeconds);
+    else stopRest();
+  }, set.done ? null : '.set.next');
   unseen = null;
   if (rest && isIos) unseen = () => showCheck(app, pos, set, 200);
   else showCheck(app, pos, set);
@@ -169,12 +257,13 @@ function undoOffer(app, entry) {
   return (message, pos) => toast(message, {
     label: 'Rückgängig',
     run: (hadFocus) => {
-      const glide = glideRows();
-      if (entry.sets.length !== sets.length) app.state.ui.open = null;
-      entry.sets = sets;
-      app.state.ui.next = next;
-      changed(app);
-      glide();
+      moveOn(app, () => {
+        if (entry.sets.length !== sets.length) app.state.ui.open = null;
+        entry.sets = sets;
+        app.state.ui.next = next;
+        openBlock(app, blocksOf(app).find((block) => block.slots.some((slot) => slot.entry === entry)));
+        changed(app);
+      });
       // The button that had the focus is gone.
       if (hadFocus) rowAt(pos)?.querySelector('.set-summary').focus({ preventScroll: true });
     },
@@ -182,12 +271,19 @@ function undoOffer(app, entry) {
 }
 
 // Takes over the suggestion for this set and for the later open ones of the same type whose values were not set
-// by hand, and closes the set. Then the changed rows light up, this one first.
+// by hand, and closes the set. Then the changed rows light up, this one first, and only then show their new values.
 function applySuggestions(app, pos) {
   const { entry } = slotAt(app, pos);
   const offerUndo = undoOffer(app, entry);
   const tapped = entry.sets[pos.i];
   delete tapped.own;
+  const glide = glideRows();
+  // The tapped button goes away. Focused before that, the row shows a ring only if the button had one.
+  rowAt(pos).querySelector('.set-summary').focus({ preventScroll: true });
+  app.state.ui.open = null;
+  app.render(); // closed, still with the old values: what the rows show until they light up
+  const texts = keepTexts(entry.sets.map((_, i) => rowAt({ ...pos, i })));
+  const loads = entry.sets.map(({ weight, value }) => ({ weight, value }));
   const taken = [];
   entry.sets.forEach((set, i) => {
     if (i < pos.i || set.type !== tapped.type || set.done || set.own || !offers(entry, set)
@@ -195,13 +291,12 @@ function applySuggestions(app, pos) {
     Object.assign(set, { weight: set.suggestion.weight, value: set.suggestion.value });
     taken.push(i);
   });
-  const glide = glideRows();
-  // The tapped button goes away. Focused before that, the row shows a ring only if the button had one.
-  rowAt(pos).querySelector('.set-summary').focus({ preventScroll: true });
-  app.state.ui.open = null;
   setChanged(app, pos);
+  // Warm-ups that followed the new work weight have changed as well.
+  const followed = [...entry.sets.keys()].filter((i) => !taken.includes(i) && !sameLoad(entry.sets[i], loads[i]));
+  const lit = [...taken, ...followed];
+  wave(lit.map((i) => rowAt({ ...pos, i })), lit.map((i) => texts[i]));
   glide(rowSelector(pos));
-  wave(taken.map((i) => rowAt({ ...pos, i })));
   offerUndo(taken.length > 1 ? `${taken.length} Sätze übernommen` : 'Vorschlag übernommen', pos);
 }
 
@@ -279,7 +374,7 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
       h('span', null, figures(formatSet(entry, set))),
       info && h('small', null, figures(info[0]), info[1] && [' ', whole(figures(info[1]))])),
     target && h('span', { class: 'target-rir' }, target),
-    records && h('span', { class: 'record-tag' }, '★ Bestwert', h('i', { class: 'shine', 'aria-hidden': 'true' }))),
+    records && recordTag()),
     h('button', {
       type: 'button',
       class: 'btn check',
@@ -319,6 +414,7 @@ function switchAlternative(app, pos, exerciseId) {
     || createEntry(app.exercise(exerciseId), slot.setCount, app.state.sessions, startOf(app.state.active.session));
   const { open } = app.state.ui;
   if (open?.b === pos.b && open.s === pos.s) app.state.ui.open = null;
+  openBlock(app, blocksOf(app)[pos.b]);
   changed(app);
 }
 
@@ -338,6 +434,7 @@ function addSet(app, pos) {
     suggestion: null,
     previous: newest?.sets[work.length] ?? null,
   });
+  openBlock(app, blocksOf(app)[pos.b]);
   changed(app);
   glide(rowSelector({ ...pos, i: entry.sets.length - 1 }));
 }
@@ -356,6 +453,7 @@ function removeSet(app, pos) {
   entry.sets.splice(i, 1);
   suggestAgain(app, entry);
   forgetPositions(app);
+  openBlock(app, blocksOf(app)[pos.b]);
   changed(app);
   offerUndo('Satz entfernt', { ...pos, i });
 }
@@ -396,9 +494,12 @@ async function addExercise(app) {
   const exercise = await chooseExercise(app, 'Übung hinzufügen');
   if (!exercise) return;
   const { session } = app.state.active;
+  const glide = glideBlocks();
   appendExercise(session, exercise, app.state.sessions);
+  openBlock(app, session.blocks.at(-1));
   changed(app);
-  app.reveal(`[data-key="workout:block-${session.blocks.length - 1}"]`);
+  glide(blockSelector(session.blocks.length - 1), 'head');
+  app.nav.moved();
 }
 
 // The former exercise stays selectable above the sets.
@@ -415,6 +516,7 @@ function addOrRemoveWarmup(app, slot, direction) {
   const { sessions, active } = app.state;
   if (!changeWarmup(entry, direction, app.exercise(entry.exerciseId), sessions, active.session.bodyweight)) return;
   forgetPositions(app);
+  openBlock(app, blocksOf(app)[positionOf(active.session, slot).b]);
   changed(app);
 }
 
@@ -436,10 +538,17 @@ async function removeExercise(app, slot) {
     });
     if (!yes || app.state.active?.session !== session) return;
   }
+  const block = session.blocks[positionOf(session, slot).b];
+  const glide = glideItems();
   removeWorkoutSlot(session, slot);
   ui.entries.delete(slot);
   forgetPositions(app);
+  // The rest of a superset stays open.
+  if (session.blocks.includes(block)) openBlock(app, block);
   changed(app);
+  showCurrentBlock(app);
+  glide(); // the others close the gap
+  app.nav.moved();
 }
 
 // Entries that cannot be used now are left out; a line says why.
@@ -466,6 +575,8 @@ function exerciseMenu(app, slot) {
     title: entry.exerciseName,
     note: why.join(' '),
     actions: [
+      exerciseStats(app.state.sessions).some((e) => e.id === entry.exerciseId)
+        && { label: 'Auswertung ansehen', run: () => app.nav.open({ tab: 'stats', statsId: entry.exerciseId }) },
       { label: 'Satz hinzufügen', run: () => addSet(app, pos) },
       removable && { label: 'Satz entfernen', run: () => removeSet(app, pos) },
       !done && { label: 'Andere Übung nehmen', hint: 'Zum Beispiel, wenn das Gerät besetzt ist', run: () => takeOther(app, slot) },
@@ -520,6 +631,46 @@ function renderNote(app, entry, id) {
     }));
 }
 
+const sets = (n) => `${n} ${n === 1 ? 'Satz' : 'Sätze'}`;
+
+// What a folded exercise says about its work sets.
+function foldedText(entry) {
+  const work = entry.sets.filter((set) => set.type === 'work');
+  const done = work.filter((set) => set.done);
+  const text = (set) => formatSet(entry, { ...set, rir: null });
+  if (done.length === work.length) return done.map(text).join(' · ');
+  if (done.length) return `${done.length} von ${work.length} Sätzen · ${text(done.at(-1))}`;
+  // Without a weight to go by, the range says more than the first set.
+  return `${sets(work.length)} · ${work[0].weight ? text(work[0]) : rangeText(entry)}`;
+}
+
+const recordTag = () => h('span', { class: 'record-tag' }, '★ Bestwert', h('i', { class: 'shine', 'aria-hidden': 'true' }));
+
+// An exercise of a folded block: one row, all of it a button. The heading stays outside the button, so
+// that it is still found as one.
+function renderFolded(app, b, s) {
+  const block = blocksOf(app)[b];
+  const { entry } = block.slots[s];
+  const open = openWork(entry);
+  const text = foldedText(entry);
+  const best = bestOf(app, entry.exerciseId);
+  const record = !!best && entry.sets.includes(best.set);
+  return h('section', { class: 'exercise', 'data-key': `slot-${s}`, 'data-glide': glideName(block.slots[s]) },
+    h('div', { class: 'fold', 'data-key': 'fold' },
+      h('span', { class: `mark${open ? '' : ' done'}`, 'aria-hidden': 'true' }, open || tick()),
+      h('div', { class: 'fold-text' },
+        h('h2', null, entry.exerciseName),
+        h('small', { 'aria-hidden': 'true' }, text)),
+      record && recordTag(),
+      h('button', {
+        type: 'button',
+        class: 'fold-button',
+        'aria-expanded': 'false',
+        'aria-label': `${entry.exerciseName} aufklappen: ${open ? `${sets(open)} offen` : 'fertig'}, ${text}${record ? ', neuer Bestwert' : ''}`,
+        onclick: (e) => tapBlock(app, e, slotSelector({ b, s }), () => openBlock(app, block)),
+      })));
+}
+
 function renderSlot(app, b, s, next) {
   const slot = app.state.active.session.blocks[b].slots[s];
   const { entry } = slot;
@@ -533,24 +684,28 @@ function renderSlot(app, b, s, next) {
   const unknown = ['external', 'assisted'].includes(entry.loadType)
     && !getHistory(app.state.sessions, entry.exerciseId).length;
   const firstOpenWork = entry.sets.findIndex((set) => set.type === 'work' && !set.done);
-  return h('section', { class: 'exercise', 'data-key': `slot-${s}` },
+  // A finished block opened by hand folds again by its heading.
+  const foldable = app.state.ui.shown === blocksOf(app)[b];
+  return h('section', { class: 'exercise', 'data-key': `slot-${s}`, 'data-glide': glideName(slot) },
     h('div', { class: 'exercise-head', 'data-key': 'title' },
-      h('h2', null, entry.exerciseName),
+      h('div', { class: `exercise-name${foldable ? ' foldable' : ''}` },
+        h('h2', { tabindex: '-1' }, entry.exerciseName),
+        foldable && h('button', {
+          type: 'button',
+          class: 'fold-button',
+          'aria-expanded': 'true',
+          'aria-label': `${entry.exerciseName} zuklappen`,
+          onclick: (e) => tapBlock(app, e, slotSelector(pos), () => { app.state.ui.shown = null; }),
+        })),
       h('button', {
         type: 'button', class: 'btn quiet more', 'aria-label': `Mehr zu ${entry.exerciseName}`, 'aria-haspopup': 'dialog',
         onclick: () => exerciseMenu(app, slot),
       }, '⋯')),
     h('p', { class: 'muted', 'data-key': 'rest' }, `Pause ${formatClock(entry.restSeconds)}`),
     pause && h('p', { class: 'muted', 'data-key': 'break' }, pause),
-    options.length > 1 && !locked && h('div', {
-      class: 'alternatives', role: 'group', 'aria-label': 'Alternative wählen', 'data-key': 'alternatives',
-    }, options.map((option) => h('button', {
-      type: 'button',
-      class: 'btn choice',
-      'data-key': `option-${option}`,
-      'aria-pressed': String(option === entry.exerciseId),
-      onclick: () => switchAlternative(app, pos, option),
-    }, app.exercise(option).name))),
+    options.length > 1 && !locked && segmented('Alternative wählen',
+      options.map((option) => [option, app.exercise(option).name]), entry.exerciseId,
+      (option) => switchAlternative(app, pos, option), { class: 'alternatives', 'data-key': 'alternatives' }),
     h('ul', { class: 'sets', 'data-key': `sets-${entry.exerciseId}` },
       entry.sets.map((set, i) => renderSet(app, entry, { b, s, i }, samePos(next, { b, s, i }), best,
         unknown && i === firstOpenWork && !set.weight))),
@@ -602,6 +757,9 @@ export function renderWorkout(app) {
   const { session } = app.state.active;
   const { done, total } = countDoneSets(session);
   const next = nextSet(app);
+  const open = openIndex(app, next);
+  // A set does not stay open in a folded block.
+  if (app.state.ui.open && app.state.ui.open.b !== open) app.state.ui.open = null;
   return [
     h('header', { class: 'workout-head', 'data-key': 'head' },
       h('div', null,
@@ -614,13 +772,18 @@ export function renderWorkout(app) {
       h('div', { class: 'progress', 'aria-hidden': 'true' }, h('i', { vars: { '--share': total ? done / total : 0 } }))),
     ...session.blocks.map((block, b) => {
       const superset = block.slots.length > 1;
-      return h('article', { class: `card block${superset ? ' superset' : ''}`, 'data-key': `block-${b}` },
+      const folded = b !== open;
+      return h('article', {
+        class: `card block${superset ? ' superset' : ''}${folded ? ' folded' : ''}`,
+        'data-key': `block-${b}`,
+        'data-glide': glideName(block),
+      },
         superset && h('p', { class: 'superset-label', 'data-key': 'label' }, 'Supersatz · im Wechsel'),
-        block.slots.map((_, s) => renderSlot(app, b, s, next)));
+        block.slots.map((_, s) => (folded ? renderFolded(app, b, s) : renderSlot(app, b, s, next))));
     }),
-    h('button', { type: 'button', class: 'btn quiet wide add-exercise', 'data-key': 'add', onclick: () => addExercise(app) },
+    h('button', { type: 'button', class: 'btn quiet wide add-exercise', 'data-key': 'add', 'data-glide': 'add', onclick: () => addExercise(app) },
       'Übung hinzufügen'),
-    h('button', { type: 'button', class: 'btn danger-quiet wide', 'data-key': 'discard', onclick: () => discard(app) },
+    h('button', { type: 'button', class: 'btn danger-quiet wide discard', 'data-key': 'discard', 'data-glide': 'discard', onclick: () => discard(app) },
       'Training verwerfen'),
   ];
 }
