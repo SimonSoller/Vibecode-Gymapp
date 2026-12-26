@@ -150,9 +150,11 @@ function instrument() {
     const original = history[name].bind(history);
     history[name] = (...args) => { original(...args); moved(); };
   }
+  // Also when another block of the workout is the open one.
   let title = null;
   new MutationObserver(() => {
-    const now = document.querySelector('main h1')?.textContent ?? null;
+    const folded = [...document.querySelectorAll('main .block.folded')].map((el) => el.dataset.key);
+    const now = `${document.querySelector('main h1')?.textContent} ${folded}`;
     if (now !== title) moved();
     title = now;
   }).observe(document, { subtree: true, childList: true, characterData: true });
@@ -327,12 +329,35 @@ export class App {
     return this.exercise(exercise).getByRole('button', { name: new RegExp(`^${name} (ändern|schließen|bearbeiten):`) }).nth(index);
   }
 
+  /** Opens the block of an exercise of the workout if it is folded. Its first open set is then the next one. */
+  async show(exercise) {
+    const folded = this.button(new RegExp(`^${escape(exercise)} aufklappen:`));
+    // The exercise may have only just appeared.
+    await folded.or(this.exercise(exercise)).first().waitFor();
+    if (await folded.count()) await folded.click();
+  }
+
   async check(exercise, name, index = 0) {
+    await this.show(exercise);
     await this.exercise(exercise).getByRole('button', { name: `${name} abhaken`, exact: true }).nth(index).click();
   }
 
-  /** The text of all set rows of an exercise: name, values and the hint below. */
+  /**
+   * The text of all set rows of an exercise: name, values and the hint below. A folded block is opened for
+   * this and the one open before again.
+   */
   async sets(exercise) {
+    const open = this.main().locator('article:not(.folded) h2').first();
+    const folded = this.button(new RegExp(`^${escape(exercise)} aufklappen:`));
+    await folded.or(this.exercise(exercise)).first().waitFor();
+    const back = await folded.count() && await open.count() ? await open.textContent() : null;
+    await this.show(exercise);
+    const list = await this.setTexts(exercise);
+    if (back) await this.show(back);
+    return list;
+  }
+
+  async setTexts(exercise) {
     const rows = this.exercise(exercise).getByRole('button', { name: /^(Satz \d+|Aufwärmsatz) (ändern|schließen|bearbeiten):/ });
     // An exercise may have been added a moment ago.
     await rows.first().waitFor();
@@ -342,6 +367,7 @@ export class App {
 
   /** The note field of an exercise, asked for first if the note is still empty. */
   async note(exercise) {
+    await this.show(exercise);
     const part = this.exercise(exercise);
     const add = this.button('+ Notiz', part);
     // The exercise may have only just appeared.

@@ -369,6 +369,7 @@ appTest('iPhone: the check is drawn when the app is seen again', { device: IPHON
   assert.deepEqual(played(await comeBack()), [], 'only once');
 
   await clickAndSee(app.button('Satz 2 abhaken', app.exercise(KNEE)));
+  await app.show(KNEE); // its work sets are done, so it folded
   await app.click('Satz 2 wieder öffnen', app.exercise(KNEE));
   assert.deepEqual(played(await comeBack()), [], 'no longer done');
 });

@@ -7,7 +7,10 @@ const SHORT = 'Ganzkörper (kurz)'; // two work sets of squats, range 6–10, st
 
 const open = (app, set) => app.set(KNEE, set).click();
 const field = (app, name) => app.field(name, app.exercise(KNEE));
-const reopen = (app, set) => app.click(`${set} wieder öffnen`, app.exercise(KNEE));
+const reopen = async (app, set) => {
+  await app.show(KNEE); // folded if that was its last open work set
+  await app.click(`${set} wieder öffnen`, app.exercise(KNEE));
+};
 const workSets = async (app) => (await app.sets(KNEE)).filter((s) => s.startsWith('Satz'));
 const squats = (days, sets) => training({ id: 'before', date: daysAgo(days), done: { 'demo-kniebeuge': sets } });
 

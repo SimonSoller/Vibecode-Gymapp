@@ -52,6 +52,7 @@ appTest('the progress bar grows with each work set and keeps its element', async
     await app.page.getByRole('button', { name: /^Satz \d abhaken$/ }).first().click();
     assert.ok(Math.abs(await filled(app) - done / total) < 0.01);
   }
+  await app.show('Kniebeuge'); // folded once its work sets were done
   await app.page.getByRole('button', { name: /wieder öffnen$/ }).first().click();
   assert.ok(Math.abs(await filled(app) - 1 / total) < 0.01);
   assert.ok(await app.page.evaluate(() => window.__bar === document.querySelector('.progress i')), 'morphed, not replaced');
@@ -78,6 +79,7 @@ appTest('the longest set text stays inside its row at 320 px, and numbers are no
   await app.seed({ plan });
   await app.page.setViewportSize({ width: 320, height: 700 });
   await app.start('Ganzkörper (lang)');
+  await app.show('Liegestütz');
   await app.set('Liegestütz', 'Satz 1').click();
   await app.click('RIR 1', app.exercise('Liegestütz'));
   await app.set('Liegestütz', 'Satz 1').click();

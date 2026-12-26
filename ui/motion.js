@@ -159,6 +159,106 @@ export function glideRows() {
   };
 }
 
+// ---------- Folding and opening blocks of the workout ----------
+
+const BLOCK_MS = 300;
+const HEAD_GAP = 8; // between the header of the workout and a block brought below it
+
+const topOf = (el) => el.getBoundingClientRect().top;
+const belowHead = (main) => topOf(main) + main.querySelector('.workout-head').offsetHeight + HEAD_GAP;
+
+/** Scrolls at once so that `el` starts right below the sticky header of the workout. */
+export function showBelowHead(el) {
+  const main = document.getElementById('main');
+  main.scrollTop += topOf(el) - belowHead(main);
+}
+
+// A picture of an open block's content, to fade out over it while it folds. Nothing may find anything in it.
+function ghostOf(block) {
+  const ghost = block.cloneNode(true);
+  // A clone has the text a field started with, not what it holds now.
+  const fields = [...block.querySelectorAll('input, textarea')];
+  ghost.querySelectorAll('input, textarea').forEach((field, i) => { field.value = fields[i].value; });
+  for (const el of ghost.querySelectorAll('[id], [data-key]')) {
+    el.removeAttribute('id');
+    el.removeAttribute('data-key');
+  }
+  const layer = document.createElement('div');
+  layer.className = 'ghost';
+  layer.dataset.key = 'ghost'; // the next render removes it
+  layer.setAttribute('aria-hidden', 'true');
+  layer.setAttribute('inert', '');
+  layer.append(...ghost.childNodes);
+  return layer;
+}
+
+function fadeOut(block, ghost) {
+  block.append(ghost);
+  const fade = animate(ghost, [{ opacity: 1 }, { opacity: 0 }], { duration: BLOCK_MS, id: 'block', fill: 'forwards' });
+  if (!fade) {
+    ghost.remove();
+    return;
+  }
+  fade.onfinish = () => ghost.remove();
+  fade.oncancel = fade.onfinish;
+}
+
+/**
+ * Call before a render that folds or opens blocks, and the result after it: blocks grow and shrink from
+ * their old height while the part matching `selector` goes, in the same movement, below the header
+ * ('head') or stays where it was ('keep'), as far as the page can scroll.
+ */
+export function glideBlocks() {
+  const main = document.getElementById('main');
+  const all = () => [...main.querySelectorAll(':scope > .block')];
+  for (const block of all()) cancel(block, 'block');
+  for (const ghost of main.querySelectorAll('.ghost')) ghost.remove(); // of a change still under way
+  const sizes = new Map(all().map((el) => {
+    const folded = el.classList.contains('folded');
+    return [el, { height: el.getBoundingClientRect().height, folded, ghost: folded || reducedMotion() ? null : ghostOf(el) }];
+  }));
+  const tops = new Map([...main.querySelectorAll('.block, .block > .exercise')].map((el) => [el, topOf(el)]));
+
+  return (selector, place) => {
+    const anchor = main.querySelector(selector);
+    const from = tops.get(anchor) ?? main.getBoundingClientRect().bottom;
+    const move = (y) => { main.scrollTop += topOf(anchor) - y; };
+    // Where it ends is found in the final layout, before the blocks take their old height again.
+    move(place === 'keep' ? from : belowHead(main));
+    const to = topOf(anchor);
+    let clock = null;
+    for (const block of all()) {
+      const was = sizes.get(block);
+      const { height } = block.getBoundingClientRect();
+      if (was && Math.abs(was.height - height) > 0.5) {
+        clock = animate(block, [{ height: `${was.height}px`, clipPath: CLIP }, { height: `${height}px`, clipPath: CLIP }],
+          { duration: BLOCK_MS, id: 'block' }) ?? clock;
+      }
+      const folded = block.classList.contains('folded');
+      if (was?.folded === folded) continue;
+      for (const child of block.children) animate(child, FADE, { duration: BLOCK_MS, id: 'block' });
+      if (folded && was?.ghost) fadeOut(block, was.ghost);
+    }
+    if (clock) follow(main, clock, (progress) => move(from + (to - from) * progress));
+  };
+}
+
+// Scrolls along with an animation, frame by frame, until a finger or the wheel takes over.
+function follow(main, animation, step) {
+  const takeover = ['touchmove', 'wheel'];
+  let mine = true;
+  const yieldScroll = () => { mine = false; };
+  for (const type of takeover) main.addEventListener(type, yieldScroll, { passive: true });
+  const frame = () => {
+    const progress = animation.playState === 'finished' ? null : animation.effect.getComputedTiming().progress;
+    const running = animation.playState !== 'idle'; // cancelled by the next change
+    if (mine && running) step(progress ?? 1);
+    if (mine && running && progress !== null) requestAnimationFrame(frame);
+    else for (const type of takeover) main.removeEventListener(type, yieldScroll);
+  };
+  frame();
+}
+
 // ---------- Taking over a suggestion ----------
 
 const PAUSE_MS = 300; // between the closing and the first light
@@ -261,14 +361,17 @@ function turn(text, was, at) {
   }
 }
 
-/** The set row that was just checked: the tick draws itself, a new record pops in. */
-export function celebrate(row, delay = 0) {
+/**
+ * The set row that was just checked, or its exercise once folded: the tick draws itself, a new record
+ * pops in (`record` false: the tag is an older one).
+ */
+export function celebrate(row, delay = 0, record = true) {
   if (!row) return;
   const timing = { delay, fill: 'backwards' };
-  const check = row.querySelector('.check');
+  const check = row.querySelector('.check, .mark.done');
   animate(check?.querySelector('.tick path'), [dash(1), dash(0)], { ...timing, duration: 200, id: 'tick' });
   animate(check, [{ transform: 'scale(.86)' }, { transform: 'scale(1)' }], { ...timing, duration: 240, easing: POP, id: 'pop' });
-  const tag = row.querySelector('.record-tag');
+  const tag = record ? row.querySelector('.record-tag') : null;
   animate(tag, [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(1)' }],
     { ...timing, duration: 260, easing: POP, id: 'pop' });
   animate(tag?.querySelector('.shine'),

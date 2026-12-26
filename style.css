@@ -66,6 +66,7 @@ main {
   margin: 0 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none; /* ui/motion.js keeps the place while blocks fold */
   padding: 0 calc(var(--safe-right) + 12px) 16px calc(var(--safe-left) + 12px);
 }
 /* Not padding on main: that would offset the sticky workout header. */
@@ -185,17 +186,37 @@ main > .workout-head {
 .progress { position: absolute; right: 12px; bottom: 0; left: 12px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--row); }
 .progress i { display: block; height: 100%; background: var(--accent); transform: scaleX(var(--share)); transform-origin: left; transition: transform .4s ease-out; }
 
-.block { padding: 10px; }
+.block { position: relative; padding: 10px; }
 .superset { position: relative; }
 .superset::before { content: ''; position: absolute; top: var(--r-card); bottom: var(--r-card); left: 0; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
 .superset-label { color: var(--accent); font-size: .875rem; font-weight: 600; }
 .exercise + .exercise { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--divider); }
 
 .exercise-head { display: flex; align-items: flex-start; gap: 8px; }
-.exercise-head h2 { flex: 1; min-width: 0; }
+.exercise-name { position: relative; flex: 1; min-width: 0; }
+/* A chevron says that a finished exercise folds again. */
+.foldable { min-height: 44px; margin-top: -6px; padding-top: 6px; }
+.foldable h2::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 10px; border: solid var(--muted); border-width: 2px 0 0 2px; transform: rotate(45deg); }
 .btn.more { flex: none; width: 44px; min-width: 44px; min-height: 44px; margin: -6px -4px 0 0; padding: 0; font-size: 1.5rem; line-height: 1; }
 .add-exercise { margin: 0 0 12px; }
-.block { scroll-margin-top: calc(var(--safe-top) + 76px); }
+
+/* A folded block: a row per exercise. */
+.block.folded { margin-bottom: 8px; padding-block: 6px; }
+.folded > .superset-label { margin: 2px 0 0; }
+.folded > .exercise + .exercise { margin-top: 4px; padding-top: 4px; }
+.fold { position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; border-radius: var(--r); }
+.fold:active { background: var(--faint); }
+.fold-text { flex: 1; min-width: 0; }
+.fold h2 { margin: 0; font-size: 1rem; overflow-wrap: break-word; }
+.fold small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fold .record-tag { position: relative; top: 0; right: 0; flex: none; }
+.mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--raised); font-size: .875rem; font-weight: 700; }
+.mark.done { background: var(--accent); box-shadow: var(--gloss); color: var(--on-accent); }
+.mark .tick { width: 16px; height: 16px; }
+/* The content of an open block, fading out while it folds, see ui/motion.js. */
+.ghost { position: absolute; top: 0; right: 0; left: 0; padding: 10px; pointer-events: none; }
+/* Lies over what it folds or opens. */
+.fold-button { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; padding: 0; border: 0; border-radius: var(--r); background: none; }
 
 .alternatives { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .alternatives .btn { flex: 1 1 8rem; }

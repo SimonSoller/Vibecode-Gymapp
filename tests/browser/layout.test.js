@@ -137,6 +137,8 @@ onBoth('workout and plan editor views fit and name their controls', async (app) 
   await app.set('Kniebeuge', 'Satz 1').click();
   await app.check('Klimmzug mit Unterstützung', 'Satz 1'); // Android: the countdown bar shows now
   await look.view('workout');
+  await app.show('Kniebeuge');
+  await look.view('workout, another block open');
   await app.click('Mehr zu Kniebeuge');
   await look.view('exercise menu');
   await close(app);

@@ -25,7 +25,10 @@ async function startShort(app, sessions = [lastWeek()]) {
   await app.start('Ganzkörper (kurz)');
 }
 
-const open = async (app, exercise, set, index) => app.set(exercise, set, index).click();
+const open = async (app, exercise, set, index) => {
+  await app.show(exercise);
+  await app.set(exercise, set, index).click();
+};
 const value = (app, exercise, label) => app.field(label, app.exercise(exercise)).inputValue();
 
 onBoth('a whole workout: previous values, suggestions, superset order, best mark, summary', async (app) => {
@@ -93,6 +96,7 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   await open(app, KNEE, 'Satz 2');
   await app.field('Wiederholungen').fill('8');
   await app.check(KNEE, 'Satz 2');
+  await page.locator('.ghost').waitFor({ state: 'detached' }); // the folding block fades out
   assert.equal(await page.getByText('★ Bestwert').count(), 1, 'only the strongest set is marked');
 
   // In the superset the next set alternates between the two exercises.
@@ -277,6 +281,7 @@ appTest('a reload in the middle continues the workout, and the clock runs', asyn
   await page.getByText('1/7 Sätze').waitFor();
   assert.equal(await page.getByLabel('Trainingsdauer').textContent(), '12:34');
   assert.deepEqual(await app.sets(KNEE), before.map((s) => s.replace(/(Satz 2: 27,5 kg × 10).*/, '$1, Ziel RIR 0, Vorher: 30 kg × 10 @ 1 RIR')));
+  await app.show(ROW);
   assert.equal(await value(app, ROW, 'Notiz'), 'enger Griff');
   await app.tab('Daten');
   await page.getByText('Während eines Trainings kann der Plan nicht geändert werden.').waitFor();
@@ -313,6 +318,7 @@ appTest('discarding asks with a delayed button; finishing without a done set off
 
 appTest('„+ Notiz“ shows the field with the focus, which stays until the screen is left', async (app) => {
   await startShort(app);
+  await app.show(ROW);
   const row = app.exercise(ROW); // the squat has a note from the plan
   const add = app.button('+ Notiz', row);
   assert.equal(await app.field('Notiz', row).count(), 0);
@@ -320,7 +326,7 @@ appTest('„+ Notiz“ shows the field with the focus, which stays until the scr
   await add.click();
   const field = app.field('Notiz', row);
   assert.ok(await field.evaluate((el) => el === document.activeElement));
-  const next = app.set(PLANK, 'Satz 1');
+  const next = app.button(/^Unterarmstütz aufklappen:/); // the block below
   const before = await next.boundingBox();
   await field.blur();
   assert.deepEqual(await next.boundingBox(), before, 'nothing jumps under the next tap');
@@ -354,7 +360,11 @@ appTest('„Beenden“ takes the accent with the last set, in the same place; do
   const accent = await look(app.button('Satz 1 wieder öffnen', app.exercise(KNEE)));
   assert.notEqual(accent, open);
   const boxes = app.main().getByRole('button', { name: /^Satz \d abhaken$/ });
-  while (await boxes.count() > 1) await boxes.first().click();
+  const left = async () => {
+    const [, done, total] = (await app.page.getByText(/\d+\/\d+ Sätze/).textContent()).match(/(\d+)\/(\d+)/);
+    return total - done;
+  };
+  while (await left() > 1) await boxes.first().click();
   assert.equal(await look(finish), quiet, 'still one set open');
   await boxes.first().click();
   assert.equal(await look(finish), accent);
