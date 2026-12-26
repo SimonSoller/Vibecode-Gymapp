@@ -123,8 +123,9 @@ function drawCharts(root, scope) {
 
 const FIELDS = '.set-fields, .set > .stepper, .set-actions';
 const ROWS_MS = 220; // the opening and closing of a set
-// Clips what is below the row's height; the record tag sticks out above and must stay whole.
-const CLIP = 'inset(-10px -8px 0 -8px)';
+// Clips what is below the height of a row or block while it grows or shrinks, and rounds the lower corners
+// like its surface. The record tag sticks out above and must stay whole.
+const clip = (el) => `inset(-10px 0 0 0 round 0 0 ${getComputedStyle(el).borderBottomLeftRadius} ${getComputedStyle(el).borderBottomRightRadius})`;
 
 /**
  * Call before a render that opens or closes the fields of a set, and the result after it, with the row
@@ -150,8 +151,8 @@ export function glideRows() {
     reveal(selector, 'auto');
     const target = main.scrollTop;
     for (const [row, from, to] of changes) {
-      animate(row, [{ height: `${from}px`, clipPath: CLIP }, { height: `${to}px`, clipPath: CLIP }],
-        { duration: ROWS_MS, id: 'rows' });
+      const clipPath = clip(row);
+      animate(row, [{ height: `${from}px`, clipPath }, { height: `${to}px`, clipPath }], { duration: ROWS_MS, id: 'rows' });
     }
     for (const el of main.querySelectorAll(FIELDS)) if (!fields.has(el)) animate(el, FADE, { duration: ROWS_MS });
     main.scrollTop = top;
@@ -243,7 +244,8 @@ export function glideBlocks() {
       const was = sizes.get(block);
       const { height } = block.getBoundingClientRect();
       if (was && Math.abs(was.height - height) > 0.5) {
-        clock = animate(block, [{ height: `${was.height}px`, clipPath: CLIP }, { height: `${height}px`, clipPath: CLIP }],
+        const clipPath = clip(block);
+        clock = animate(block, [{ height: `${was.height}px`, clipPath }, { height: `${height}px`, clipPath }],
           { duration: BLOCK_MS, id: 'block' }) ?? clock;
       }
       const folded = block.classList.contains('folded');
@@ -290,10 +292,10 @@ export const keepTexts = (rows) => (reducedMotion() ? [] : rows.map((row) => {
   return { node: text.cloneNode(true), height: text.offsetHeight };
 }));
 
-/** Ends every change of text at once. Before each render, which keeps the elements that are animated. */
+/** Ends every change of text and its light at once. Before each render, which keeps the elements animated. */
 export function settleTexts() {
   for (const animation of document.getAnimations?.() ?? []) if (animation.id === 'text') animation.cancel();
-  for (const layer of document.querySelectorAll('.set-text.was')) layer.remove();
+  for (const layer of document.querySelectorAll('.set-text.was, .wash')) layer.remove();
 }
 
 /**
@@ -305,12 +307,17 @@ export function wave(rows, before = []) {
   rows.forEach((row, k) => {
     const summary = row?.querySelector('.set-summary');
     if (!summary) return;
-    // Resolved here, so that the keyframes need neither var() nor color-mix.
-    const accent = getComputedStyle(summary).getPropertyValue('--accent').trim();
-    const lit = (color) => ({ boxShadow: `inset 0 0 0 1.5px ${color}, inset 0 0 24px ${color}` });
     const delay = ROWS_MS + PAUSE_MS + STEP_MS * k;
-    animate(summary, [lit('transparent'), { ...lit(accent), offset: 0.35 }, lit('transparent')],
+    // Under the content of the row, in the shape of its surface.
+    const wash = document.createElement('span');
+    wash.className = 'wash';
+    wash.dataset.key = 'wash';
+    wash.setAttribute('aria-hidden', 'true');
+    row.append(wash);
+    const light = animate(wash, [{ opacity: 0 }, { opacity: 0.2, offset: 0.35 }, { opacity: 0 }],
       { delay, duration: LIT_MS, easing: 'ease-in-out', id: 'wave' });
+    if (light) light.onfinish = () => wash.remove();
+    else wash.remove();
     if (before[k]) turn(summary.querySelector('.set-text'), before[k], delay + TURN_MS);
   });
 }

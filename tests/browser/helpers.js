@@ -382,7 +382,7 @@ export class App {
     return this.field('Notiz', part);
   }
 
-  /** The sets drawn with a border in the accent colour: the one to do next. */
+  /** The sets whose empty tick has its ring in the accent colour: the one to do next. */
   async highlighted(exercises) {
     const accent = await this.main().evaluate((main) => {
       const probe = main.appendChild(document.createElement('i'));
@@ -393,10 +393,11 @@ export class App {
     });
     const found = [];
     for (const name of exercises) {
-      const rows = this.exercise(name).getByRole('button', { name: /^(Satz \d+|Aufwärmsatz) (ändern|schließen):/ });
-      const marked = await rows.evaluateAll((list, color) => list
-        .filter((el) => getComputedStyle(el).borderTopColor === color && !el.matches(':focus-visible'))
-        .map((el) => el.getAttribute('aria-label').split(' ändern')[0].split(' schließen')[0]), accent);
+      const ticks = this.exercise(name).getByRole('button', { name: /^(Satz \d+|Aufwärmsatz) abhaken$/ });
+      const marked = await ticks.evaluateAll((list, color) => list
+        .filter((el) => getComputedStyle(el.querySelector('.tick')).borderTopColor === color)
+        .map((el) => el.closest('li').querySelector('button[aria-expanded]').getAttribute('aria-label')
+          .split(' ändern')[0].split(' schließen')[0]), accent);
       found.push(...marked.map((set) => `${name}: ${set}`));
     }
     return found;

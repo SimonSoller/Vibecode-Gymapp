@@ -144,9 +144,9 @@ function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, on
     action();
     roll(input, direction);
   });
-  return h('div', { class: 'stepper', 'data-key': key },
+  return h('div', { class: 'stepper inline', 'data-key': key },
     h('span', { class: 'stepper-label' }, label),
-    h('button', {
+    h('div', { class: 'stepper-control' }, h('button', {
       type: 'button', class: 'btn step', 'aria-label': `${label} verringern`, disabled: !minus, onclick: step(minus, -1),
     }, '−'),
     h('div', { class: 'number' }, h('input', {
@@ -163,7 +163,7 @@ function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, on
     })),
     h('button', {
       type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: step(plus, 1),
-    }, '+'));
+    }, '+')));
 }
 
 // The sets that follow while a weight is typed, per set. Decided when the field gets the focus, and kept
@@ -237,11 +237,11 @@ export function rirChips(set, onChange) {
     h('button', {
       type: 'button', class: 'btn quiet rir-help', 'aria-label': 'RIR erklären', 'aria-haspopup': 'dialog', onclick: explainRir,
     }, 'RIR', h('span', { class: 'help-mark', 'aria-hidden': 'true' }, '?')),
-    RIR.map(([value, text]) => h('button', {
+    h('div', { class: 'rir-chips' }, RIR.map(([value, text]) => h('button', {
       type: 'button',
       class: 'btn chip',
       'aria-label': `RIR ${text}`,
       'aria-pressed': String(set.rir === value),
       onclick: () => { set.rir = set.rir === value ? null : value; onChange(); },
-    }, text)));
+    }, text))));
 }

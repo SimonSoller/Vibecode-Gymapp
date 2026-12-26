@@ -1,6 +1,6 @@
 // A whole workout: start, sets, suggestions, highlighting, best marks, finishing and discarding.
 import assert from 'node:assert/strict';
-import { appTest, daysAgo, NOW, onBoth, training } from './helpers.js';
+import { appTest, daysAgo, demoPlan, NOW, onBoth, training } from './helpers.js';
 
 const KNEE = 'Kniebeuge';
 const PUSH = 'Liegestütz';
@@ -358,7 +358,7 @@ appTest('„Beenden“ takes the accent with the last set, in the same place; do
   const open = await look(app.set(KNEE, 'Satz 2'));
   await app.check(KNEE, 'Satz 1');
   assert.equal(await look(app.set(KNEE, 'Satz 1')), open, 'a done row looks like an open one');
-  assert.equal(await look(app.button('Satz 1 wieder öffnen', app.exercise(KNEE))), 'rgb(154, 230, 0)', 'green, not the accent');
+  assert.equal(await look(app.button('Satz 1 wieder öffnen', app.exercise(KNEE)).locator('.tick')), 'rgb(154, 230, 0)', 'green, not the accent');
   const boxes = app.main().getByRole('button', { name: /^Satz \d abhaken$/ });
   const left = async () => {
     const [, done, total] = (await app.page.getByText(/\d+\/\d+ Sätze/).textContent()).match(/(\d+)\/(\d+)/);
@@ -384,4 +384,43 @@ appTest('the RIR label explains itself in a sheet', async (app) => {
   await sheet.getByText(/freiwillig/).waitFor();
   await app.answer('Schließen');
   assert.equal(await app.button('RIR 1', app.exercise(KNEE)).getAttribute('aria-pressed'), 'false');
+});
+
+appTest('the fields of a set keep their size; where label and control do not fit, the label goes above', async (app) => {
+  await startShort(app);
+  await open(app, KNEE, 'Satz 1');
+  const place = () => app.page.locator('.set.open .stepper').first().evaluate((el) => {
+    const box = (selector) => el.querySelector(selector).getBoundingClientRect();
+    const [label, minus, number, plus] = ['.stepper-label', '.step:first-of-type', '.number', '.step:last-of-type'].map(box);
+    const inside = plus.right <= el.getBoundingClientRect().right + 0.5;
+    return { above: label.bottom <= minus.top + 0.5, inside, small: minus.width < 56 || plus.width < 56 || minus.height < 48 || number.width < 72 };
+  });
+  await app.page.setViewportSize({ width: 390, height: 700 });
+  assert.deepEqual(await place(), { above: false, inside: true, small: false });
+  await app.page.setViewportSize({ width: 320, height: 700 });
+  assert.deepEqual(await place(), { above: true, inside: true, small: false });
+  await app.page.setViewportSize({ width: 390, height: 700 });
+  await app.page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+  assert.deepEqual(await place(), { above: true, inside: true, small: false });
+});
+
+appTest('the chevron of a reopened exercise stays beside its name at 320 px', async (app) => {
+  const plan = demoPlan();
+  plan.exercises.find((e) => e.name === KNEE).name = 'Kniebeuge mit der Langhantel im Nacken';
+  await app.seed({ plan });
+  await app.page.setViewportSize({ width: 320, height: 700 });
+  await app.start('Ganzkörper (kurz)');
+  const name = 'Kniebeuge mit der Langhantel im Nacken';
+  await app.check(name, 'Satz 1');
+  await app.check(name, 'Satz 2');
+  await app.show(name);
+  const heading = app.heading(name, 2);
+  await app.button(`${name} zuklappen`).waitFor();
+  const { height, line, fits } = await heading.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = range.getBoundingClientRect();
+    return { height: el.getBoundingClientRect().height, line: text.height, fits: el.scrollWidth <= el.clientWidth };
+  });
+  assert.ok(height <= line + 4 && fits, `${height} for ${line}`);
 });

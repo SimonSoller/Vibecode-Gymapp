@@ -449,7 +449,7 @@ const tapAndSee = (locator) => locator.evaluate((el) => {
   const of = (id) => animations.filter((a) => a.id === id);
   return {
     closing: of('rows').map((a) => a.effect.getComputedTiming().endTime),
-    wave: of('wave').map((a) => [a.effect.target.querySelector('.badge').textContent, a.effect.getTiming().delay]),
+    wave: of('wave').map((a) => [a.effect.target.closest('.set').querySelector('.badge').textContent, a.effect.getTiming().delay]),
     duration: [...new Set(of('wave').map((a) => a.effect.getTiming().duration))],
     others: animations.map((a) => a.id).filter((id) => ['roll', 'tick'].includes(id)),
   };
@@ -485,6 +485,7 @@ appTest('taking over closes the set, then this row and the changed ones light up
   assert.deepEqual(await focused(app), { label: 'Satz 1 ändern', ring: false });
   await still(app);
   assert.deepEqual(await running(app), []);
+  assert.equal(await app.page.locator('.wash').count(), 0, 'the light leaves nothing behind');
   assert.deepEqual(await leftovers(app), []);
 });
 

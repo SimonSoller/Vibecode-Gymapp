@@ -12,7 +12,7 @@ import {
   celebrate, glideBlocks, glideItems, glideName, glideRows, keepTexts, showBelowHead, wave,
 } from './motion.js';
 import { pickExercise } from './picker.js';
-import { METRIC_NAMES, figures, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
+import { METRIC_NAMES, figures, formatValue, rirChips, segmented, setFields, setName, growingTextarea } from './parts.js';
 import { isIos, startRest, stopRest } from './timer.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -703,15 +703,9 @@ function renderSlot(app, b, s, next) {
       }, '⋯')),
     h('p', { class: 'muted', 'data-key': 'rest' }, `Pause ${formatClock(entry.restSeconds)}`),
     pause && h('p', { class: 'muted', 'data-key': 'break' }, pause),
-    options.length > 1 && !locked && h('div', {
-      class: 'alternatives', role: 'group', 'aria-label': 'Alternative wählen', 'data-key': 'alternatives',
-    }, options.map((option) => h('button', {
-      type: 'button',
-      class: 'btn choice',
-      'data-key': `option-${option}`,
-      'aria-pressed': String(option === entry.exerciseId),
-      onclick: () => switchAlternative(app, pos, option),
-    }, app.exercise(option).name))),
+    options.length > 1 && !locked && segmented('Alternative wählen',
+      options.map((option) => [option, app.exercise(option).name]), entry.exerciseId,
+      (option) => switchAlternative(app, pos, option), { class: 'alternatives', 'data-key': 'alternatives' }),
     h('ul', { class: 'sets', 'data-key': `sets-${entry.exerciseId}` },
       entry.sets.map((set, i) => renderSet(app, entry, { b, s, i }, samePos(next, { b, s, i }), best,
         unknown && i === firstOpenWork && !set.weight))),
@@ -789,7 +783,7 @@ export function renderWorkout(app) {
     }),
     h('button', { type: 'button', class: 'btn quiet wide add-exercise', 'data-key': 'add', onclick: () => addExercise(app) },
       'Übung hinzufügen'),
-    h('button', { type: 'button', class: 'btn danger-quiet wide', 'data-key': 'discard', onclick: () => discard(app) },
+    h('button', { type: 'button', class: 'btn danger-quiet wide discard', 'data-key': 'discard', onclick: () => discard(app) },
       'Training verwerfen'),
   ];
 }

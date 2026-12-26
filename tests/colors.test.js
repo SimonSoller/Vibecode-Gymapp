@@ -105,6 +105,9 @@ for (const [look, base] of Object.entries(LOOKS)) {
       check(c('--on-done'), 'on-done on done', c('--done'), 4.5);
       for (const name of ['bg', 'card', 'row']) check(c('--accent'), `mark in accent on ${name}`, surfaces[name], 3);
       check(c('--done'), 'done on card', card, 3);
+      // --row is also the surface of the next set and of an open one.
+      check(c('--done'), 'done on row', surfaces.row, 3);
+      for (const name of ['card', 'row']) check(c('--ring'), `ring of an open set on ${name}`, surfaces[name], 3);
       assert.deepEqual(bad, []);
     });
   }

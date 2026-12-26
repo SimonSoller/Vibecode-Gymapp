@@ -7,6 +7,7 @@
   --field: rgb(118 118 128 / .24); /* text fields */
   --well: rgb(0 0 0 / .3); /* the set being edited */
   --faint: rgb(118 118 128 / .16);
+  --ring: #7c7c80; /* the empty tick of an open set */
   --line: rgb(84 84 88 / .65);
   --divider: rgb(84 84 88 / .65);
   --text: #fff;
@@ -58,6 +59,8 @@
   /* Cards have the larger radius: it is the inner one plus their padding. */
   --r-card: 26px;
   --r: 14px;
+  --r-row: 18px; /* the surface of the next set and of an open one */
+  --block-pad: 16px;
   /* The floating bars at the lower edge; in rem, so that they grow with the text. */
   --tabs-height: 3.875rem;
   --rest-height: 3.375rem;
@@ -77,6 +80,7 @@
   --field: rgb(118 118 128 / .12);
   --well: rgb(118 118 128 / .06);
   --faint: rgb(118 118 128 / .12);
+  --ring: #86868b;
   --line: rgb(60 60 67 / .2);
   --divider: rgb(60 60 67 / .2);
   --text: #000;
@@ -123,7 +127,7 @@
     --accent-glass: color-mix(in srgb, var(--accent) var(--glass-mix), var(--text));
   }
 }
-@media (max-width: 359px) { :root { --side: 8px; } }
+@media (max-width: 359px) { :root { --side: 8px; --block-pad: 12px; } }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -215,8 +219,8 @@ button:disabled { opacity: .35; cursor: default; }
 .btn[aria-pressed="true"].chip,
 .chips .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--tint-on); color: var(--accent); }
 
-/* Set rows, steppers and lists keep their corners. */
-.btn.check, .btn.step, .set-actions > .btn, .rir .btn, .suggestion, .picker .btn.pick, .muscle-choice .btn { border-radius: var(--r); }
+/* Lists keep their corners. */
+.set-actions > .btn, .picker .btn.pick, .muscle-choice .btn { border-radius: var(--r); }
 
 /* Pressed: down quickly, back with a small overshoot. --press is how far it gives way. Colours follow softly. */
 .btn, .set-summary, .session, .plan-open, .muscle-bar, summary, .recap-row, .exercise-link, #tabs svg {
@@ -224,8 +228,6 @@ button:disabled { opacity: .35; cursor: default; }
   transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), background-color .2s, border-color .2s, color .2s;
 }
 .btn.wide, .set-summary, .session, .plan-open, .muscle-bar, summary, .recap-row, .exercise-link { --press: .985; }
-/* The border that marks the next set moves at once. */
-.set-summary { transition-property: transform, background-color, color; }
 .btn.check, .btn.step, .btn.more, #tabs svg { --press: .94; }
 :is(.btn, .set-summary, .session, .plan-open, .muscle-bar, summary, .recap-row, .exercise-link):active:not(:disabled),
 #tabs button:active svg {
@@ -284,12 +286,16 @@ main > .workout-head {
   padding: calc(var(--safe-top) + 8px) 12px 12px;
   background: var(--bg);
 }
-.workout-head h1 { margin: 0; font-size: 1.0625rem; font-weight: 600; }
+.workout-head h1 { margin: 0; font-size: 1.25rem; line-height: 1.2; }
 .workout-head p { margin: 0; color: var(--muted); }
+.workout-head > div:first-child { min-width: 0; }
+.workout-head .btn { flex: none; }
+.workout-head .btn:not(.primary) { background: var(--card); border-color: var(--glass-line); }
+@media (max-width: 359px) { .workout-head h1 { font-size: 1.0625rem; } .workout-head p { font-size: .9375rem; } }
 .progress { position: absolute; right: 12px; bottom: 0; left: 12px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--raised); }
 .progress i { display: block; height: 100%; background: var(--accent); transform: scaleX(var(--share)); transform-origin: left; transition: transform .4s ease-out; }
 
-.block { position: relative; padding: 10px; }
+.block { position: relative; padding: var(--block-pad); }
 .superset { position: relative; }
 .superset::before { content: ''; position: absolute; top: var(--r-card); bottom: var(--r-card); left: 0; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
 .superset-label { color: var(--accent); font-size: .875rem; font-weight: 600; }
@@ -299,47 +305,50 @@ main > .workout-head {
 .exercise-name { position: relative; flex: 1; min-width: 0; }
 /* A chevron says that a finished exercise folds again. */
 .foldable { min-height: 44px; margin-top: -6px; padding-top: 6px; }
-.foldable h2::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 10px; border: solid var(--muted); border-width: 2px 0 0 2px; transform: rotate(45deg); }
+/* Beside the name, however many lines that takes: never on a line of its own. */
+.foldable h2 { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.foldable h2::after { content: ''; flex: none; width: 8px; height: 8px; margin-right: 2px; border: solid var(--muted); border-width: 2px 0 0 2px; transform: rotate(45deg); }
 .btn.more { flex: none; width: 44px; min-width: 44px; min-height: 44px; margin: -6px -4px 0 0; padding: 0; font-size: 1.5rem; line-height: 1; }
 .add-exercise { margin: 0 0 12px; }
+.btn.add-exercise, .btn.discard { background: var(--card); }
+.btn.add-exercise { color: var(--accent); }
 
 /* A folded block: a row per exercise. */
-.block.folded { margin-bottom: 8px; padding-block: 6px; }
-.folded > .superset-label { margin: 2px 0 0; }
+.block.folded { padding-block: 12px; }
+.folded > .superset-label { margin: 0; }
 .folded > .exercise + .exercise { margin-top: 4px; padding-top: 4px; }
 .fold { position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; border-radius: var(--r); }
 .fold:active { background: var(--faint); }
 .fold-text { flex: 1; min-width: 0; }
-.fold h2 { margin: 0; font-size: 1rem; overflow-wrap: break-word; }
+.fold h2 { margin: 0; font-size: 1.0625rem; overflow-wrap: break-word; }
 .fold small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fold .record-tag { position: relative; top: 0; right: 0; flex: none; }
 .mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--raised); font-size: .875rem; font-weight: 700; }
 .mark.done { background: var(--done); color: var(--on-done); }
 .mark .tick { width: 16px; height: 16px; }
 /* The content of an open block, fading out while it folds, see ui/motion.js. */
-.ghost { position: absolute; top: 0; right: 0; left: 0; padding: 10px; pointer-events: none; }
+.ghost { position: absolute; top: 0; right: 0; left: 0; padding: var(--block-pad); pointer-events: none; }
 /* Lies over what it folds or opens. */
 .fold-button { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; padding: 0; border: 0; border-radius: var(--r); background: none; }
 
-.alternatives { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-.alternatives .btn { flex: 1 1 8rem; }
+/* A segmented control while the names fit on one line, else its capsules wrap. */
+.segmented.alternatives { flex-wrap: wrap; margin-bottom: 8px; border-radius: 1.5rem; }
+.segmented.alternatives > button { white-space: normal; overflow-wrap: break-word; }
 
-/* The margins of its content stay inside, so that the height alone says how much room a row takes while it opens. */
-.set { display: flow-root; margin-bottom: 6px; border-radius: var(--r); scroll-margin: calc(var(--safe-top) + 90px) 0 16px; }
-.set.compact { display: flex; align-items: flex-start; gap: 8px; }
-.set.current {
-  padding: 8px;
-  border: 1.5px solid var(--accent);
-  border-radius: calc(var(--r) + 8px);
-  background: var(--well);
-}
-.set-row { display: flex; align-items: stretch; gap: 8px; }
-.set.next .set-summary { border-color: var(--accent); }
-.set-fields { margin: 6px 0; padding: 10px; border-radius: var(--r); background: var(--well); }
-.set.current .set-fields { margin-bottom: 8px; padding: 4px 2px; background: none; }
+/* Sets are rows of the card, with hairlines from where the text starts. The margins of its content stay
+   inside, so that the height alone says how much room a row takes while it opens. */
+.set { position: relative; isolation: isolate; display: flow-root; scroll-margin: calc(var(--safe-top) + 90px) 0 16px; }
+.set + .set::before { content: ''; position: absolute; top: 0; right: 0; left: 40px; border-top: 1px solid var(--divider); }
+.set.compact { display: flex; align-items: flex-start; }
+/* The next set and an open one lie on a surface that reaches beyond the text column. */
+.set.next, .set.open, .set.current { margin: 2px -8px; padding: 0 8px; border-radius: var(--r-row); background: var(--row); }
+.set.open, .set.current { padding-bottom: 8px; }
+:is(.set.next, .set.open, .set.current)::before, :is(.set.next, .set.open, .set.current) + .set::before { display: none; }
+@media (forced-colors: active) { .set.next, .set.open, .set.current { outline: 1px solid; outline-offset: -1px; } }
+.set-row { display: flex; align-items: stretch; gap: 4px; }
 .set-fields p { margin-bottom: 4px; }
-.set-fields .rir .chip { flex: 1; }
-.suggestion { display: flex; flex-direction: column; align-items: center; width: 100%; margin: 4px 0 8px; padding-inline: 8px; font-size: 1rem; background: var(--tint-soft); color: var(--accent); }
+.suggestion { display: flex; flex-direction: column; align-items: center; width: 100%; margin: 8px 0 10px; padding-inline: 8px; border-radius: var(--r-row); font-size: 1rem; background: var(--card); color: var(--accent); }
+@supports (color: color-mix(in srgb, red, blue)) { .btn.suggestion { background: var(--tint-soft); } }
 /* Taken over: nothing left to do, but still to be read. */
 .btn.suggestion:disabled { opacity: 1; background: var(--faint); color: var(--muted); }
 .suggestion-label { display: grid; }
@@ -358,14 +367,17 @@ main > .workout-head {
   align-items: center;
   gap: 12px;
   min-width: 0;
-  min-height: 56px;
-  padding: 8px 10px 8px 8px;
-  border: 1.5px solid transparent;
+  min-height: 60px;
+  padding: 8px 0;
+  border: 0;
   border-radius: var(--r);
-  background: var(--row);
+  background: none;
   text-align: left;
 }
-.current > .set-summary { width: 100%; margin-bottom: 8px; }
+.current > .set-summary { width: 100%; }
+/* The light over a row whose values change, see wave() in ui/motion.js. Only an animation shows it. */
+.wash { position: absolute; z-index: -1; top: 0; right: -8px; bottom: 0; left: -8px; border-radius: var(--r-row); background: var(--accent); opacity: 0; pointer-events: none; }
+:is(.set.next, .set.open, .set.current) > .wash { right: 0; left: 0; }
 .set-text { position: relative; display: flex; flex: 1; flex-direction: column; justify-content: center; min-width: 0; }
 .set-text > span { line-height: 1.25; }
 .set-text > span .num { display: inline-block; } /* can roll */
@@ -374,7 +386,7 @@ main > .workout-head {
 .set-text small { font-size: .8125rem; }
 /* Numbers stand out from units and signs, see figures() in ui/parts.js. */
 .num { font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
-.set-text .num { font-size: 1.25rem; }
+.set-text .num { font-size: 1.375rem; }
 .unit { color: var(--muted); font-size: .875rem; font-weight: 500; letter-spacing: 0; }
 .together { white-space: nowrap; }
 /* In the hint below a set, figures() only keeps the lines from breaking badly. */
@@ -387,7 +399,7 @@ main > .workout-head {
   right: 8px;
   padding: 1px 6px;
   border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-radius: 999px;
   background: var(--card);
   color: var(--accent);
   font-size: .75rem;
@@ -411,45 +423,66 @@ main > .workout-head {
 .warmup .badge { background: none; border: 1.5px solid var(--raised); color: var(--muted); }
 /* Done: only the check is coloured, the next set is what stands out. */
 .done .set-text, .done .badge { color: var(--muted); }
-.btn.check { flex: none; width: 56px; background: var(--row); color: var(--muted); }
-.btn.check[aria-pressed="true"] { background: var(--done); color: var(--on-done); }
+/* The tick: an empty ring while the set is open, filled with the tick drawn in it once done. The button
+   around it is the larger target. */
+.btn.check { flex: none; width: 48px; min-width: 48px; padding: 0; border: 0; background: none; }
+.btn.check .tick { width: 32px; height: 32px; padding: 5px; border: 2px solid var(--ring); border-radius: 50%; }
+.btn.check[aria-pressed="false"] .tick path { visibility: hidden; }
+.next .btn.check .tick { border-color: var(--accent); }
+.btn.check[aria-pressed="true"] .tick { border-color: var(--done); background: var(--done); color: var(--on-done); }
+@media (forced-colors: active) {
+  .next .btn.check .tick { border: 4px solid Highlight; padding: 3px; }
+  .btn.check[aria-pressed="true"] .tick { border-width: 4px; padding: 3px; }
+}
 .tick { display: block; width: 20px; height: 20px; margin: auto; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 359px) {
-  .set-row { gap: 6px; }
-  .set-summary { gap: 6px; padding-inline: 6px; }
-  .set-row .btn.check { width: 48px; }
+  .set-row { gap: 2px; }
+  .set-summary { gap: 8px; }
+  .set + .set::before { left: 36px; }
   .set-text .num { font-size: 1.125rem; }
   .target-rir { font-size: .8125rem; }
 }
 
+/* − number + as one capsule. In the plan editor the number takes what the buttons leave. */
 .stepper {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr) 56px;
-  gap: 4px 8px;
   margin-bottom: 8px;
 }
-.stepper-label { grid-column: 1 / -1; color: var(--muted); font-size: .875rem; }
-.stepper input { text-align: center; font-size: 1.5rem; font-weight: 700; }
+.stepper-label { grid-column: 1 / -1; margin-bottom: 4px; color: var(--muted); font-size: .875rem; }
+.stepper input { text-align: center; font-size: 1.375rem; font-weight: 700; }
 /* The wrapper looks like a text field and clips the number that rolls in. */
-.number { display: flex; min-width: 0; overflow: hidden; border: 1px solid transparent; border-radius: var(--r); background: var(--field); }
-.number:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.number input[type="text"] { min-height: 46px; border: 0; border-radius: calc(var(--r) - 1px); outline: 0; background: none; }
-.number input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--danger); }
+.number { display: flex; min-width: 0; overflow: hidden; border: 1px solid transparent; background: var(--field); }
+.number:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.number input[type="text"] { min-height: 46px; padding-inline: 2px; border: 0; border-radius: 0; outline: 0; background: none; }
+.number input[aria-invalid="true"] { outline: 2px solid var(--danger); outline-offset: -2px; }
 /* Held to count on: nothing to select, no callout. */
-.btn.step { padding: 0; font-size: 1.5rem; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.btn.step { min-width: 56px; min-height: 3rem; padding: 0; border: 0; background: var(--field); font-size: 1.5rem; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.stepper .btn.step:first-of-type { border-radius: 999px 0 0 999px; }
+.stepper .btn.step:last-of-type { border-radius: 0 999px 999px 0; }
+/* The capsule stays whole, only the sign fades. */
+.btn.step:disabled { opacity: 1; color: var(--ring); }
+/* The fields of a set: the label beside the control, or above it where both do not fit on one line. */
+.stepper.inline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 6px 0; border-top: 1px solid var(--divider); }
+.inline > .stepper-label { flex: 999 0 auto; max-width: 100%; margin: 0; color: var(--text); font-size: 1.0625rem; }
+.stepper-control { display: flex; flex: 1 0 auto; justify-content: center; }
+.stepper-control .number { flex: 1 0 auto; width: 4.75rem; min-width: 72px; }
 
 .set-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
 /* Where the chips leave too little room, the button takes a line of its own. */
 .set-actions > .btn { flex: 1 1 6.5rem; min-height: 56px; padding: 4px; }
-.rir { display: flex; align-items: center; gap: 4px; }
-.rir .btn { min-height: 56px; padding: 0; }
-.rir .rir-help { display: flex; flex: none; align-items: center; gap: 4px; min-width: 44px; padding: 0 4px; font-size: .875rem; }
+.set-actions > .rir { flex: 1 1 100%; }
+.rir { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; padding: 6px 0 0; border-top: 1px solid var(--divider); }
+.rir-chips { display: flex; flex: none; border-radius: 999px; background: var(--field); }
+.rir .btn { min-height: 3rem; padding: 0; }
+.rir-chips .btn { width: 56px; background: none; }
+.rir .rir-help { display: flex; flex: none; align-items: center; gap: 6px; min-width: 44px; margin-right: auto; border: 0; color: var(--text); }
 .help-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--muted); border-radius: 50%; font-size: .6875rem; line-height: 1; }
 
 .row { display: flex; gap: 8px; margin-bottom: 8px; }
 .row .btn { flex: 1; }
 .note { display: block; }
-.btn.add-note { display: block; min-height: 44px; margin: -6px 0 -8px; padding: 0 8px; font-size: .875rem; }
+.btn.add-note { display: block; min-height: 44px; margin: 0 0 -8px; padding: 0; border: 0; font-size: .9375rem; }
 a.btn { display: flex; align-items: center; justify-content: center; color: inherit; text-decoration: none; }
 .how-to { margin-bottom: 12px; }
 .how-to .row { margin-bottom: 4px; }
