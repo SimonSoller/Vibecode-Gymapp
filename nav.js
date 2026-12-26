@@ -28,6 +28,9 @@ export const compact = (v) => ({
 export const sameView = (a, b) => ['tab', 'historyId', 'statsId', ...EDITOR]
   .every((key) => (a[key] || null) === (b[key] || null));
 
+// What a tab shows: a position is only good for the same content.
+const content = (view) => JSON.stringify(view.tab === 'data' ? EDITOR.map((key) => view[key]) : view[DETAIL[view.tab]]);
+
 const without = (view, keys) => compact({ ...view, ...Object.fromEntries(keys.map((key) => [key, null])) });
 
 /** One level up, or the view itself if it is the list of its tab. */
@@ -73,7 +76,8 @@ export function readEntry(data) {
 }
 
 /**
- * get() returns the current view, set(view, { tabSwitch }) shows it in the state, render(scroll)
+ * get() returns the current view, set(view, { tabSwitch }) shows it in the state, scroll() is the position of
+ * the page, which each tab gets back on returning to it, render(scroll)
  * draws it (scroll null keeps the position; kind is 'tab', 'open', 'back' or 'new' (a finished training) for
  * another screen reached within the app, and unset otherwise, as after the system's back gesture, which the
  * system animates itself),
@@ -86,12 +90,14 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
   let leavingByTab = false; // whether the tab bar asked for that
   let pos = 0; // of the current entry
   let staying = false; // on the way back to the entry that was left while a dialog was open
+  const places = new Map(); // tab -> where it was left: { content, top }
   const prev = () => readEntry(history.state)?.prev ?? null;
   const replace = (view, before = prev(), top = 0) => history.replaceState(makeEntry(view, before, top, pos), '');
   const add = (view, before) => history.pushState(makeEntry(view, before, 0, ++pos), '');
   // The tab bar lies outside the page: a double tap there cannot hit the new view, so it starts no pause.
   const show = (view, { tabSwitch = false, byTab = false } = {}) => {
     leaving = null;
+    places.set(get().tab, { content: content(get()), top: scroll() });
     if (!byTab && !sameView(get(), view)) movedAt = now();
     set(view, { tabSwitch });
   };
@@ -156,7 +162,8 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
       const view = { ...get(), tab };
       show(view, { tabSwitch: true, byTab: true });
       replace(view);
-      render(0, 'tab');
+      const place = places.get(tab);
+      render(place && place.content === content(view) ? place.top : 0, 'tab');
     },
 
     /** Shows a training in such a way that going back leads to the list of trainings. */
@@ -164,12 +171,14 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
       const detail = { ...get(), tab: 'history', historyId };
       if (showsList(prev(), 'history')) { // the list is already behind: no second one
         show(detail);
+        places.delete('training');
         replace(detail);
         render(0, 'new');
         return;
       }
       const list = { ...detail, historyId: null };
       show(list);
+      places.delete('training'); // the finished workout's position means nothing on the start page
       replace(list);
       add(detail, list);
       show(detail);
