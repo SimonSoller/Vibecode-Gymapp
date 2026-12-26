@@ -241,8 +241,11 @@ main > .workout-head {
   text-align: left;
 }
 .current > .set-summary { width: 100%; margin-bottom: 8px; }
-.set-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.set-text { position: relative; display: flex; flex: 1; flex-direction: column; justify-content: center; min-width: 0; }
 .set-text > span { line-height: 1.25; }
+.set-text > span .num { display: inline-block; } /* can roll */
+/* The text of before, laid over the new one by wave() in ui/motion.js. Only an animation shows it. */
+.set-text.was { position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; pointer-events: none; }
 .set-text small { font-size: .8125rem; }
 /* Numbers stand out from units and signs, see figures() in ui/parts.js. */
 .num { font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }

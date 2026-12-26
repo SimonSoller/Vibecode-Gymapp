@@ -8,7 +8,7 @@ import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progres
 import { DAY } from '../sessions.js';
 import { recordFinder } from '../stats.js';
 import { h, svg, dialog, dropToastAction, menu, toast } from './dom.js';
-import { celebrate, glideRows, wave } from './motion.js';
+import { celebrate, glideRows, keepTexts, wave } from './motion.js';
 import { pickExercise } from './picker.js';
 import { METRIC_NAMES, figures, formatValue, rirChips, setFields, setName, growingTextarea } from './parts.js';
 import { isIos, startRest, stopRest } from './timer.js';
@@ -182,12 +182,19 @@ function undoOffer(app, entry) {
 }
 
 // Takes over the suggestion for this set and for the later open ones of the same type whose values were not set
-// by hand, and closes the set. Then the changed rows light up, this one first.
+// by hand, and closes the set. Then the changed rows light up, this one first, and only then show their new values.
 function applySuggestions(app, pos) {
   const { entry } = slotAt(app, pos);
   const offerUndo = undoOffer(app, entry);
   const tapped = entry.sets[pos.i];
   delete tapped.own;
+  const glide = glideRows();
+  // The tapped button goes away. Focused before that, the row shows a ring only if the button had one.
+  rowAt(pos).querySelector('.set-summary').focus({ preventScroll: true });
+  app.state.ui.open = null;
+  app.render(); // closed, still with the old values: what the rows show until they light up
+  const texts = keepTexts(entry.sets.map((_, i) => rowAt({ ...pos, i })));
+  const loads = entry.sets.map(({ weight, value }) => ({ weight, value }));
   const taken = [];
   entry.sets.forEach((set, i) => {
     if (i < pos.i || set.type !== tapped.type || set.done || set.own || !offers(entry, set)
@@ -195,13 +202,12 @@ function applySuggestions(app, pos) {
     Object.assign(set, { weight: set.suggestion.weight, value: set.suggestion.value });
     taken.push(i);
   });
-  const glide = glideRows();
-  // The tapped button goes away. Focused before that, the row shows a ring only if the button had one.
-  rowAt(pos).querySelector('.set-summary').focus({ preventScroll: true });
-  app.state.ui.open = null;
   setChanged(app, pos);
+  // Warm-ups that followed the new work weight have changed as well.
+  const followed = [...entry.sets.keys()].filter((i) => !taken.includes(i) && !sameLoad(entry.sets[i], loads[i]));
+  const lit = [...taken, ...followed];
+  wave(lit.map((i) => rowAt({ ...pos, i })), lit.map((i) => texts[i]));
   glide(rowSelector(pos));
-  wave(taken.map((i) => rowAt({ ...pos, i })));
   offerUndo(taken.length > 1 ? `${taken.length} Sätze übernommen` : 'Vorschlag übernommen', pos);
 }
 

@@ -5,7 +5,7 @@ import { compact, createNav, knownEditor, sameView } from './nav.js';
 import { DAY, newestFirst } from './sessions.js';
 import { exerciseStats } from './stats.js';
 import { patch, fillLists, showError, hideError, dismissDialog, holdSteps } from './ui/dom.js';
-import { enterScreen, reducedMotion } from './ui/motion.js';
+import { enterScreen, reducedMotion, settleTexts } from './ui/motion.js';
 import { renderHome } from './ui/home.js';
 import { elapsedText, leaveWorkout, renderWorkout } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
@@ -155,6 +155,7 @@ const app = {
   exercise: (id) => state.plan?.exercises.find((e) => e.id === id) || rebuiltExercise(id),
 
   render({ top = false, move } = {}) {
+    settleTexts(); // any render ends the show of taken values
     // A workout or a changed plan can take away what the editor shows.
     const known = knownEditor(currentView(), state.plan, state.active);
     if (!sameView(known, currentView())) {

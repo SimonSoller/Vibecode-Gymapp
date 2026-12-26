@@ -271,7 +271,7 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
   - Jedes Diagramm zeichnet sich je App-Start nur einmal (die Kurve einer anderen Übung zählt als anderes).
   - Dialoge und Menüs kommen vom unteren Rand; mit Textfeld bleiben sie in der Mitte, weil die Tastatur sie sonst verdeckt.
   - Haken und „★ Bestwert“ spielen nur beim Abhaken. Auf dem iPhone verdeckt sie der Wechsel zum Pausentimer, daher laufen sie dort bei der Rückkehr in die App.
-  - „Vorschlag übernehmen“ schließt den Satz; danach läuft eine Welle über ihn und die mitgeänderten Sätze (von Hand eingestellte bleiben aus).
+  - „Vorschlag übernehmen“ schließt den Satz; kurz darauf läuft eine Welle über ihn und die mitgeänderten Sätze (auch nachgezogene Aufwärmsätze; von Hand eingestellte bleiben aus). Erst beim Aufleuchten wechselt eine Zeile ihren Text, geänderte Zahlen rollen.
   - Die Zurück-Geste bekommt keine eigene Animation, weil iOS sie selbst zeigt.
 - Hosting über GitHub Pages. Die Adresse soll sich nicht mehr ändern, weil der Speicher an sie gebunden ist.
 - Erst auf dem Home-Bildschirm installieren, dann eintragen: Safari und die installierte App haben getrennte Speicher.

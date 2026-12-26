@@ -458,8 +458,8 @@ appTest('taking over closes the set, then this row and the changed ones light up
   assert.equal(await fields(app).count(), 0, 'closed at once');
   assert.equal(seen.closing.length, 1);
   assert.deepEqual(seen.wave.map(([set]) => set), ['1', '2', '4'], 'set 3 had it already');
-  assert.equal(seen.wave[0][1], seen.closing[0], 'not before the set is closed');
-  assert.deepEqual(seen.wave.map(([, delay]) => delay - seen.wave[0][1]), [0, 130, 260]);
+  assert.equal(seen.wave[0][1], seen.closing[0] + 300, 'a pause after the set is closed');
+  assert.deepEqual(seen.wave.map(([, delay]) => delay - seen.wave[0][1]), [0, 150, 300]);
   assert.deepEqual(seen.duration, [600]);
   assert.deepEqual(seen.others, []);
   assert.deepEqual(await focused(app), { label: 'Satz 1 ändern', ring: false });
@@ -486,7 +486,7 @@ appTest('only the tapped row lights up when no later set changes, also for a war
   await app.click('Wiederholungen erhöhen', app.exercise(KNEE));
   await still(app);
   const seen = await tapAndSee(offered(app));
-  assert.deepEqual(seen.wave, [['W', seen.closing[0]]]);
+  assert.deepEqual(seen.wave, [['W', seen.closing[0] + 300]]);
   assert.equal(await fields(app).count(), 0);
   assert.equal((await focused(app)).label, 'Aufwärmsatz ändern');
 });
@@ -548,4 +548,121 @@ appTest('with reduced motion taking over closes at once and nothing lights up', 
   assert.deepEqual(await tapAndSee(offered(app)), { closing: [], wave: [], duration: [], others: [] });
   assert.equal(await fields(app).count(), 0);
   assert.equal((await focused(app)).label, 'Satz 1 ändern');
+});
+
+// The values change when a row lights up. The clock of the animations is set by hand, in ms after the tap.
+const CHANGE = 220 + 300 + 130; // the first row; each further one 150 later
+
+/** Taps the suggestion, holds everything that started with it and returns the rows' names as they are now. */
+const tapAndHold = (app) => offered(app).evaluate((el) => {
+  el.click();
+  window.__show = document.getAnimations().filter((a) => !a.transitionProperty);
+  for (const animation of window.__show) animation.pause();
+  return [...document.querySelectorAll('.set-summary')].map((row) => row.getAttribute('aria-label'));
+});
+const seek = (app, time) => app.page.evaluate((t) => {
+  for (const animation of window.__show) {
+    if (animation.playState === 'idle') continue; // cancelled
+    if (t < animation.effect.getComputedTiming().endTime) animation.currentTime = t;
+    else animation.finish(); // a paused one would not end by itself
+  }
+}, time);
+/** What can be seen of the text of a work set: value and line below, old or new. */
+const visible = (app, set) => app.set(KNEE, set).evaluate((row) => {
+  const opacity = (el) => (el === row ? 1 : Number(getComputedStyle(el).opacity) * opacity(el.parentElement));
+  const read = (selector) => [...row.querySelectorAll(selector)]
+    .filter((el) => opacity(el) > 0.99).map((el) => el.textContent).join('').replace(/\s/g, '');
+  return [read('.set-text > span:not(.was) :is(.num, .unit)'), read('.set-text > small :is(.num, .unit)')];
+});
+const old = (app) => app.page.locator('.set-text.was');
+const rise = (app, set, selector) => app.set(KNEE, set).evaluate((row, s) => [...row.querySelectorAll(s)]
+  .map((el) => Math.sign(Math.round(new DOMMatrix(getComputedStyle(el).transform).f))), selector);
+const before = ['30kg×8', 'Vorschlag:30kg×9']; // without spaces
+const after = ['30kg×9', 'Vorher:30kg×8'];
+
+appTest('a row shows its old values until it lights up, one row after another', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await still(app);
+  const names = await tapAndHold(app);
+  assert.ok(names.some((name) => name.startsWith('Satz 1 ändern: 30 kg × 9')), 'the data changed at once');
+  assert.equal(await old(app).count(), 3);
+  assert.deepEqual(await old(app).evaluateAll((list) => list.map((el) => [el.getAttribute('aria-hidden'),
+    getComputedStyle(el).pointerEvents])), Array(3).fill(['true', 'none']));
+  await seek(app, CHANGE - 10);
+  for (const set of ['Satz 1', 'Satz 2', 'Satz 4']) assert.deepEqual(await visible(app, set), before, set);
+  await seek(app, CHANGE + 100);
+  assert.deepEqual(await rise(app, 'Satz 1', '.was > span .num'), [0, -1], '30 stays, 8 leaves upwards');
+  assert.deepEqual(await rise(app, 'Satz 1', '.set-text:not(.was) > span:not(.was) .num'), [0, 1], '9 comes from below');
+  assert.deepEqual(await visible(app, 'Satz 2'), before, 'the next row waits');
+  await seek(app, CHANGE + 270);
+  assert.deepEqual(await visible(app, 'Satz 1'), after);
+  assert.deepEqual(await visible(app, 'Satz 4'), before);
+  await seek(app, 5000);
+  await app.page.waitForFunction(() => !document.querySelector('.set-text.was'));
+  for (const set of ['Satz 1', 'Satz 2', 'Satz 4']) assert.deepEqual(await visible(app, set), after, set);
+});
+
+appTest('a lower number comes from above', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 4').click();
+  await app.field('Wiederholungen', app.exercise(KNEE)).fill('12');
+  await still(app);
+  await tapAndHold(app);
+  await seek(app, CHANGE + 100);
+  assert.deepEqual(await rise(app, 'Satz 4', '.was > span .num'), [0, 1]);
+  assert.deepEqual(await rise(app, 'Satz 4', '.set-text:not(.was) > span:not(.was) .num'), [0, -1]);
+});
+
+appTest('another wording cross-fades as a whole line', async (app) => {
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await app.field('Gewicht (kg)', app.exercise(KNEE)).fill('0');
+  await still(app);
+  await tapAndHold(app);
+  await seek(app, CHANGE - 10);
+  assert.equal((await visible(app, 'Satz 1'))[0], '-×8');
+  // The warm-ups follow the work weight, so they light up and wait like the work sets.
+  assert.equal(await old(app).count(), 5);
+  await seek(app, CHANGE + 100);
+  assert.deepEqual(await rise(app, 'Satz 1', '.set-text span'), Array(await app.set(KNEE, 'Satz 1')
+    .locator('.set-text span').count()).fill(0), 'nothing rolls');
+  await seek(app, 5000);
+  await app.page.waitForFunction(() => !document.querySelector('.set-text.was'));
+  assert.equal((await visible(app, 'Satz 1'))[0], '30kg×9');
+});
+
+for (const [what, button] of [
+  ['checking a set', (app) => app.button('Satz 2 abhaken', app.exercise(KNEE))],
+  ['opening a row', (app) => app.set(KNEE, 'Satz 3')],
+  ['„Rückgängig“', (app) => app.button('Rückgängig')],
+]) {
+  appTest(`${what} during the change shows every row's text at once`, async (app) => {
+    await takeOver(app);
+    await app.set(KNEE, 'Satz 1').click();
+    await still(app);
+    await tapAndHold(app);
+    await seek(app, CHANGE + 50);
+    await button(app).evaluate((el) => el.click());
+    assert.equal(await old(app).count(), 0);
+    assert.ok(!(await running(app)).includes('text'));
+    assert.deepEqual(await app.page.evaluate(() => [...new Set([...document.querySelectorAll('.set-text, .set-text *')]
+      .map((el) => getComputedStyle(el).opacity))]), ['1']);
+    assert.equal((await visible(app, 'Satz 4'))[0], what === '„Rückgängig“' ? before[0] : after[0]);
+  });
+}
+
+appTest('with reduced motion no copy of an old text is ever made', async (app) => {
+  await app.page.emulateMedia({ reducedMotion: 'reduce' });
+  await takeOver(app);
+  await app.set(KNEE, 'Satz 1').click();
+  await app.page.evaluate(() => {
+    window.__copies = 0;
+    new MutationObserver((records) => {
+      for (const { addedNodes } of records) for (const node of addedNodes) window.__copies += !!node.matches?.('.was');
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+  await offered(app).click();
+  assert.equal(await app.page.evaluate(() => window.__copies), 0);
+  assert.deepEqual(await visible(app, 'Satz 1'), after);
 });
