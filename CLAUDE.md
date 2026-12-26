@@ -73,8 +73,10 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
 - Lists are groups: `group()` of `ui/parts.js`, or `.rows` with `.nav-row` buttons; `chevron()` where a row leads on,
   `fieldRow()` for one short value. Lists that fill in parts round their own rows (`.months`).
 - One of a few side by side is `segmented()` of `ui/parts.js`, or radios in `.segmented`.
+- A number with − and + is `stepperRow()` of `ui/parts.js`, in the workout, the history and the plan editor.
 - Rows that `glideItems()` (`ui/motion.js`) moves carry `data-glide`, a name that stays with the item, unlike
-  the positional `data-key`.
+  the positional `data-key`. An element around another takes it along, so all places are measured before anything
+  moves.
 - Every new file of the app goes into the precache list in `sw.js`.
 - Texts shown to the user are German.
 - Real plans and training data never enter the repository. Tests use invented numbers only.
