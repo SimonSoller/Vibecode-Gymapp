@@ -454,15 +454,16 @@ main > .workout-head {
 .stepper .field-error { flex-basis: 100%; }
 /* The wrapper clips the number that rolls in and draws the ring around the focused field. */
 .number { position: relative; display: flex; flex: 1 0 auto; width: 4.5rem; min-width: 72px; overflow: hidden; }
-.number input[type="text"] { min-height: 3rem; padding: 0 2px; border: 2px solid transparent; border-radius: 999px; outline: 0; background: none; text-align: center; font-size: 1.375rem; font-weight: 700; }
+.number input[type="text"] { min-height: 3rem; padding: 0 2px; border: 0; border-radius: 999px; outline: 0; background: none; text-align: center; font-size: 1.375rem; font-weight: 700; }
 .number:focus-within::after { content: ''; position: absolute; top: 3px; right: 0; bottom: 3px; left: 0; border: 2px solid var(--accent); border-radius: 999px; pointer-events: none; }
-.number input[type="text"][aria-invalid="true"] { border-color: var(--danger); }
+.number input[type="text"][aria-invalid="true"] { border: 2px solid var(--danger); }
 /* Held to count on: nothing to select, no callout. */
 .btn.step { min-width: 56px; min-height: 3rem; padding: 0; border: 0; background: none; font-size: 1.5rem; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .btn.step:active:not(:disabled) { background: var(--faint); }
 .btn.step:focus-visible, .rir .btn:focus-visible { outline-offset: -3px; }
 /* The capsule stays whole, only the sign fades. */
 .btn.step:disabled { opacity: 1; color: var(--ring); }
+@media (forced-colors: active) { .btn.step:disabled { color: GrayText; } }
 
 .set-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
 /* Where the chips leave too little room, the button takes a line of its own. */
