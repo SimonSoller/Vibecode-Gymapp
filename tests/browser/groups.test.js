@@ -72,10 +72,23 @@ appTest('no number is parted from its unit, on a narrow phone with a large font'
   await app.button(/^Kniebeuge /).click();
   assert.deepEqual(await broken(), [], 'exercise');
   assert.equal(await app.main().evaluate((main) => main.scrollWidth - main.clientWidth), 0);
+  await app.click('Auswertung', app.main().locator('.back-bar'));
+  await app.click('Muskeln', app.main());
+  await app.page.getByText('Im Detail').click();
+  const bar = await app.page.locator('.muscle-bar .bar').first().boundingBox();
+  assert.ok(bar.width >= 60, `bar ${bar.width}`);
 });
 
 appTest('a tap anywhere on the row of the body weight focuses its field', async (app) => {
   await app.seed({ plan: demoPlan() });
   await app.page.getByText('Körpergewicht', { exact: true }).click();
   assert.equal(await app.field('Körpergewicht (kg)').evaluate((el) => el === document.activeElement), true);
+});
+
+appTest('the body weight of a past training is one row', async (app) => {
+  await app.seed({ sessions: sessions() });
+  await app.tab('Verlauf');
+  await app.trainings().first().click();
+  const row = await app.page.locator('.field-row').boundingBox();
+  assert.ok(row.height < 64, `height ${row.height}`);
 });

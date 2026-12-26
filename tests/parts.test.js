@@ -32,3 +32,8 @@ test('values of tiles and readouts', () => {
     assert.equal(parts(text).map((p) => p.text).join(''), text);
   }
 });
+
+test('a counted word stays with its number', () => {
+  assert.deepEqual(kept('45 min · 6 Sätze · ca. 50 Min., 8 Trainings in 2 Monaten, vor 4 Wochen'),
+    ['45 min', '6 Sätze', '50 Min.', '8 Trainings', '2 Monaten', '4 Wochen']);
+});

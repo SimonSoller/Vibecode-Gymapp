@@ -109,7 +109,7 @@ function muscleCard(app, stats) {
       onPick: pick,
     }),
     h('p', { class: 'selection', 'data-key': 'selection', 'aria-live': 'polite' },
-      ui.muscle && muscleSentence(ui.muscle, current.muscles[ui.muscle], muscleInfo(sessions, muscles, now, ui.musclePeriod, ui.muscle))),
+      ui.muscle && unbroken(muscleSentence(ui.muscle, current.muscles[ui.muscle], muscleInfo(sessions, muscles, now, ui.musclePeriod, ui.muscle)))),
     bars.length > 0 && scale(max),
     bars.length > 0 && untrained.length > 0 && h('div', { class: 'chips', 'data-key': 'untrained' },
       h('span', { class: 'muted' }, 'Nicht trainiert:'),
@@ -225,7 +225,7 @@ function exerciseList(app, stats) {
       h('span', { class: 'stat-text' },
         h('strong', null, exercise.name),
         h('span', { class: 'muted' }, unbroken(formatSet(exercise, { ...last.best, rir: null }))),
-        h('small', null, daysAgo(last.startedAt))),
+        h('small', null, unbroken(daysAgo(last.startedAt)))),
       h('span', { class: 'stat-trend' },
         h('span', null, unbroken(trendText(exercise))),
         points.length > 1 && metrics[0] !== 'reps' && sparkline(points.slice(-8).map((p) => p.values[metrics[0]]))),
@@ -297,7 +297,7 @@ function renderExercise(app, exercise) {
   return [
     backBar(app, 'Auswertung', exercise.name),
     h('h1', { 'data-key': 'title' }, exercise.name),
-    h('p', { class: 'muted', 'data-key': 'meta' }, `${points.length === 1 ? '1 Training' : `${points.length} Trainings`} · zuletzt ${daysAgo(points.at(-1).startedAt)}`),
+    h('p', { class: 'muted', 'data-key': 'meta' }, unbroken(`${points.length === 1 ? '1 Training' : `${points.length} Trainings`} · zuletzt ${daysAgo(points.at(-1).startedAt)}`)),
     howTo(exercise.name),
     unknownBody && h('p', { class: 'card', 'data-key': 'hint' }, 'Trag beim Training oder im Verlauf dein Körpergewicht ein, dann siehst du hier auch Maximalkraft und Volumen.'),
     curves.length

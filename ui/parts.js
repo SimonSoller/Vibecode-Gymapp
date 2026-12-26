@@ -35,8 +35,8 @@ export function formatValue(metric, value, loadType) {
   return `${formatNumber(value)} s`;
 }
 
-// Runs that must not break across lines: a number with its unit, „× 12“ and the RIR.
-const GROUP = /(@ \d\+? RIR|× \d+(?:[.,]\d+)*(?: s\b)?|[+−±]?\d+(?:[.,]\d+)*(?: (?:kg|Wdh|s\b|%))?)/;
+// Runs that must not break across lines: a number with its unit or the word it counts, „× 12“ and the RIR.
+const GROUP = /(@ \d\+? RIR|× \d+(?:[.,]\d+)*(?: s\b)?|[+−±]?\d+(?:[.,]\d+)*(?: (?:kg|Wdh|s\b|%|min\b|Min\.|Uhr|Satz|Sätze|Trainings?|Übungen|Tagen|Wochen|Monaten))?)/;
 const NUMBER = /([+−±]?\d+(?:[.,]\d+)*)/;
 
 /**
@@ -124,7 +124,7 @@ export const fieldRow = (label, name, unit, props) => h('label', { class: 'field
     h('input', { type: 'text', autocomplete: 'off', 'aria-label': name, ...props }),
     h('span', { class: 'muted', 'aria-hidden': 'true' }, unit)));
 
-export const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, figures(value)), h('span', null, label));
+export const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, figures(value)), h('span', null, unbroken(label)));
 
 export const WEIGHT_LABEL = {
   external: 'Gewicht (kg)',

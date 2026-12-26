@@ -4,7 +4,7 @@ import {
 } from '../logic.js';
 import { lastBodyweight } from '../sessions.js';
 import { h, showError } from './dom.js';
-import { fieldRow, group } from './parts.js';
+import { fieldRow, group, unbroken } from './parts.js';
 import { backUp, createOwnPlan, importPlan, loadDemoPlan } from './actions.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -17,7 +17,7 @@ function backupReminder(app) {
   const count = backupDue(sessions, lastBackup, backupSnoozedUntil, Date.now());
   const trainings = count === 1 ? '1 Training' : `${count} Trainings`;
   return count > 0 && group('backup-reminder',
-    lastBackup ? `${trainings} seit der letzten Sicherung` : `${trainings}, noch keine Sicherung`,
+    unbroken(lastBackup ? `${trainings} seit der letzten Sicherung` : `${trainings}, noch keine Sicherung`),
     [action('Jetzt sichern', () => backUp(app)), action('Später', () => app.snoozeBackup())],
     'Deine Daten liegen nur auf diesem Gerät.');
 }
@@ -74,7 +74,7 @@ export function renderHome(app) {
             type: 'radio', name: 'routine', value: routine.id, checked: routine.id === routineId,
             onchange: () => { ui.routineId = routine.id; app.render(); },
           }),
-          h('span', { class: 'stat-text' }, h('strong', null, routine.name), h('small', null, `ca. ${estimateMinutes(plan, routine.id)} Min.`)),
+          h('span', { class: 'stat-text' }, h('strong', null, routine.name), h('small', null, unbroken(`ca. ${estimateMinutes(plan, routine.id)} Min.`))),
           h('span', { class: 'check-mark', 'aria-hidden': 'true' }))),
         // At the top level of the editor, wherever it was left.
         action('Plan bearbeiten', () => app.nav.open({ tab: 'data', editor: true, editRoutine: null, editExercise: null, editSlot: null }),

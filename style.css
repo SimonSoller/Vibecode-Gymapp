@@ -497,7 +497,7 @@ main > h1 ~ *, main > h1 ~ * :is(article, section, li, button, input, textarea, 
 /* From a training to its exercises */
 .chevron { flex: none; color: var(--muted); font-size: 1.25rem; font-weight: 400; line-height: 1; }
 .recap-row, .exercise-link { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; }
-.recap-row { padding: 2px 0; }
+.recap-row { min-height: 52px; padding: 8px 0; }
 .recap-row .stat-text { overflow-wrap: break-word; }
 .recap-list li + li { border-top: 1px solid var(--divider); }
 .exercise-link { justify-content: space-between; font: inherit; letter-spacing: inherit; }
@@ -517,10 +517,10 @@ summary::after { content: ''; flex: none; width: 9px; height: 9px; margin-right:
 .tile strong { display: block; font-size: min(1.75rem, 6vw); line-height: 1.2; letter-spacing: -.02em; }
 .tile .together { white-space: normal; }
 /* „Bestleistungen“ would break inside the word. */
-.tile > span { color: var(--muted); font-size: max(11px, min(.8125rem, 3.4vw)); }
+.tile > span { display: block; color: var(--muted); font-size: max(11px, min(.8125rem, 3.4vw)); line-height: 1.25; }
 .stat-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .stat-trend { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 4px; font-size: .875rem; }
-.stat-head { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; }
+.stat-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 8px; }
 /* The trend goes below the name where a large font leaves no room beside it. */
 .nav-row.stat { position: relative; flex-wrap: wrap; gap: 4px 12px; padding-right: 36px; }
 .stat > .stat-text { flex-basis: 8.5rem; }
@@ -562,8 +562,9 @@ dd .num { font-size: 1.25rem; }
 .legend i.previous { border-top: 2px dashed var(--muted); }
 .explain { margin: 10px 0 0; font-size: .8125rem; }
 summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 700; cursor: pointer; }
-.muscle-bar { display: grid; grid-template-columns: 9em 1fr 2.4em; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 2px 6px; border: 1.5px solid transparent; border-radius: var(--r); background: none; text-align: left; font-size: .9375rem; }
+.muscle-bar { display: grid; grid-template-columns: minmax(0, 9em) minmax(3rem, 1fr) 2.4em; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 2px 6px; border: 1.5px solid transparent; border-radius: var(--r); background: none; text-align: left; font-size: .9375rem; }
 .muscle-bar[aria-pressed="true"] { border-color: var(--accent); background: var(--tint-on); }
+.muscle-bar > span { overflow-wrap: break-word; }
 .muscle-bar strong { text-align: right; }
 .bar { display: block; width: 100%; fill: var(--accent); }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
@@ -862,6 +863,7 @@ fieldset.group { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 .field-value { display: flex; flex: 1 1 6rem; align-items: center; gap: 6px; }
 .field-row input[type="text"] { flex: 1; width: 4rem; min-height: 44px; padding: 4px 0; background: none; text-align: right; }
 .field-row input[aria-invalid="true"] { color: var(--danger); }
+.field-row input::placeholder { font-size: max(11px, min(.9375rem, 4.4vw)); } /* „nicht eingetragen“ on 320 px */
 .field-row input:focus-visible { outline-offset: 0; }
 .rows > div { padding-block: 10px; }
 /* Hairlines between rows, from where the text starts. */

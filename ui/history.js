@@ -116,10 +116,10 @@ function renderDetail(app, session) {
     backBar(app, 'Verlauf', session.routineName),
     h('h1', { 'data-key': 'title' }, session.routineName),
     h('p', { class: 'muted', 'data-key': 'meta' },
-      `${dateFormat.format(new Date(session.startedAt))} · ${summary(session)}`),
+      unbroken(`${dateFormat.format(new Date(session.startedAt))} · ${summary(session)}`)),
     summaryCard(app, session.id),
     h('div', { class: 'rows', 'data-key': 'bodyweight', 'data-glide': 'bodyweight' },
-      fieldRow('Körpergewicht an diesem Tag', 'Körpergewicht an diesem Tag (kg)', 'kg', {
+      fieldRow('Körpergewicht', 'Körpergewicht an diesem Tag (kg)', 'kg', {
         inputmode: 'decimal',
         placeholder: 'nicht eingetragen',
         value: session.bodyweight === null ? '' : formatNumber(session.bodyweight),
@@ -213,7 +213,7 @@ function sessionRow(app, { session, end }) {
 
 const monthRow = ({ month, count }) => h('li', { class: 'month', 'data-key': month },
   h('h2', null, month),
-  h('span', { class: 'muted' }, count === 1 ? '1 Training' : `${count} Trainings`));
+  h('span', { class: 'muted' }, unbroken(count === 1 ? '1 Training' : `${count} Trainings`)));
 
 const sessionList = (app, sessions) => longList(sessions, { class: 'months', 'data-key': 'list' }, byMonth(sessions),
   (item) => (item.month ? monthRow(item) : sessionRow(app, item)));
