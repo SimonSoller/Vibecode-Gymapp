@@ -24,10 +24,11 @@ Pure modules (no DOM, no storage; tested):
 Rest:
 
 - `app.js` state, persistence, rendering the tab, service worker
+- `theme.js` look (dark, light, automatic) and colour of this device; a classic script run before the stylesheet
 - `db.js` IndexedDB
 - `types.js` JSDoc typedefs for the data (nothing imports it at runtime)
 - `sw.js` offline cache; `version.js` build number; `scripts/stamp-sw.js`
-- `ui/` views: `home`, `workout`, `stats`, `history`, `data`, `plan` (editor)
+- `ui/` views: `home`, `workout`, `stats`, `history`, `data` (settings), `plan` (editor)
 - `ui/` shared: `dom` (h, patch, dialogs, holding a button), `motion` (every scripted animation), `parts`
   (set fields, wording), `actions` (import, backup, new plan), `picker`, `chart`, `figure` + `body` (path
   data), `share`, `timer`
@@ -53,8 +54,9 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
   `await` before them, or iOS ignores them.
 - The Content Security Policy is strict: no inline script, no inline style, no `style` attribute. Draw
   variable sizes with SVG attributes, classes or custom properties (`h('i', { vars: { '--share': 0.3 } })`).
-- Colours, shadows and radii are variables at the top of `style.css`. `color-mix` only inside `@supports`:
-  with `var()` in it, a fallback in the same rule does not work.
+- Colours, shadows and radii are variables at the top of `style.css`, once per look; no colour further down.
+  `tests/colors.test.js` checks their contrasts. `color-mix` only inside `@supports`: with `var()` in it, a
+  fallback in the same rule does not work.
 - Animations only follow what has already happened. Scripted ones go through `animate()` in `ui/motion.js`,
   which respects reduced motion, and leave nothing behind. `patch()` keeps elements, so CSS transitions work
   across renders and `@keyframes` run only for new elements.
