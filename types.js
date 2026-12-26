@@ -176,6 +176,7 @@
  * @property {string | null} statsId
  * @property {StatMetric | null} statsMetric
  * @property {string | null} statsPoint
+ * @property {'exercises' | 'muscles'} statsPart
  * @property {number | null} musclePeriod days, null: everything
  * @property {boolean} muscleDetails
  * @property {boolean} muscleEdit

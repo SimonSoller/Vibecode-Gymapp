@@ -12,6 +12,7 @@ import { renderHistory } from './ui/history.js';
 import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
 import { renderEditor } from './ui/plan.js';
+import { showBarTitle } from './ui/parts.js';
 import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
 
 /** @typedef {import('./types.js').App} App */
@@ -38,6 +39,7 @@ const freshUi = () => ({
   statsId: null, // exercise shown in detail
   statsMetric: null,
   statsPoint: null, // session id of the point picked in the chart
+  statsPart: 'exercises', // or 'muscles': what the overview of the evaluation shows
   musclePeriod: 28, // days shown in the muscle card, null for everything
   muscleDetails: false,
   muscleEdit: false,
@@ -202,6 +204,7 @@ const app = {
       main.scrollTop = 0;
       nav.moved();
     }
+    showBarTitle(main);
     if (move) enter(move);
   },
 
@@ -407,6 +410,7 @@ async function start() {
   };
   for (const type of ['pointerdown', 'mousedown', 'click']) main.addEventListener(type, settle, true);
   holdSteps();
+  main.addEventListener('scroll', () => showBarTitle(main), { passive: true });
   // iOS Safari shows :active, the pressed look of buttons, only with a touch listener on the page.
   document.addEventListener('touchstart', () => {}, { passive: true });
   nav.start();

@@ -66,7 +66,13 @@ export function renderHome(app) {
     update,
     h('fieldset', { class: 'card', 'data-key': 'routines' },
       h('legend', { class: 'sr-only' }, 'Routine wählen'),
-      h('p', { class: 'muted' }, plan.name),
+      h('div', { class: 'title-row plan-name' },
+        h('p', { class: 'muted' }, plan.name),
+        h('button', {
+          type: 'button', class: 'btn quiet', 'aria-label': 'Plan bearbeiten',
+          // At the top level of the editor, wherever it was left.
+          onclick: () => app.nav.open({ tab: 'data', editor: true, editRoutine: null, editExercise: null, editSlot: null }),
+        }, 'Bearbeiten')),
       plan.routines.map((routine) => h('button', {
         type: 'button',
         class: 'btn choice wide',

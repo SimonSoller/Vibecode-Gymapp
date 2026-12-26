@@ -7,7 +7,7 @@ import { lineChart, radarChart, sparkline } from './chart.js';
 import { h, longList, svg } from './dom.js';
 import { bodyFigure, roleFigure } from './figure.js';
 import { unfoldBars } from './motion.js';
-import { METRIC_NAMES, figures, formatDate, formatValue, grouped, signed, tile } from './parts.js';
+import { METRIC_NAMES, backBar, figures, formatDate, formatValue, grouped, signed, tile } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
 /** @typedef {import('../types.js').Stats} Stats */
@@ -196,24 +196,44 @@ function renderOverview(app, stats) {
       tile(totals.sessions, totals.sessions === 1 ? 'Training' : 'Trainings'),
       tile(totals.recent, 'in 4 Wochen'),
       tile(totals.records, totals.records === 1 ? 'Bestleistung zuletzt' : 'Bestleistungen zuletzt')),
-    muscleCard(app, stats),
-    h('ul', { class: 'sessions', 'data-key': 'list' }, stats.map((exercise) => {
-      const { points, metrics, id } = exercise;
-      const last = points.at(-1);
-      return h('li', { 'data-key': id },
-        h('button', {
-          type: 'button', class: 'card session stat',
-          onclick: () => openExercise(app, id),
-        },
-        h('span', { class: 'stat-text' },
-          h('strong', null, exercise.name),
-          h('span', { class: 'muted' }, formatSet(exercise, { ...last.best, rir: null })),
-          h('small', null, daysAgo(last.startedAt))),
-        h('span', { class: 'stat-trend' },
-          h('span', null, trendText(exercise)),
-          points.length > 1 && metrics[0] !== 'reps' && sparkline(points.slice(-8).map((p) => p.values[metrics[0]])))));
-    })),
+    partChoice(app),
+    app.state.ui.statsPart === 'muscles' ? muscleCard(app, stats) : exerciseList(app, stats),
   ];
+}
+
+const PARTS = [['exercises', 'Übungen'], ['muscles', 'Muskeln']];
+
+function partChoice(app) {
+  const { ui } = app.state;
+  return h('div', { class: 'metrics halves', role: 'group', 'aria-label': 'Ansicht wählen', 'data-key': 'part' },
+    PARTS.map(([part, label]) => h('button', {
+      type: 'button', class: 'btn choice', 'data-key': part, 'aria-pressed': String(part === ui.statsPart),
+      // Charts that appear with it draw themselves as on a change of screen.
+      onclick: () => {
+        if (part === ui.statsPart) return;
+        ui.statsPart = part;
+        app.render({ move: 'tab' });
+      },
+    }, label)));
+}
+
+function exerciseList(app, stats) {
+  return h('ul', { class: 'sessions', 'data-key': 'list' }, stats.map((exercise) => {
+    const { points, metrics, id } = exercise;
+    const last = points.at(-1);
+    return h('li', { 'data-key': id },
+      h('button', {
+        type: 'button', class: 'card session stat',
+        onclick: () => openExercise(app, id),
+      },
+      h('span', { class: 'stat-text' },
+        h('strong', null, exercise.name),
+        h('span', { class: 'muted' }, formatSet(exercise, { ...last.best, rir: null })),
+        h('small', null, daysAgo(last.startedAt))),
+      h('span', { class: 'stat-trend' },
+        h('span', null, trendText(exercise)),
+        points.length > 1 && metrics[0] !== 'reps' && sparkline(points.slice(-8).map((p) => p.values[metrics[0]])))));
+  }));
 }
 
 // Real links, so that the browser opens them; noreferrer keeps the app's address private.
@@ -278,10 +298,7 @@ function renderExercise(app, exercise) {
   ].filter(Boolean);
   const unknownBody = loadType !== 'external' && exercise.metric === 'reps' && !metrics.includes('e1rm');
   return [
-    h('button', {
-      type: 'button', class: 'btn quiet back', 'data-key': 'back',
-      onclick: () => app.nav.leave(),
-    }, '‹ Auswertung'),
+    backBar(app, 'Auswertung', exercise.name),
     h('h1', { 'data-key': 'title' }, exercise.name),
     h('p', { class: 'muted', 'data-key': 'meta' }, `${points.length === 1 ? '1 Training' : `${points.length} Trainings`} · zuletzt ${daysAgo(points.at(-1).startedAt)}`),
     howTo(exercise.name),

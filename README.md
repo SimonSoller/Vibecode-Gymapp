@@ -19,7 +19,7 @@ Läuft ab iOS 15.4 und ab Chrome 98.
 
 ## Plan ändern
 
-Unter **Daten → Plan bearbeiten** lassen sich Routinen, Übungen, Sätze, Pausen und Gewichtsschritte ändern, eigene Übungen auch mitten im Training hinzufügen. Der Verlauf bleibt dabei erhalten.
+Unter **Daten → Plan bearbeiten** (oder auf der Startseite **Bearbeiten** neben dem Plannamen) lassen sich Routinen, Übungen, Sätze, Pausen und Gewichtsschritte ändern, eigene Übungen auch mitten im Training hinzufügen. Der Verlauf bleibt dabei erhalten.
 
 ## Zwei Geräte
 

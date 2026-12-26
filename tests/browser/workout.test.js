@@ -124,7 +124,8 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   await app.answer('Beenden');
 
   await page.getByRole('heading', { name: 'Zusammenfassung' }).waitFor();
-  const text = await app.main().innerText();
+  // Numbers hold on to their units with no-break spaces.
+  const text = (await app.main().innerText()).replaceAll('\u00a0', ' ');
   assert.match(text, /1\.976 kg\s+Volumen/);
   assert.match(text, /−6 %\s+Volumen zum letzten Mal/);
   assert.match(text, /2\s+neue Bestleistungen/);

@@ -3,8 +3,8 @@ import { formatNumber, parseNumber } from '../logic.js';
 import * as P from '../plan.js';
 import { sharePlan } from './actions.js';
 import { h, dialog, menu, showError, toast } from './dom.js';
-import { roll } from './motion.js';
-import { growingTextarea, LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
+import { glideItems, roll } from './motion.js';
+import { backBar, growingTextarea, LOAD_CHOICES, METRIC_CHOICES } from './parts.js';
 import { pickExercise } from './picker.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -27,6 +27,14 @@ function save(app, plan) {
   if (plan !== app.state.plan) app.savePlan(plan);
 }
 
+// Saves a change that moves, adds or removes rows; `moved` is the exercise whose row stays in view.
+function rearrange(app, plan, moved) {
+  if (plan === app.state.plan) return;
+  const glide = glideItems();
+  app.savePlan(plan);
+  glide(moved && `[data-glide="${CSS.escape(`slot ${moved}`)}"]`);
+}
+
 // Lets the user choose an exercise and saves what `apply(plan, id)` makes of the plan holding it.
 async function pickFor(app, title, exclude, apply) {
   const exercise = await pickExercise(app, { title, exclude });
@@ -37,7 +45,7 @@ async function pickFor(app, title, exclude, apply) {
     toast('Das ist hier nicht möglich');
     return false;
   }
-  save(app, next);
+  rearrange(app, next);
   return true;
 }
 
@@ -139,10 +147,6 @@ function choice({ key, label, choices, selected, pick, disabled }) {
     }, text)));
 }
 
-const back = (app, label) => h('button', {
-  type: 'button', class: 'btn quiet back', 'data-key': 'edit-back', onclick: () => app.nav.up(),
-}, `‹ ${label}`);
-
 const more = (label, onclick) => h('button', {
   type: 'button', class: 'btn quiet more', 'aria-label': label, 'data-key': 'more', onclick,
 }, '⋯');
@@ -174,7 +178,7 @@ function planView(app) {
   const { plan, ui } = app.state;
   const exercises = [...plan.exercises].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   return [
-    back(app, 'Daten'),
+    backBar(app, 'Daten', 'Plan bearbeiten'),
     h('h1', { 'data-key': 'edit-title' }, 'Plan bearbeiten'),
     h('section', { class: 'card', 'data-key': 'edit-plan-name' },
       textField(app, {
@@ -214,7 +218,9 @@ function slotMenu(app, routine, b, s) {
   const others = block.slots.filter((o) => o !== slot).map((o) => o.exerciseId);
   const superset = block.slots.length > 1;
   // An action that would change nothing is disabled.
-  const edit = (label, next, more) => ({ label, disabled: next === plan, run: () => save(app, next), ...more });
+  const edit = (label, next, more) => ({
+    label, disabled: next === plan, run: () => rearrange(app, next, slot.exerciseId), ...more,
+  });
   const whole = superset ? { hint: 'ganzer Supersatz' } : {};
   menu({
     title: exerciseName(app, slot.exerciseId),
@@ -286,7 +292,7 @@ function routineMenu(app, routine) {
 function routineView(app, routine) {
   const slotRow = (slot, b, s) => {
     const exercise = app.exercise(slot.exerciseId);
-    return h('div', { class: 'exercise', 'data-key': `slot-${s}` },
+    return h('div', { class: 'exercise', 'data-key': `slot-${s}`, 'data-glide': `slot ${slot.exerciseId}` },
       h('div', { class: 'plan-row' },
         h('button', { type: 'button', class: 'plan-open', onclick: () => openExercise(app, exercise.id, `${b}.${s}`) },
           h('strong', null, exercise.name),
@@ -297,7 +303,7 @@ function routineView(app, routine) {
       }, `oder ${exerciseName(app, id)}`))));
   };
   return [
-    back(app, 'Plan'),
+    backBar(app, 'Plan', routine.name),
     h('div', { class: 'title-row', 'data-key': 'edit-title' },
       h('h1', null, routine.name),
       more('Routine: Aktionen', () => routineMenu(app, routine))),
@@ -312,12 +318,15 @@ function routineView(app, routine) {
       })),
     ...routine.blocks.map((block, b) => {
       const superset = block.slots.length > 1;
-      return h('article', { class: `card block${superset ? ' superset' : ''}`, 'data-key': `edit-block-${b}` },
+      return h('article', {
+        class: `card block${superset ? ' superset' : ''}`, 'data-key': `edit-block-${b}`,
+        'data-glide': `block ${block.slots[0].exerciseId}`,
+      },
         superset && h('p', { class: 'superset-label', 'data-key': 'label' }, 'Supersatz'),
         block.slots.map((slot, s) => slotRow(slot, b, s)));
     }),
     button('Übung hinzufügen', () => pickFor(app, 'Übung hinzufügen', [], (held, id) => P.addSlot(held, routine.id, id)),
-      { 'data-key': 'edit-add', disabled: routine.blocks.length >= P.LIMITS.blocks }),
+      { 'data-key': 'edit-add', 'data-glide': 'add', disabled: routine.blocks.length >= P.LIMITS.blocks }),
   ];
 }
 
@@ -360,7 +369,7 @@ function exerciseView(app, exercise, routine) {
   };
   const fixed = !P.canChangeKind(sessions, id);
   return [
-    back(app, routine?.name ?? 'Plan'),
+    backBar(app, routine?.name ?? 'Plan', exercise.name),
     h('h1', { 'data-key': 'edit-title' }, exercise.name),
     slot && (routines.length > 1 || slot.setCount !== null) && h('section', { class: 'card', 'data-key': field('slot') },
       stepper(app, {
