@@ -20,7 +20,7 @@ onBoth('back goes up one level at a time, through every level', async (app) => {
   await app.back();
   await atHeading(app, 'Auswertung');
 
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   await app.button(/^Ganzkörper \(lang\)/).click();
   await app.button(/^Kniebeuge 3 Sätze/).click();
@@ -30,7 +30,7 @@ onBoth('back goes up one level at a time, through every level', async (app) => {
   await app.back();
   await atHeading(app, 'Plan bearbeiten');
   await app.back();
-  await atHeading(app, 'Daten');
+  await atHeading(app, 'Einstellungen');
 });
 
 appTest('back links and a tap on the open tab return to the list without adding history', async (app) => {
@@ -47,13 +47,13 @@ appTest('back links and a tap on the open tab return to the list without adding 
     await app.button(/^Kniebeuge /).click();
     await app.click('‹ Auswertung');
     await atHeading(app, 'Auswertung');
-    await app.tab('Daten');
+    await app.tab('Einstellungen');
     await app.click('Plan bearbeiten');
     await app.button(/^Ganzkörper \(lang\)/).click();
     await app.button(/^Kniebeuge 3 Sätze/).click();
     await atHeading(app, 'Kniebeuge');
-    await app.tab('Daten'); // three levels up at once
-    await atHeading(app, 'Daten');
+    await app.tab('Einstellungen'); // three levels up at once
+    await atHeading(app, 'Einstellungen');
     await app.tab('Training');
   };
   await round();

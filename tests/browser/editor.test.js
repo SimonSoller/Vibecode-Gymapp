@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { appTest, daysAgo, demoPlan, onBoth, training } from './helpers.js';
 
 const toRoutine = async (app, name) => {
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   await app.button(new RegExp(`^${name.replace(/[()]/g, '\\$&')}`)).click();
   await app.heading(name).waitFor();
@@ -74,7 +74,7 @@ onBoth('routine actions: move, superset, alternatives, replace, add, remove', as
 appTest('routines: add, rename, copy, move, delete; the plan can be renamed', async (app) => {
   const { page } = app;
   await app.seed();
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   const routines = async () => (await app.button(/Min\./).allInnerTexts()).map((t) => t.split('\n')[0]);
   await app.field('Name des Plans').fill('Plan Probe');
@@ -110,7 +110,7 @@ appTest('routines: add, rename, copy, move, delete; the plan can be renamed', as
   await app.heading('Plan bearbeiten').waitFor();
   await page.getByRole('button', { name: /^Arme \d/ }).waitFor({ state: 'detached' });
   assert.deepEqual(await routines(), ['Ganzkörper (lang)', 'Ganzkörper (kurz)', 'Arme (Kopie)']);
-  await app.click('‹ Daten');
+  await app.click('‹ Einstellungen');
   await page.getByText('Plan Probe', { exact: true }).waitFor();
 });
 
@@ -235,7 +235,7 @@ appTest('a plan at its limits offers nothing more', async (app) => {
   const routines = Array.from({ length: 50 }, (_, i) => (
     { id: `r${i}`, name: `R${i}`, blocks: i ? [{ slots: [{ exerciseId: 'x0' }] }] : Array(50).fill(block) }));
   await app.seed({ plan: { schemaVersion: 1, name: 'Voll', exercises, routines } });
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   await disabled(app, 'Routine hinzufügen');
   await app.button(/^R0 /).click();
@@ -263,6 +263,6 @@ appTest('an own plan from scratch, and the editor is locked during a workout', a
   await app.tab('Training');
   await app.start();
   assert.equal((await app.sets('Testzug')).length, 3);
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await disabled(app, 'Plan bearbeiten');
 });

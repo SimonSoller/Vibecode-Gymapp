@@ -85,7 +85,7 @@ onBoth('start, evaluation, history and data views fit and name their controls', 
   await look.view('new exercise');
   await app.click('Zurück');
   await close(app);
-  for (const tab of ['Auswertung', 'Verlauf', 'Daten']) {
+  for (const tab of ['Auswertung', 'Verlauf', 'Einstellungen']) {
     await app.tab(tab);
     await look.view(`empty ${tab}`);
   }
@@ -111,7 +111,7 @@ onBoth('start, evaluation, history and data views fit and name their controls', 
   await app.click('Satz löschen');
   await look.view('delete set dialog');
   await close(app);
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await look.view('data');
   await app.click('Alle Trainings löschen');
   await look.view('delete all dialog');
@@ -150,7 +150,7 @@ onBoth('workout and plan editor views fit and name their controls', async (app) 
   await look.view('discard dialog');
   await app.answer('Verwerfen');
 
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   await app.unfold(/^Alle Übungen im Plan/);
   await look.view('editor: plan');

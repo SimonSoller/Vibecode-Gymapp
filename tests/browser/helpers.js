@@ -383,9 +383,9 @@ export class App {
     await (await chooser).setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
   }
 
-  /** Imports a plan and trainings through the data tab, then returns to the start page. */
+  /** Imports a plan and trainings through the settings tab, then returns to the start page. */
   async seed({ plan = demoPlan(), sessions = [] } = {}) {
-    await this.tab('Daten');
+    await this.tab('Einstellungen');
     if (plan) {
       await this.chooseFile('Plan importieren', 'plan.json', plan);
       await this.page.getByRole('status').filter({ hasText: 'geladen' }).waitFor();

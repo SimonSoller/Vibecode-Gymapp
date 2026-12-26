@@ -163,7 +163,7 @@ appTest('a sheet is closed at once and only its picture leaves', async (app) => 
 
 appTest('one dialog can follow another', async (app) => {
   await app.seed({ sessions: sessions() });
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Alle Trainings löschen');
   await app.answer('Weiter');
   const second = app.page.getByRole('dialog', { name: 'Wirklich endgültig löschen?' });
@@ -176,7 +176,7 @@ appTest('one dialog can follow another', async (app) => {
 
 appTest('a dialog with a text field stays in the middle', async (app) => {
   await app.seed();
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   await app.click('Routine hinzufügen');
   assert.equal(await app.page.locator('dialog[open].sheet').count(), 0);

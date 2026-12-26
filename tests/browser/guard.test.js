@@ -150,7 +150,7 @@ appTest('a discarded workout does not come back when the app is hidden at once',
 
 appTest('a replaced workout does not come back when the app is hidden at once', { clock: 'real' }, async (app) => {
   await running(app);
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.chooseFile('Sicherung wiederherstellen', 'backup.json', backupFile());
   await tapWhileHiding(app, app.button('Überschreiben', app.dialog()), 'Sicherung wiederhergestellt');
   await app.tab('Training');

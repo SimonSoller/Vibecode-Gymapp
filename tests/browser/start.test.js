@@ -25,7 +25,7 @@ onBoth('first start offers three ways to a plan, and every tab explains what is 
   await page.getByText('Nach deinem ersten abgeschlossenen Training siehst du hier alle Übungen').waitFor();
   await app.tab('Verlauf');
   await page.getByText('Noch keine abgeschlossenen Trainings.').waitFor();
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await page.getByText('Kein Plan geladen.').waitFor();
   await page.getByText('Noch keine Sicherung').waitFor();
   assert.ok(await app.button('CSV exportieren').isDisabled());
@@ -75,7 +75,7 @@ appTest('an invalid plan file names its errors and changes nothing', async (app)
 appTest('replacing a plan asks first; the demo plan is only offered without one', async (app) => {
   const { page } = app;
   await app.seed({ plan: demoPlan() });
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.chooseFile('Plan importieren', 'plan.json', otherPlan());
   const dialog = page.getByRole('dialog', { name: 'Plan ersetzen?' });
   await dialog.getByText('„Demo-Plan“ wird durch „Zweitplan“ ersetzt').waitFor();

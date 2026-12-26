@@ -58,7 +58,7 @@ onBoth('the note in the workout grows and shrinks with its text', async (app) =>
 onBoth('the note in the plan editor grows and shrinks with its text', async (app) => {
   await app.seed();
   const open = async () => {
-    await app.tab('Daten');
+    await app.tab('Einstellungen');
     await app.click('Plan bearbeiten');
     await app.button(/^Ganzkörper \(kurz\)/).click();
     await app.button(/^Kniebeuge \d/).click();

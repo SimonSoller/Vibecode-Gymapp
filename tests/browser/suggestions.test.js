@@ -257,7 +257,7 @@ appTest('nothing of the mark reaches a backup or a finished training', async (ap
   await three(app);
   await open(app, 'Satz 1');
   await field(app, 'Wiederholungen').fill('7');
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   const backup = await app.shareFile('Sicherung erstellen');
   assert.doesNotMatch(backup.text, /"own"/);
   assert.match(backup.text, /"active"/);
@@ -266,7 +266,7 @@ appTest('nothing of the mark reaches a backup or a finished training', async (ap
   await app.click('Beenden');
   await app.answer('Beenden');
   await app.heading('Ganzkörper (kurz)').waitFor();
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   assert.doesNotMatch((await app.shareFile('Sicherung erstellen')).text, /"own"/);
 });
 

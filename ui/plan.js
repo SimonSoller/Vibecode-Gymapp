@@ -178,7 +178,7 @@ function planView(app) {
   const { plan, ui } = app.state;
   const exercises = [...plan.exercises].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   return [
-    backBar(app, 'Daten', 'Plan bearbeiten'),
+    backBar(app, 'Einstellungen', 'Plan bearbeiten'),
     h('h1', { 'data-key': 'edit-title' }, 'Plan bearbeiten'),
     h('section', { class: 'card', 'data-key': 'edit-plan-name' },
       textField(app, {

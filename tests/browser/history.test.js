@@ -230,7 +230,7 @@ appTest('deleting all trainings needs two confirmations and keeps plan and runni
   await app.seed({ sessions: sessions() });
   await app.start('Ganzkörper (kurz)');
   await app.check('Kniebeuge', 'Satz 1');
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Alle Trainings löschen');
   await page.getByText('3 Trainings werden gelöscht.').waitFor();
   await app.answer('Weiter');
@@ -238,7 +238,7 @@ appTest('deleting all trainings needs two confirmations and keeps plan and runni
   await app.answer('Abbrechen');
   await app.tab('Verlauf');
   assert.equal(await app.trainings().count(), 3);
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Alle Trainings löschen');
   await app.answer('Weiter');
   await app.answer('Endgültig löschen');

@@ -76,7 +76,7 @@ appTest('an exercise from history and a new one are added; routines stay, values
   assert.equal((await app.sets('Wandsitzen'))[0].split(',')[0], 'Satz 1: - × 45 s');
   await app.click('Training verwerfen');
   await app.answer('Verwerfen');
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   await page.getByText('Alle Übungen im Plan (9)').waitFor();
 });

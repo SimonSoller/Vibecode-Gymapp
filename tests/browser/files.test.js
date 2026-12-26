@@ -20,7 +20,7 @@ const toast = (app, text) => app.page.getByRole('status').filter({ hasText: text
 
 /** Restores a backup file and confirms. */
 async function restore(app, content) {
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.chooseFile('Sicherung wiederherstellen', 'backup.json', content);
   await app.answer('Überschreiben');
   await toast(app, 'Sicherung wiederhergestellt');
@@ -38,7 +38,7 @@ onBoth('a backup restored in a fresh profile gives identical data, with a runnin
   await app.check('Kniebeuge', 'Satz 1');
   await (await app.note('Kabelrudern')).fill('Griff eng');
   const rows = await app.sets('Kniebeuge');
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   const first = await app.shareFile('Sicherung erstellen');
   assert.equal(first.name, 'workout-backup-2026-03-20.json');
   await page.getByText('Letzte Sicherung: 20.03.2026').waitFor();
@@ -48,7 +48,7 @@ onBoth('a backup restored in a fresh profile gives identical data, with a runnin
 
   const fresh = await openProfile({ device: app.device });
   await fresh.load();
-  await fresh.tab('Daten');
+  await fresh.tab('Einstellungen');
   await fresh.chooseFile('Sicherung wiederherstellen', 'backup.json', first.text);
   const ask = fresh.page.getByRole('dialog', { name: 'Sicherung wiederherstellen?' });
   await ask.getByText('Die Sicherung enthält 3 Trainings.').waitFor();
@@ -59,7 +59,7 @@ onBoth('a backup restored in a fresh profile gives identical data, with a runnin
   await fresh.heading('Ganzkörper (kurz)').waitFor();
   assert.deepEqual(await fresh.sets('Kniebeuge'), rows);
   assert.equal(await fresh.field('Notiz', fresh.exercise('Kabelrudern')).inputValue(), 'Griff eng');
-  await fresh.tab('Daten');
+  await fresh.tab('Einstellungen');
   assert.deepEqual(withoutTime(await fresh.shareFile('Sicherung erstellen')), data);
   await closeProfile(fresh);
 });
@@ -67,7 +67,7 @@ onBoth('a backup restored in a fresh profile gives identical data, with a runnin
 appTest('restoring overwrites; a wrong file and Abbrechen change nothing', async (app) => {
   const { page } = app;
   await app.seed({ sessions: sessions() });
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.chooseFile('Sicherung wiederherstellen', 'plan.json', demoPlan());
   await page.getByRole('dialog', { name: 'Sicherung nicht wiederhergestellt' }).getByText('Sicherung: Das ist keine Sicherungsdatei dieser App.').waitFor();
   await app.answer('OK');
@@ -76,12 +76,12 @@ appTest('restoring overwrites; a wrong file and Abbrechen change nothing', async
   await app.button(/^Kniebeuge /).click();
   await app.click('Ändern');
   await app.click('Waden: aus');
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await restore(app, backupFile({ sessions: sessions() }));
   await app.tab('Auswertung');
   await app.button(/^Kniebeuge /).click();
   await page.getByText('Quadrizeps, Waden · mit: Gesäß', { exact: true }).waitFor();
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.chooseFile('Sicherung wiederherstellen', 'empty.json', backupFile());
   await app.answer('Abbrechen');
   await app.tab('Verlauf');
@@ -94,7 +94,7 @@ appTest('restoring overwrites; a wrong file and Abbrechen change nothing', async
 appTest('importing trainings twice adds nothing and leaves the plan alone', async (app) => {
   const { page } = app;
   await app.seed({ sessions: sessions().slice(0, 1) });
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.chooseFile('Trainings importieren', 't.json', historyFile(sessions()));
   await toast(app, '2 Trainings hinzugefügt');
   await app.chooseFile('Trainings importieren', 't.json', historyFile(sessions()));
@@ -132,7 +132,7 @@ appTest('an older backup and a plan with warm-up lists still import', async (app
     await app.click('Training verwerfen');
     await app.answer('Verwerfen');
   };
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.chooseFile('Plan importieren', 'plan.json', old);
   await toast(app, 'geladen');
   await expectRows();
@@ -149,7 +149,7 @@ appTest('an older backup and a plan with warm-up lists still import', async (app
 
 appTest('CSV has one line per done set, German style', async (app) => {
   await app.seed({ sessions: sessions() });
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   const file = await app.shareFile('CSV exportieren');
   assert.equal(file.name, 'workout-log-2026-03-20.csv');
   assert.equal(file.type, 'text/csv');
@@ -172,7 +172,7 @@ appTest('CSV has one line per done set, German style', async (app) => {
 
 appTest('sharing for an AI gives a text with the trainings and an importable plan', { device: IPHONE }, async (app) => {
   await app.seed({ sessions: sessions() });
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   const file = await app.shareFile('Für KI teilen');
   assert.equal(file.name, 'training-fuer-ki-2026-03-20.txt');
   assert.match(file.type, /^text\/plain/);
@@ -191,7 +191,7 @@ appTest('the backup reminder, a cancelled share and a download', async (app) => 
   await reminder.waitFor();
   await page.evaluate(() => { window.__shareMode = 'cancel'; });
   await app.click('Jetzt sichern');
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await page.getByText('Noch keine Sicherung').waitFor();
   await app.tab('Training');
   await reminder.waitFor();
@@ -200,7 +200,7 @@ appTest('the backup reminder, a cancelled share and a download', async (app) => 
   await app.reload();
   assert.equal(await reminder.count(), 0);
   await page.evaluate(() => { window.__shareMode = 'download'; });
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   const download = page.waitForEvent('download');
   await app.click('Sicherung erstellen');
   assert.equal((await download).suggestedFilename(), 'workout-backup-2026-03-20.json');
@@ -211,7 +211,7 @@ appTest('the backup reminder, a cancelled share and a download', async (app) => 
 appTest('the plan as a file imports again unchanged', async (app) => {
   await app.seed();
   const share = async (profile) => {
-    await profile.tab('Daten');
+    await profile.tab('Einstellungen');
     await profile.click('Plan bearbeiten');
     return profile.shareFile('Plan als Datei teilen');
   };

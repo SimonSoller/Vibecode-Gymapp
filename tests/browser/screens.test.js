@@ -110,7 +110,7 @@ appTest('without the screen it came from, back goes one level up', async (app) =
   await openTraining(app);
   await app.button('Kniebeuge', app.heading(KNEE, 2)).click();
   await app.button('‹ Zurück').waitFor();
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Alle Trainings löschen');
   await app.answer('Weiter');
   await app.answer('Endgültig löschen');
@@ -129,10 +129,10 @@ appTest('the plan can be edited from the start screen, and back leads there', as
   await app.click('‹ Plan');
   await app.click('‹ Zurück');
   await app.heading('Training').waitFor();
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
-  await app.click('‹ Daten');
-  await app.heading('Daten').waitFor();
+  await app.click('‹ Einstellungen');
+  await app.heading('Einstellungen').waitFor();
 });
 
 onBoth('the back button stays at the top and then names the screen', async (app) => {
@@ -159,7 +159,7 @@ onBoth('the back button stays at the top and then names the screen', async (app)
 
 const lang = async (app) => {
   await app.seed();
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Plan bearbeiten');
   await app.button(/^Ganzkörper \(lang\)/).click();
   await app.heading('Ganzkörper (lang)').waitFor();

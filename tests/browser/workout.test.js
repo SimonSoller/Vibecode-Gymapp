@@ -278,7 +278,7 @@ appTest('a reload in the middle continues the workout, and the clock runs', asyn
   assert.equal(await page.getByLabel('Trainingsdauer').textContent(), '12:34');
   assert.deepEqual(await app.sets(KNEE), before.map((s) => s.replace(/(Satz 2: 27,5 kg × 10).*/, '$1, Ziel RIR 0, Vorher: 30 kg × 10 @ 1 RIR')));
   assert.equal(await value(app, ROW, 'Notiz'), 'enger Griff');
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await page.getByText('Während eines Trainings kann der Plan nicht geändert werden.').waitFor();
   for (const name of ['Plan bearbeiten', 'Plan importieren']) assert.ok(await app.button(name).isDisabled(), name);
   await app.tab('Training');
@@ -351,13 +351,12 @@ appTest('„Beenden“ takes the accent with the last set, in the same place; do
   const open = await look(app.set(KNEE, 'Satz 2'));
   await app.check(KNEE, 'Satz 1');
   assert.equal(await look(app.set(KNEE, 'Satz 1')), open, 'a done row looks like an open one');
-  const accent = await look(app.button('Satz 1 wieder öffnen', app.exercise(KNEE)));
-  assert.notEqual(accent, open);
+  assert.equal(await look(app.button('Satz 1 wieder öffnen', app.exercise(KNEE))), 'rgb(154, 230, 0)', 'green, not the accent');
   const boxes = app.main().getByRole('button', { name: /^Satz \d abhaken$/ });
   while (await boxes.count() > 1) await boxes.first().click();
   assert.equal(await look(finish), quiet, 'still one set open');
   await boxes.first().click();
-  assert.equal(await look(finish), accent);
+  assert.equal(await look(finish), 'rgb(0, 188, 255)');
   assert.deepEqual(await finish.boundingBox(), box);
 });
 

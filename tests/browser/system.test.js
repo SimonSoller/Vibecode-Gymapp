@@ -33,7 +33,7 @@ appTest('iPhone: a work set starts the shortcut within the tap, warm-ups and the
 });
 
 appTest('iPhone: test button and set-up guide', { device: IPHONE }, async (app) => {
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   assert.deepEqual(await tapAndSee(app.button('Timer testen (10 s)')), [shortcut(10)]);
   await app.click('Anleitung zum Einrichten');
   const guide = app.page.getByRole('dialog', { name: 'Pausentimer einrichten' });
@@ -80,7 +80,7 @@ appTest('Android: the countdown runs, survives a reload, ends with a vibration a
   await app.check('Unterarmstütz', 'Satz 1');
   await timer.waitFor({ state: 'hidden' }); // the last set ends the rest
 
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.click('Timer testen (10 s)');
   await shows('Pause 0:10');
   assert.equal(await app.button('Anleitung zum Einrichten').count(), 0);
@@ -105,7 +105,7 @@ onBoth('after one visit the app works without a connection', { load: false }, as
   await app.page.getByRole('status').filter({ hasText: 'geladen' }).waitFor();
   await app.tab('Auswertung');
   await app.tab('Verlauf');
-  await app.tab('Daten');
+  await app.tab('Einstellungen');
   await app.tab('Training');
   await app.start();
   await app.reload();
@@ -118,7 +118,7 @@ appTest('a new version is offered outside a workout and installs', { load: false
   t.after(() => server.close());
   const { page } = app;
   const version = async () => {
-    await app.tab('Daten');
+    await app.tab('Einstellungen');
     return Number((await page.getByText(/^Version \d+$/).textContent()).split(' ')[1]);
   };
   const old = await version();
