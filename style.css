@@ -353,12 +353,7 @@ main > .back-bar {
 .sessions .month { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 4px 8px; }
 .month h2 { margin: 0; }
 .month span { flex: none; font-size: .875rem; }
-.session-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.session-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-head span { flex: none; white-space: nowrap; font-size: .875rem; }
-/* More room for the name of the routine on a narrow phone. */
-@media (max-width: 359px) { .session-head span { font-size: .75rem; } }
-.session-names { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
+.two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
 
 /* From a training to its exercises */
 .chevron { flex: none; color: var(--muted); font-size: 1.25rem; font-weight: 400; line-height: 1; }

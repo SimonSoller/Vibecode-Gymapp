@@ -25,6 +25,9 @@ function amounts(session) {
   ].filter(Boolean).join(' · ');
 }
 
+// Keeps each number with its unit on one line.
+const unbroken = (text) => text.replace(/(\d) /g, '$1\u00a0');
+
 function summary(session) {
   const bodyweight = session.bodyweight !== null && `${formatNumber(session.bodyweight)} kg`;
   return [`${timeFormat.format(new Date(session.startedAt))} Uhr`, amounts(session), bodyweight].filter(Boolean).join(' · ');
@@ -56,7 +59,7 @@ function summaryCard(app, id) {
     records.length > 0 && [
       h('h3', null, 'Neue Bestleistungen'),
       h('ul', null, records.map((e) => h('li', null,
-        `★ ${e.name}: ${e.records.map((m) => `${METRIC_NAMES[m]} ${formatValue(m, e.values[m], e.loadType)}`).join(', ')}`))),
+        `★ ${e.name}: ${e.records.map((m) => `${METRIC_NAMES[m]} ${unbroken(formatValue(m, e.values[m], e.loadType))}`).join(', ')}`))),
     ],
     h('h3', null, 'Übungen'),
     // Every exercise of a summary has statistics to open.
@@ -205,10 +208,8 @@ function sessionRow(app, session) {
       'aria-label': [dateFormat.format(date), session.routineName, amounts(session), ...names].join(', '),
       onclick: () => app.nav.open({ historyId: session.id }),
     },
-    h('span', { class: 'session-head' },
-      h('strong', null, `${dayFormat.format(date)} · ${session.routineName}`),
-      h('span', { class: 'muted' }, amounts(session))),
-    h('span', { class: 'muted session-names' }, short.join(', '))));
+    h('strong', { class: 'two-lines' }, `${dayFormat.format(date)} · ${session.routineName}`),
+    h('span', { class: 'muted two-lines' }, `${unbroken(amounts(session))} · ${short.join(', ')}`)));
 }
 
 const monthRow = ({ month, count }) => h('li', { class: 'month', 'data-key': month },

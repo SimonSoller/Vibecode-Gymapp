@@ -90,7 +90,7 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Ohne jeden Körpergewichtseintrag gibt es bei Übungen mit Körpergewicht oder Unterstützung nur Gewicht und Wiederholungen, keinen Trend.
 
 ### Verlauf
-- Liste vergangener Trainings mit Details, je Monat eine Überschrift mit der Zahl der Trainings. Eine Zeile zeigt Wochentag, Datum, Routine, Dauer und Sätze, darunter höchstens zwei Zeilen mit den Übungen (ohne Zusätze in Klammern, ohne Doppelte). Uhrzeit und Körpergewicht stehen nur im Training.
+- Liste vergangener Trainings mit Details, je Monat eine Überschrift mit der Zahl der Trainings. Eine Zeile zeigt Wochentag, Datum und Routine (höchstens zwei Zeilen), darunter in höchstens zwei Zeilen Dauer, Sätze und die Übungen (ohne Zusätze in Klammern, ohne Doppelte). Uhrzeit und Körpergewicht stehen nur im Training.
 - Im Training führt jede Übung (in der Zusammenfassung und über ihren Sätzen, mit „›“) zu ihrer Auswertung.
 - Jedes Training zeigt eine Zusammenfassung (nach dem Beenden direkt sichtbar): Gesamtvolumen, Veränderung zum letzten Training derselben Routine, neue Bestleistungen und je Übung den besten Satz mit Vergleich zum vorigen Mal. Spätere Trainings ändern sie nicht.
 - Sätze, Körpergewicht und Trainings nachträglich korrigieren oder löschen. Ein Hinweis über der ersten Übung sagt, dass man dafür auf den Satz tippt.
