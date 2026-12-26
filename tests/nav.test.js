@@ -311,6 +311,43 @@ test('render learns which kind of change of screen it draws, none for the back g
   assert.equal(last(), 'new');
 });
 
+test('each tab gets its position back while it shows the same content', () => {
+  const { nav, app, arrive } = setup();
+  nav.tab('history');
+  app.scroll = 300;
+  nav.tab('training');
+  assert.equal(app.scroll, 0, 'not seen before');
+  app.scroll = 40;
+  nav.tab('history');
+  assert.equal(app.scroll, 300, 'the list');
+  nav.open({ historyId: 't' });
+  app.scroll = 120;
+  nav.tab('training');
+  assert.equal(app.scroll, 40);
+  nav.tab('history');
+  assert.equal(app.scroll, 120, 'the detail left open');
+  nav.leave(); // the history entry has its own position
+  arrive();
+  assert.equal(app.scroll, 300);
+
+  // Another detail of the same tab, reached from elsewhere, starts at the top.
+  nav.tab('stats');
+  nav.open({ tab: 'history', historyId: 'u' });
+  assert.equal(app.scroll, 0);
+  app.scroll = 70;
+  nav.tab('data');
+  nav.tab('history');
+  assert.equal(app.scroll, 70);
+});
+
+test('after a finished workout the start page is at its top', () => {
+  const { nav, app } = setup();
+  app.scroll = 500;
+  nav.finish('t');
+  nav.tab('training');
+  assert.equal(app.scroll, 0);
+});
+
 test('a screen is told apart by its own tab only', () => {
   assert.ok(sameScreen(view('stats', 't', 'e'), view('stats', null, 'e')));
   assert.ok(!sameScreen(view('stats', null, 'e'), view('stats')));

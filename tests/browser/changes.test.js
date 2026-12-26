@@ -19,6 +19,7 @@ async function started(app) {
 }
 
 const menu = async (app, exercise) => {
+  await app.show(exercise);
   await app.click(`Mehr zu ${exercise}`);
   return app.page.getByRole('dialog', { name: exercise, exact: true });
 };
@@ -93,7 +94,7 @@ appTest('another exercise can be taken until a set is done; the former one stays
   await app.click('Kniebeuge', choice);
   await app.check('Kniebeuge', 'Satz 1');
   dialog = await menu(app, 'Kniebeuge');
-  assert.deepEqual(await entries(dialog), ['Satz hinzufügen', 'Satz entfernen', 'Abbrechen']);
+  assert.deepEqual(await entries(dialog), ['Auswertung ansehen', 'Satz hinzufügen', 'Satz entfernen', 'Abbrechen']);
   await dialog.getByText('Übung und Aufwärmsätze ändern geht nur vor dem ersten Satz.', { exact: true }).waitFor();
   await app.click('Abbrechen', dialog);
 });
@@ -148,7 +149,10 @@ appTest('the menu starts with adding and removing sets and has no line while all
   // Alone and in the superset.
   for (const name of ['Kniebeuge', 'Liegestütz', 'Kabelrudern']) {
     const dialog = await menu(app, name);
-    const list = await entries(dialog);
+    let list = await entries(dialog);
+    // Only the squat has been done before.
+    assert.equal(list[0] === 'Auswertung ansehen', name === 'Kniebeuge');
+    list = list.filter((entry) => entry !== 'Auswertung ansehen');
     assert.deepEqual(list.slice(0, 3), ['Satz hinzufügen', 'Satz entfernen', 'Andere Übung nehmen']);
     assert.ok(list.includes('Übung entfernen'));
     assert.equal(await dialog.getByRole('paragraph').count(), 0);

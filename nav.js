@@ -89,7 +89,8 @@ export function readEntry(data) {
 }
 
 /**
- * get() returns the current view, set(view, { tabSwitch }) shows it in the state, render(scroll)
+ * get() returns the current view, set(view, { tabSwitch }) shows it in the state, scroll() is the position of
+ * the page, which each tab gets back on returning to it, render(scroll)
  * draws it (scroll null keeps the position; kind is 'tab', 'open', 'back' or 'new' (a finished training) for
  * another screen reached within the app, and unset otherwise, as after the system's back gesture, which the
  * system animates itself),
@@ -102,6 +103,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
   let leavingByTab = false; // whether the tab bar asked for that
   let pos = 0; // of the current entry
   let staying = false; // on the way back to the entry that was left while a dialog was open
+  const places = new Map(); // tab -> where it was left: { view, top }
   const current = () => readEntry(history.state);
   const prev = () => current()?.prev ?? null;
   const origin = () => originOf(current(), get(), known);
@@ -112,6 +114,7 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
   // The tab bar lies outside the page: a double tap there cannot hit the new view, so it starts no pause.
   const show = (view, { tabSwitch = false, byTab = false } = {}) => {
     leaving = null;
+    places.set(get().tab, { view: get(), top: scroll() });
     if (!byTab && !sameView(get(), view)) movedAt = now();
     set(view, { tabSwitch });
   };
@@ -194,7 +197,9 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
       const view = { ...get(), tab };
       show(view, { tabSwitch: true, byTab: true });
       replace(view);
-      render(0, 'tab');
+      const place = places.get(tab);
+      // The position is only good while the tab still shows the same.
+      render(place && sameScreen(place.view, view) ? place.top : 0, 'tab');
     },
 
     /** Shows a training in such a way that going back leads to the list of trainings. */
@@ -202,12 +207,14 @@ export function createNav({ history, get, set, known, scroll, render, dismiss = 
       const detail = { ...get(), tab: 'history', historyId };
       if (showsList(prev(), 'history')) { // the list is already behind: no second one
         show(detail);
+        places.delete('training');
         replace(detail);
         render(0, 'new');
         return;
       }
       const list = { ...detail, historyId: null };
       show(list);
+      places.delete('training'); // the finished workout's position means nothing on the start page
       replace(list);
       add(detail, list);
       show(detail);

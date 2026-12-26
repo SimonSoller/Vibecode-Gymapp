@@ -65,22 +65,30 @@ appTest('Android: the countdown runs, survives a reload, ends with a vibration a
   await app.click('OK', timer);
   await timer.waitFor({ state: 'hidden' });
 
-  await app.check('Liegestütz', 'Satz 1');
+  // Opening another block and the move to the next one pause taps, and the page's clock stands still.
+  const check = async (exercise, set) => {
+    await page.clock.runFor(400);
+    await app.show(exercise);
+    await page.clock.runFor(400);
+    await app.check(exercise, set);
+  };
+  await check('Liegestütz', 'Satz 1');
   await shows('Pause 1:30');
   await app.click('Stopp', timer);
   await timer.waitFor({ state: 'hidden' });
-  await app.check('Kabelrudern', 'Satz 1');
+  await check('Kabelrudern', 'Satz 1');
   await shows('Pause 2:00');
   await app.click('Satz 1 wieder öffnen', app.exercise('Kabelrudern'));
   await timer.waitFor({ state: 'hidden' });
   for (const [exercise, set] of [['Kniebeuge', 'Satz 2'], ['Liegestütz', 'Satz 2'], ['Kabelrudern', 'Satz 1'], ['Kabelrudern', 'Satz 2']]) {
-    await app.check(exercise, set);
+    await check(exercise, set);
   }
   await shows('Pause 2:00');
-  await app.check('Unterarmstütz', 'Satz 1');
+  await check('Unterarmstütz', 'Satz 1');
   await timer.waitFor({ state: 'hidden' }); // the last set ends the rest
 
   await app.tab('Einstellungen');
+  await page.clock.runFor(400);
   await app.click('Timer testen (10 s)');
   await shows('Pause 0:10');
   assert.equal(await app.button('Anleitung zum Einrichten').count(), 0);

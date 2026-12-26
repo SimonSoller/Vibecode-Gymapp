@@ -58,6 +58,7 @@ onBoth('a backup restored in a fresh profile gives identical data, with a runnin
   await fresh.reload();
   await fresh.heading('Ganzkörper (kurz)').waitFor();
   assert.deepEqual(await fresh.sets('Kniebeuge'), rows);
+  await fresh.show('Kabelrudern');
   assert.equal(await fresh.field('Notiz', fresh.exercise('Kabelrudern')).inputValue(), 'Griff eng');
   await fresh.tab('Einstellungen');
   assert.deepEqual(withoutTime(await fresh.shareFile('Sicherung erstellen')), data);

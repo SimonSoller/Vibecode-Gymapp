@@ -154,6 +154,7 @@ appTest('exercise fields: steppers, typing, choices, and the workout uses them',
   await app.reload();
   await app.tab('Training');
   await app.start('Ganzkörper (lang)');
+  await app.show('Curl stehend');
   assert.equal(await app.field('Notiz', app.exercise('Curl stehend')).inputValue(), 'Ellbogen am Körper');
   assert.deepEqual((await app.sets('Curl stehend')).map((s) => s.split(', Ziel')[0]),
     ['Aufwärmsatz: 4,5 kg × 5', 'Satz 1: 7,5 kg × 8', 'Satz 2: 7,5 kg × 8', 'Satz 3: 7,5 kg × 8', 'Satz 4: 7,5 kg × 8']);

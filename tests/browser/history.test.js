@@ -167,10 +167,10 @@ onBoth('a past training can be corrected, and the evaluation follows', async (ap
   const list = await page.getByRole('listitem').allInnerTexts();
   assert.deepEqual(list.map((t) => t.replace(/\s+/g, ' ').trim()), [
     'März 2026 2 Trainings',
-    'Fr., 13.03. · Ganzkörper (kurz) 45 min · 2 Sätze Kniebeuge',
-    'Fr., 06.03. · Ganzkörper (kurz) 45 min · 4 Sätze Kniebeuge, Liegestütz',
+    'Fr., 13.03. · Ganzkörper (kurz) 45 min · 2 Sätze · Kniebeuge',
+    'Fr., 06.03. · Ganzkörper (kurz) 45 min · 4 Sätze · Kniebeuge, Liegestütz',
     'Februar 2026 1 Training',
-    'So., 08.02. · Ganzkörper (kurz) 45 min · 3 Sätze Kniebeuge',
+    'So., 08.02. · Ganzkörper (kurz) 45 min · 3 Sätze · Kniebeuge',
   ]);
   await page.getByRole('button', { name: 'Fr., 06.03.2026, Ganzkörper (kurz), 45 min · 4 Sätze, Kniebeuge, Liegestütz' }).waitFor();
   await app.button(/13\.03\.2026/).click();

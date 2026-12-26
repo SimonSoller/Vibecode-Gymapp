@@ -36,13 +36,26 @@ appTest('a row names the exercises once, without brackets and in two lines at mo
   await app.tab('Verlauf');
   const row = app.trainings();
   const text = (await row.innerText()).replace(/\s+/g, ' ');
-  assert.match(text, /^Do\., 19\.03\. · .*45 min · 3 Sätze Beinpresse, Rudern am/);
+  assert.match(text, /^Do\., 19\.03\. · Eine Routine .* 45 min · 3 Sätze · Beinpresse, Rudern am/);
   assert.doesNotMatch(text, /Maschine|Uhr|Beinpresse.*Beinpresse/);
   assert.match(await row.getAttribute('aria-label'), /^Do\., 19\.03\.2026, Eine Routine .* passt, 45 min · 3 Sätze, Beinpresse \(Maschine\), Rudern .* dahinter$/);
-  const lines = await row.evaluate((el) => [...el.querySelectorAll('strong, span:not(.session-head)')].map((part) => (
+  const lines = await row.evaluate((el) => [...el.children].map((part) => (
     Math.round(part.getBoundingClientRect().height / parseFloat(getComputedStyle(part).lineHeight)))));
-  assert.deepEqual(lines, [1, 1, 2]);
+  assert.deepEqual(lines, [2, 2]);
   assert.equal(await app.main().evaluate((main) => main.scrollWidth - main.clientWidth), 0);
+});
+
+appTest('a routine name of ordinary length is not cut, also on a narrow phone', async (app) => {
+  const session = training({ id: 'o', date: daysAgo(1), done: { 'demo-kniebeuge': [[30, 8]] } });
+  session.routineName = 'Oberkörper und Rumpf lang';
+  await app.seed({ sessions: [session] });
+  await app.tab('Verlauf');
+  for (const width of [320, 390]) {
+    await app.page.setViewportSize({ width, height: 700 });
+    const name = app.trainings().locator('strong');
+    assert.equal(await name.innerText(), 'Do., 19.03. · Oberkörper und Rumpf lang');
+    assert.ok(await name.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth), `cut at ${width} px`);
+  }
 });
 
 appTest('the evaluation has two parts, and the choice stays', async (app) => {

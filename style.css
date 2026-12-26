@@ -138,6 +138,7 @@ main {
   margin: 0 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none; /* ui/motion.js keeps the place while blocks fold */
   padding: 0 calc(var(--safe-right) + 12px) 16px calc(var(--safe-left) + 12px);
 }
 /* Not padding on main: that would offset the sticky workout header. */
@@ -255,17 +256,37 @@ main > .workout-head {
 .progress { position: absolute; right: 12px; bottom: 0; left: 12px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--raised); }
 .progress i { display: block; height: 100%; background: var(--accent); transform: scaleX(var(--share)); transform-origin: left; transition: transform .4s ease-out; }
 
-.block { padding: 10px; }
+.block { position: relative; padding: 10px; }
 .superset { position: relative; }
 .superset::before { content: ''; position: absolute; top: var(--r-card); bottom: var(--r-card); left: 0; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
 .superset-label { color: var(--accent); font-size: .875rem; font-weight: 600; }
 .exercise + .exercise { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--divider); }
 
 .exercise-head { display: flex; align-items: flex-start; gap: 8px; }
-.exercise-head h2 { flex: 1; min-width: 0; }
+.exercise-name { position: relative; flex: 1; min-width: 0; }
+/* A chevron says that a finished exercise folds again. */
+.foldable { min-height: 44px; margin-top: -6px; padding-top: 6px; }
+.foldable h2::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 10px; border: solid var(--muted); border-width: 2px 0 0 2px; transform: rotate(45deg); }
 .btn.more { flex: none; width: 44px; min-width: 44px; min-height: 44px; margin: -6px -4px 0 0; padding: 0; font-size: 1.5rem; line-height: 1; }
 .add-exercise { margin: 0 0 12px; }
-.block { scroll-margin-top: calc(var(--safe-top) + 76px); }
+
+/* A folded block: a row per exercise. */
+.block.folded { margin-bottom: 8px; padding-block: 6px; }
+.folded > .superset-label { margin: 2px 0 0; }
+.folded > .exercise + .exercise { margin-top: 4px; padding-top: 4px; }
+.fold { position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; border-radius: var(--r); }
+.fold:active { background: var(--faint); }
+.fold-text { flex: 1; min-width: 0; }
+.fold h2 { margin: 0; font-size: 1rem; overflow-wrap: break-word; }
+.fold small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fold .record-tag { position: relative; top: 0; right: 0; flex: none; }
+.mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--raised); font-size: .875rem; font-weight: 700; }
+.mark.done { background: var(--done); color: var(--on-done); }
+.mark .tick { width: 16px; height: 16px; }
+/* The content of an open block, fading out while it folds, see ui/motion.js. */
+.ghost { position: absolute; top: 0; right: 0; left: 0; padding: 10px; pointer-events: none; }
+/* Lies over what it folds or opens. */
+.fold-button { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; padding: 0; border: 0; border-radius: var(--r); background: none; }
 
 .alternatives { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .alternatives .btn { flex: 1 1 8rem; }
@@ -312,8 +333,11 @@ main > .workout-head {
   text-align: left;
 }
 .current > .set-summary { width: 100%; margin-bottom: 8px; }
-.set-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.set-text { position: relative; display: flex; flex: 1; flex-direction: column; justify-content: center; min-width: 0; }
 .set-text > span { line-height: 1.25; }
+.set-text > span .num { display: inline-block; } /* can roll */
+/* The text of before, laid over the new one by wave() in ui/motion.js. Only an animation shows it. */
+.set-text.was { position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; pointer-events: none; }
 .set-text small { font-size: .8125rem; }
 /* Numbers stand out from units and signs, see figures() in ui/parts.js. */
 .num { font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
@@ -424,12 +448,7 @@ main > .back-bar {
 .sessions .month { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 4px 8px; }
 .month h2 { margin: 0; }
 .month span { flex: none; font-size: .875rem; }
-.session-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.session-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-head span { flex: none; white-space: nowrap; font-size: .875rem; }
-/* More room for the name of the routine on a narrow phone. */
-@media (max-width: 359px) { .session-head span { font-size: .75rem; } }
-.session-names { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
+.two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
 
 /* From a training to its exercises */
 .chevron { flex: none; color: var(--muted); font-size: 1.25rem; font-weight: 400; line-height: 1; }

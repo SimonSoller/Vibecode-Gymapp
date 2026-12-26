@@ -49,6 +49,9 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
 - Every write goes through `write()` in `app.js`, so that a failure is shown.
 - Every change to the running workout goes through `changed()` in `ui/workout.js` (or calls `dropToastAction()`),
   or an older „Rückgängig“ would overwrite it.
+- Which block of the running workout is open is derived (`openIndex`: `ui.shown`, a finished block opened by
+  hand, else the one with the next set). A change that can move it goes through `moveOn()` or `glideBlocks()`,
+  which also keep the place on screen; keep the affected block open with `openBlock()`.
 - `set.own` marks values set by hand in the running workout; `dropOwnMarks` keeps it out of files and history.
 - `shareFile`, the file picker and the `shortcuts://` timer links must run directly inside the tap: no
   `await` before them, or iOS ignores them.
