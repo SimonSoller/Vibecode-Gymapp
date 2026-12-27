@@ -86,6 +86,16 @@ appTest('a tap anywhere on the row of the body weight focuses its field', async 
   assert.equal(await app.field('Körpergewicht (kg)').evaluate((el) => el === document.activeElement), true);
 });
 
+appTest('the field of the body weight is only as wide as a number, its placeholder is not cut off', async (app) => {
+  await app.seed({ plan: demoPlan() });
+  const field = app.field('Körpergewicht (kg)');
+  assert.equal(await field.evaluate((el) => el.scrollWidth <= el.clientWidth), true, 'placeholder cut off');
+  await field.fill('102,5');
+  const width = await field.evaluate((el) => el.offsetWidth / parseFloat(getComputedStyle(document.documentElement).fontSize));
+  assert.ok(width <= 6, `width ${width}rem`);
+  assert.equal(await field.evaluate((el) => el.scrollWidth <= el.clientWidth), true, 'number cut off');
+});
+
 appTest('the body weight of a past training is one row', async (app) => {
   await app.seed({ sessions: sessions() });
   await app.tab('Verlauf');
