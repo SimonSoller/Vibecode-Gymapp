@@ -376,6 +376,23 @@ export function holdSteps() {
   document.addEventListener('contextmenu', (e) => { if (stepButton(e)) e.preventDefault(); });
 }
 
+const STEERING = /^(Tab|Arrow(Up|Down|Left|Right)|Enter| |Escape)$/;
+const TEXT_FIELD = 'input:not([type="checkbox"], [type="radio"]), textarea';
+
+/**
+ * Marks <html> while the last input was a finger, pen or mouse; style.css then draws no focus ring. Safari
+ * on the iPhone would draw one around whatever a script focuses after a tap.
+ */
+export function trackInput() {
+  const { classList } = document.documentElement;
+  document.addEventListener('pointerdown', () => classList.add('pointer'), true);
+  document.addEventListener('keydown', (e) => {
+    // Typing, also on the screen, is not steering with keys.
+    const typing = e.key !== 'Tab' && e.key !== 'Escape' && e.target.matches?.(TEXT_FIELD);
+    if (!typing && STEERING.test(e.key)) classList.remove('pointer');
+  }, true);
+}
+
 /**
  * For the back gesture: asks the topmost dialog to close, as Android and the Escape key do by themselves.
  * A dialog with steps of its own cancels the event and goes back one step. False without a dialog.

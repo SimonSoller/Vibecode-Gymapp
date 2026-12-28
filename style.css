@@ -198,6 +198,11 @@ button, input, textarea { font: inherit; color: inherit; font-variant-numeric: t
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:disabled { opacity: .35; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Rings are for the keyboard. Titles take the focus by script only; after a tap (see trackInput() in
+   ui/dom.js) nothing but a text field shows one. A new ring rule needs its selector here. */
+[tabindex="-1"]:focus-visible { outline: 0; }
+:root.pointer :is(:focus-visible:not(input, textarea), .btn.check:focus-visible .tick, .switch-row input:focus-visible + .switch,
+  .segmented input:focus-visible + span, .swatches input:focus-visible + span, .choice-row:focus-within) { outline: 0; }
 
 .btn {
   min-height: 2.75rem;
