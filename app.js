@@ -7,7 +7,7 @@ import { exerciseStats } from './stats.js';
 import { patch, fillLists, showError, hideError, dismissDialog, holdSteps } from './ui/dom.js';
 import { enterScreen, settleTexts } from './ui/motion.js';
 import { renderHome } from './ui/home.js';
-import { elapsedText, leaveWorkout, renderWorkout, showCurrentBlock } from './ui/workout.js';
+import { elapsedText, leaveWorkout, renderWorkout, showCurrentBlock, showRemaining } from './ui/workout.js';
 import { renderHistory } from './ui/history.js';
 import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
@@ -421,7 +421,9 @@ async function start() {
   arrive(() => app.render());
   setInterval(() => {
     const clock = document.getElementById('elapsed');
-    if (clock && state.active) clock.textContent = elapsedText(state.active.session);
+    if (!clock || !state.active) return;
+    clock.textContent = elapsedText(state.active.session);
+    showRemaining(state.active.session);
   }, 1000);
   setInterval(updateRest, 250);
   document.addEventListener('click', () => {

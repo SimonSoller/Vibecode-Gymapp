@@ -35,15 +35,21 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 ## 3. Funktionen der ersten Version
 
 ### Start
-- Routine wählen (ein Plan kann mehrere enthalten, z. B. lang und kurz). Die App schätzt für jede die Dauer aus Sätzen, Pausen und Aufwärmsätzen.
+- Routine wählen (ein Plan kann mehrere enthalten, z. B. lang und kurz). Die App schätzt für jede die Dauer (siehe „Dauer und Restzeit“).
 - „Training starten“ steht direkt unter Routine und Körpergewicht, Hinweise darunter, damit der Knopf seinen Platz behält. Ein Update-Hinweis bleibt ganz oben.
 - Hinweis, bei welchen Übungen eine Steigerung ansteht.
 - Läuft ein Training und ist ein anderer Tab offen, trägt „Training“ einen Punkt.
 - Unterbrochenes Training fortsetzen.
 
+### Dauer und Restzeit
+- Je Satz: Aufwärmsatz 1 Minute; Arbeitssatz 45 Sekunden (bei Sekunden-Übungen die obere Grenze des Ziels) plus Pause. Die Pause nach dem letzten Satz einer Übung steht für den Wechsel der Station. Dazu einmal 3 Minuten allgemeines Aufwärmen. Auf der Startseite wird auf 5 Minuten gerundet.
+- Im laufenden Training zählen die offenen Sätze mit den Werten des Trainings (ausgelassene Aufwärmsätze nur, solange ein Arbeitssatz der Übung offen ist), das allgemeine Aufwärmen nur, solange nichts abgehakt ist.
+- Beim Abhaken ist die Restzeit die Summe darüber. Danach läuft sie mit der Zeit seit dem letzten Haken (oder dem Start) herunter, höchstens um den nächsten Satz (vor dem ersten auch um das Aufwärmen): sie springt nicht und läuft niemandem davon, der länger braucht. Angezeigt in aufgerundeten Minuten; sind alle Arbeitssätze abgehakt, entfällt sie.
+- Die Zeit des letzten Hakens wird nicht gespeichert; nach einem Neuladen zählt sie ab dann (ohne Haken ab dem Start).
+
 ### Aktives Training
-- Gesamtzeit oben fixiert, darunter ein schmaler Balken mit dem Anteil der erledigten Arbeitssätze. Anzeige nach Blöcken, Supersätze zusammengefasst.
-- Nur ein Block ist offen: der mit dem nächsten Satz. Die anderen sind je Übung eine Zeile mit runder Marke (Haken oder Zahl der offenen Arbeitssätze), Name und einer Zeile dazu: erledigt die Arbeitssätze, begonnen „1 von 3 Sätzen · 30 kg × 9“, unberührt „3 Sätze · 30 kg × 9“, ohne Gewicht „3 Sätze · 8–12 Wdh“; „★ Bestwert“ bleibt sichtbar. Ein Tipp auf eine solche Zeile öffnet ihren Block; hat er offene Sätze, ist sein erster der nächste. Ein erledigter Block, zum Nachsehen geöffnet, ändert daran nichts und klappt über seine Überschrift wieder zu. Sind alle Arbeitssätze eines Blocks abgehakt, halten ausgelassene Aufwärmsätze ihn nicht offen. Sind alle erledigt, ist alles zugeklappt. Das ist nur Anzeige und wird nicht gespeichert.
+- Oben fixiert: der Name der Routine, dahinter „7/25 Sätze“ (abgehakte Arbeitssätze), darunter Gesamtzeit und geschätzte Restzeit („22:17 · noch ca. 48 Min.“), darunter ein schmaler Balken mit dem Anteil der erledigten Arbeitssätze. Beide Zeilen bleiben einzeilig: ein langer Name wird gekürzt, die Zahl der Sätze nie; ist die zweite Zeile zu schmal, entfällt „ca.“. Anzeige nach Blöcken, Supersätze zusammengefasst.
+- Nur ein Block ist offen: der mit dem nächsten Satz. Die anderen sind je Übung eine Zeile mit runder Marke (Haken oder Zahl der offenen Arbeitssätze), Name und einer Zeile dazu: erledigt die Arbeitssätze, begonnen „1 von 3 Sätzen · ca. 5 Min. · 30 kg × 9“, unberührt „3 Sätze · ca. 8 Min. · 30 kg × 9“, ohne Gewicht „3 Sätze · ca. 8 Min. · 8–12 Wdh“ (die Zeit für die offenen Sätze der Übung, mindestens 1 Minute; auf schmalen Geräten wird höchstens das Ende der Zeile gekürzt); „★ Bestwert“ bleibt sichtbar. Ein Tipp auf eine solche Zeile öffnet ihren Block; hat er offene Sätze, ist sein erster der nächste. Ein erledigter Block, zum Nachsehen geöffnet, ändert daran nichts und klappt über seine Überschrift wieder zu. Sind alle Arbeitssätze eines Blocks abgehakt, halten ausgelassene Aufwärmsätze ihn nicht offen. Sind alle erledigt, ist alles zugeklappt. Das ist nur Anzeige und wird nicht gespeichert.
 - Eingabe von Gewicht, Wiederholungen (oder Sekunden) und RIR (`0`, `1`, `2+`) über große Tasten. Plus oder Minus gedrückt halten zählt schnell weiter. Ein Tipp auf „RIR ?“ erklärt den Begriff.
 - Jeder Satz zeigt die Werte vom letzten Mal; sind sie unverändert, genügt ein Tipp auf den Haken.
 - Antippen eines Satzes öffnet die Felder zum Ändern, samt „Vorher“-Wert (z. B. `10 kg × 11 @ 1 RIR`). Die Felder öffnen sich nie von selbst; klappt der Block zu, schließen sie sich.

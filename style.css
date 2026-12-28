@@ -288,7 +288,12 @@ main > .workout-head {
 /* Two lines at most, also with a large font: the name is cut, the line below shrinks. */
 .workout-head h1 { margin: 0; overflow: hidden; font-size: 1.25rem; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
 .workout-head p { margin: 0; overflow: hidden; color: var(--muted); font-size: min(1.0625rem, 4.6vw); white-space: nowrap; text-overflow: ellipsis; }
+/* The name is cut, the number of sets after it never. */
+.workout-title { display: flex; align-items: baseline; gap: 8px; }
+.workout-title h1 { min-width: 0; }
+.workout-sets { flex: none; color: var(--muted); font-size: min(1.0625rem, 4.6vw); white-space: nowrap; }
 .workout-head > div:first-child { min-width: 0; }
+.workout-head .tight .circa { display: none; }
 .workout-head .btn { flex: none; }
 .workout-head .btn:not(.primary) { background: var(--card); border-color: var(--glass-line); }
 @media (max-width: 359px) { .workout-head h1 { font-size: 1.0625rem; } }
@@ -323,7 +328,10 @@ main > .workout-head {
 .fold:active { background: var(--faint); }
 .fold-text { flex: 1; min-width: 0; }
 .fold h2 { margin: 0; font-size: 1.0625rem; overflow-wrap: break-word; }
-.fold small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Shrinks a little on a narrow phone with large text, so that the estimated time is not cut off. */
+.fold small { display: block; overflow: hidden; font-size: min(.9375rem, 5vw); white-space: nowrap; text-overflow: ellipsis; }
+.fold-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fold-title h2 { min-width: 0; }
 .fold .record-tag { position: relative; top: 0; right: 0; flex: none; }
 .mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--raised); font-size: .875rem; font-weight: 700; }
 .mark.done { background: var(--done); color: var(--on-done); }

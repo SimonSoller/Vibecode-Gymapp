@@ -21,7 +21,8 @@ async function start(app, sessions = [lastWeek()]) {
 }
 
 const folded = (app, name) => app.button(new RegExp(`^${name} aufklappen:`));
-const label = async (app, name) => (await folded(app, name).getAttribute('aria-label')).replace(`${name} aufklappen: `, '');
+// The times are held together by spaces that do not break.
+const label = async (app, name) => (await folded(app, name).getAttribute('aria-label')).replace(`${name} aufklappen: `, '').replace(/\u00a0/g, ' ');
 /** The names of the exercises whose block is open. */
 const open = async (app) => {
   const names = [];
@@ -48,9 +49,9 @@ const finishSquats = async (app) => {
 onBoth('only the block with the next set is open; a folded row says what it holds', async (app) => {
   await start(app);
   assert.deepEqual(await open(app), [KNEE]);
-  assert.equal(await label(app, PUSH), '2 Sätze offen, 2 Sätze · 8–15 Wdh', 'no weight: the range');
-  assert.equal(await label(app, ROW), '2 Sätze offen, 2 Sätze · 15 kg × 12');
-  assert.equal(await label(app, PLANK), '1 Satz offen, 1 Satz · 30–60 s');
+  assert.equal(await label(app, PUSH), '2 Sätze offen, 2 Sätze · ca. 5 Min. · 8–15 Wdh', 'no weight: the range');
+  assert.equal(await label(app, ROW), '2 Sätze offen, 2 Sätze · ca. 6 Min. · 15 kg × 12');
+  assert.equal(await label(app, PLANK), '1 Satz offen, 1 Satz · ca. 2 Min. · 30–60 s');
   assert.equal(await app.page.getByText('Supersatz · im Wechsel').count(), 1);
   for (const name of [PUSH, ROW, PLANK]) {
     assert.equal(await app.heading(name, 2).count(), 1, name);
@@ -62,7 +63,7 @@ onBoth('only the block with the next set is open; a folded row says what it hold
   assert.equal(await label(app, KNEE), 'fertig, 30 kg × 9 · 30 kg × 8');
   await app.check(ROW, 'Satz 1');
   await folded(app, PLANK).click();
-  assert.equal(await label(app, ROW), '1 Satz offen, 1 von 2 Sätzen · 15 kg × 12');
+  assert.equal(await label(app, ROW), '1 Satz offen, 1 von 2 Sätzen · ca. 3 Min. · 15 kg × 12');
 });
 
 appTest('another order: a tapped block holds the next set, then the workout goes on as usual', async (app) => {
@@ -384,4 +385,89 @@ appTest('iPhone: a folded block draws its tick when the app is seen again', { de
       .map((a) => `${a.id} ${a.effect.target.closest('.mark') ? 'mark' : 'elsewhere'}`).sort();
   });
   assert.deepEqual(played, ['pop mark', 'tick mark']);
+});
+
+const remaining = async (app) => (await app.page.locator('#remaining').textContent()).replace(/\u00a0/g, ' ');
+
+appTest('the header says what is left: it counts down, at most by the next set, and starts over at a tick', { clock: 'install' }, async (app) => {
+  const { page } = app;
+  await app.seed({ sessions: [lastWeek()] });
+  await page.clock.pauseAt(new Date(Date.parse(NOW) + 60000));
+  await app.start('Ganzkörper (kurz)');
+  // 3 min of general warmup and 1230 s of sets; the routine says „ca. 25 Min.“.
+  assert.equal(await remaining(app), ' · noch ca. 24 Min.');
+  assert.equal(await page.getByLabel('Geschätzte Restzeit').count(), 1);
+  assert.equal(await page.locator('.workout-head [aria-live]').count(), 0);
+  await page.clock.runFor(60000);
+  assert.equal(await remaining(app), ' · noch ca. 23 Min.');
+  await page.clock.runFor(600000);
+  assert.equal(await remaining(app), ' · noch ca. 20 Min.', 'no more than the warmup and the first set');
+  await app.check(KNEE, 'Aufwärmsatz');
+  assert.equal(await remaining(app), ' · noch ca. 20 Min.', 'the general warmup is over');
+  await app.check(KNEE, 'Satz 1');
+  assert.equal(await remaining(app), ' · noch ca. 17 Min.');
+  await page.clock.runFor(600000);
+  assert.equal(await remaining(app), ' · noch ca. 16 Min.');
+  // Not stored: after a reload it counts from then.
+  await app.reload();
+  assert.equal(await remaining(app), ' · noch ca. 17 Min.');
+  for (const [name, set] of [[KNEE, 'Satz 2'], [PUSH, 'Satz 1'], [ROW, 'Satz 1'], [PUSH, 'Satz 2'], [ROW, 'Satz 2'], [PLANK, 'Satz 1']]) {
+    await page.clock.runFor(400);
+    await app.check(name, set);
+  }
+  assert.equal(await remaining(app), '');
+  assert.equal(await page.getByLabel('Geschätzte Restzeit').and(page.locator('[aria-label=""]')).count(), 0);
+  assert.match(await page.getByLabel('Trainingsdauer').textContent(), /^\d+:\d\d$/);
+});
+
+onBoth('at 320 px and with large text the header stays two lines, and no time is cut off', async (app) => {
+  const { page } = app;
+  const plan = demoPlan();
+  const long = 'Ganzkörper mit einem wirklich sehr langen Namen';
+  plan.routines.find((r) => r.id === 'demo-kurz').name = long;
+  await app.seed({ plan, sessions: [lastWeek()] });
+  await app.start(long);
+  await app.check(ROW, 'Satz 1');
+  await app.show(KNEE);
+  for (const [width, size] of [[390, '100%'], [390, '130%'], [320, '100%'], [320, '130%']]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.evaluate((fontSize) => { document.documentElement.style.fontSize = fontSize; }, size);
+    const at = `${width} px, ${size}`;
+    const head = await page.locator('.workout-head').evaluate((header) => {
+      const lines = (el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '1'));
+      const cut = (el) => el.scrollWidth > el.clientWidth;
+      const [name, count, line] = ['h1', '.workout-sets', 'p'].map((s) => header.querySelector(s));
+      return {
+        oneLine: [name, count, line].every((el) => el.getClientRects().length === 1 && !(lines(el) > 1)),
+        name: cut(name), count: cut(count), line: cut(line),
+        beside: count.getBoundingClientRect().right <= header.querySelector('button').getBoundingClientRect().left,
+      };
+    });
+    assert.deepEqual(head, { oneLine: true, name: true, count: false, line: false, beside: true }, at);
+    assert.equal(await page.locator('.circa').isVisible(), true, at);
+    // Where the time ends within each folded line, and how far the line reaches.
+    const rows = await page.locator('.fold small').evaluateAll((list) => list.map((small) => {
+      const range = document.createRange();
+      range.setStart(small.firstChild, 0);
+      range.setEnd(small.firstChild, small.textContent.indexOf('Min.') + 4);
+      return { text: small.textContent, spare: small.getBoundingClientRect().right - range.getBoundingClientRect().right };
+    }));
+    assert.equal(rows.length, 3, at);
+    for (const { text, spare } of rows) assert.ok(spare >= 14, `${at}: ${text} ${spare}`);
+  }
+});
+
+appTest('a line too narrow for the remaining time does without „ca.“', { clock: 'install' }, async (app) => {
+  const { page } = app;
+  await app.seed({ sessions: [lastWeek()] });
+  await app.start('Ganzkörper (kurz)');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+  await page.clock.fastForward('01:00:00'); // hours make the elapsed time longer
+  await page.clock.runFor(2000);
+  const circa = page.locator('.circa');
+  await circa.waitFor({ state: 'hidden' });
+  assert.ok(await page.locator('.workout-head p').evaluate((line) => line.scrollWidth <= line.clientWidth));
+  await app.check(KNEE, 'Satz 1'); // a render keeps it that way
+  assert.equal(await circa.isVisible(), false);
 });

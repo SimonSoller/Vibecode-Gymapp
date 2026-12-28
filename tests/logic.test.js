@@ -394,3 +394,57 @@ test('marks of values set by hand stay out of finished sessions and backups', ()
   assert.doesNotMatch(JSON.stringify(L.finishSession(session, '2030-01-01T11:00:00Z')), /"own"/);
   assert.equal(set.own, true, 'the running workout keeps it');
 });
+
+// Work sets of exercise a take 45 + 120 s, holds of b 60 + 30 s, a warmup 60 s.
+const timed = () => ({
+  name: 'P',
+  exercises: [
+    ex({ id: 'a', restSeconds: 120, warmup: [{}], sets: [{}, {}] }),
+    ex({ id: 'b', restSeconds: 30, metric: 'seconds', range: [30, 60], sets: [{}, {}] }),
+  ],
+  routines: [{ id: 'r', name: 'R', blocks: [
+    { slots: [{ exerciseId: 'a', setCount: null, alternatives: [] }, { exerciseId: 'b', setCount: null, alternatives: [] }] },
+  ] }],
+});
+const running = () => L.createSession(timed(), 'r', [], { id: 's', now: '2030-01-01T10:00:00.000Z' });
+const entries = (s) => s.blocks[0].slots.map((slot) => slot.entry);
+
+test('the time left at the start is the estimate of the routine before rounding, in a superset too', () => {
+  const [a, b] = entries(running());
+  assert.equal(L.entrySeconds(a), 60 + 2 * 165);
+  assert.equal(L.entrySeconds(b), 2 * 90);
+  assert.equal(L.workoutSecondsLeft(running()), 180 + 390 + 180);
+  assert.equal(L.workoutSecondsLeft(running()), L.routineSeconds(timed(), 'r'));
+  assert.equal(L.estimateMinutes(timed(), 'r'), 15);
+  const plan = demo();
+  for (const { id } of plan.routines) {
+    const session = L.createSession(plan, id, [], { id: 's', now: '2030-01-01T10:00:00.000Z' });
+    assert.equal(L.workoutSecondsLeft(session), L.routineSeconds(plan, id), id);
+  }
+});
+
+test('entrySeconds: done sets are gone; a warmup left out holds no exercise open', () => {
+  const [a] = entries(running());
+  a.sets[1].done = true;
+  assert.equal(L.entrySeconds(a), 60 + 165, 'the open warmup still counts beside an open work set');
+  a.sets[2].done = true;
+  assert.equal(L.entrySeconds(a), 0);
+});
+
+test('workoutSecondsLeft: the time since the last tick comes off, at most the next set', () => {
+  const session = running();
+  const [a, b] = entries(session);
+  const warmup = { b: 0, s: 0, i: 0 };
+  // Before the first tick the general warmup and the first set can pass.
+  assert.equal(L.workoutSecondsLeft(session, 100, warmup), 750 - 100);
+  assert.equal(L.workoutSecondsLeft(session, 9999, warmup), 750 - 240);
+  assert.equal(L.workoutSecondsLeft(session, -5, warmup), 750);
+  a.sets[0].done = true; // also a warmup ends the general warmup
+  assert.equal(L.workoutSecondsLeft(session, 0, { b: 0, s: 1, i: 0 }), 330 + 180);
+  assert.equal(L.workoutSecondsLeft(session, 50, { b: 0, s: 1, i: 0 }), 510 - 50);
+  assert.equal(L.workoutSecondsLeft(session, 9999, { b: 0, s: 1, i: 0 }), 510 - 90, 'a hold');
+  assert.equal(L.workoutSecondsLeft(session, 9999, { b: 0, s: 0, i: 1 }), 510 - 165);
+  assert.equal(L.workoutSecondsLeft(session, 9999), 510, 'without a next set nothing passes');
+  for (const set of [a.sets[1], a.sets[2], b.sets[0], b.sets[1]]) set.done = true;
+  assert.equal(L.workoutSecondsLeft(session, 10), 0);
+});

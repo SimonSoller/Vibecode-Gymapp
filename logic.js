@@ -192,20 +192,62 @@ export function readyToIncrease(plan, routineId, sessions, { bodyweight = null, 
   return [...names];
 }
 
+// Rough durations, for the estimate of a routine and of what is left of a running workout.
+const GENERAL_WARMUP_SECONDS = 180;
+
 /**
- * Rough duration of a routine in minutes, rounded to 5. Assumes 3 min of general warmup, 1 min per
- * warmup set and 45 s per work set. The rest after an exercise's last set covers changing stations.
+ * One set with what follows it: 1 min for a warmup set, else 45 s (or the longest hold) and the rest.
+ * @param {{ metric: Metric, range: number[], restSeconds: number }} exercise or entry
+ * @param {'warmup' | 'work'} type
+ */
+export function setSeconds({ metric, range, restSeconds }, type) {
+  if (type === 'warmup') return 60;
+  return (metric === 'seconds' ? range[1] : 45) + restSeconds;
+}
+
+/**
+ * Seconds of a routine: general warmup and all planned sets. The rest after an exercise's last set covers
+ * changing stations.
  * @param {Plan} plan @param {string} routineId @returns {number}
  */
-export function estimateMinutes(plan, routineId) {
+export function routineSeconds(plan, routineId) {
   const routine = plan.routines.find((r) => r.id === routineId);
-  let seconds = 180;
+  let seconds = GENERAL_WARMUP_SECONDS;
   for (const slot of routine.blocks.flatMap((b) => b.slots)) {
     const exercise = findExercise(plan, slot.exerciseId);
-    const setSeconds = exercise.metric === 'seconds' ? exercise.range[1] : 45;
-    seconds += exercise.warmup.length * 60 + plannedCount(exercise, slot.setCount) * (setSeconds + exercise.restSeconds);
+    seconds += exercise.warmup.length * setSeconds(exercise, 'warmup')
+      + plannedCount(exercise, slot.setCount) * setSeconds(exercise, 'work');
   }
-  return Math.max(5, Math.round(seconds / 300) * 5);
+  return seconds;
+}
+
+/** Rough duration of a routine in minutes, rounded to 5. @param {Plan} plan @param {string} routineId */
+export const estimateMinutes = (plan, routineId) => Math.max(5, Math.round(routineSeconds(plan, routineId) / 300) * 5);
+
+/**
+ * Seconds of the open sets of an entry. Warmups left out count only while a work set is open.
+ * @param {Entry} entry @returns {number}
+ */
+export function entrySeconds(entry) {
+  if (!entry.sets.some((s) => s.type === 'work' && !s.done)) return 0;
+  return entry.sets.reduce((sum, s) => sum + (s.done ? 0 : setSeconds(entry, s.type)), 0);
+}
+
+/**
+ * Seconds a running workout still takes; 0 once every work set is done. At a tick this is all open sets,
+ * and before the first one the general warmup too. `since`, the seconds since that tick (or the start),
+ * come off, but no more than the set at `next` takes (and the warmup): whoever needs longer is not ahead.
+ * @param {Session} session @param {number} [since]
+ * @param {{ b: number, s: number, i: number } | null} [next] @returns {number}
+ */
+export function workoutSecondsLeft(session, since = 0, next = null) {
+  const entries = entriesOf(session);
+  const open = entries.reduce((sum, entry) => sum + entrySeconds(entry), 0);
+  if (!open) return 0;
+  const warmup = entries.some((e) => e.sets.some((s) => s.done)) ? 0 : GENERAL_WARMUP_SECONDS;
+  const entry = next && session.blocks[next.b].slots[next.s].entry;
+  const cost = entry ? setSeconds(entry, entry.sets[next.i].type) : 0;
+  return Math.max(0, open + warmup - Math.min(Math.max(0, since), warmup + cost));
 }
 
 /**

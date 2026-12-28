@@ -1,7 +1,7 @@
 // The active workout.
 import {
-  MAX_WARMUPS, appendExercise, changeWarmup, countDoneSets, createEntry, finishSession, followWarmup, formatClock,
-  formatSet, isTouched, removeWorkoutSlot,
+  MAX_WARMUPS, appendExercise, changeWarmup, countDoneSets, createEntry, entrySeconds, finishSession, followWarmup,
+  formatClock, formatSet, isTouched, removeWorkoutSlot, workoutSecondsLeft,
 } from '../logic.js';
 import { withExercise } from '../plan.js';
 import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
@@ -639,9 +639,11 @@ function foldedText(entry) {
   const done = work.filter((set) => set.done);
   const text = (set) => formatSet(entry, { ...set, rir: null });
   if (done.length === work.length) return done.map(text).join(' · ');
-  if (done.length) return `${done.length} von ${work.length} Sätzen · ${text(done.at(-1))}`;
+  // Early in the line, so that a narrow phone does not cut it off.
+  const time = `ca.\u00a0${Math.max(1, Math.round(entrySeconds(entry) / 60))}\u00a0Min.`;
+  if (done.length) return `${done.length} von ${work.length} Sätzen · ${time} · ${text(done.at(-1))}`;
   // Without a weight to go by, the range says more than the first set.
-  return `${sets(work.length)} · ${work[0].weight ? text(work[0]) : rangeText(entry)}`;
+  return `${sets(work.length)} · ${time} · ${work[0].weight ? text(work[0]) : rangeText(entry)}`;
 }
 
 const recordTag = () => h('span', { class: 'record-tag' }, '★ Bestwert', h('i', { class: 'shine', 'aria-hidden': 'true' }));
@@ -659,9 +661,9 @@ function renderFolded(app, b, s) {
     h('div', { class: 'fold', 'data-key': 'fold' },
       h('span', { class: `mark${open ? '' : ' done'}`, 'aria-hidden': 'true' }, open || tick()),
       h('div', { class: 'fold-text' },
-        h('h2', null, entry.exerciseName),
+        // The record sits beside the name, so that the line below has the whole width.
+        h('div', { class: 'fold-title' }, h('h2', null, entry.exerciseName), record && recordTag()),
         h('small', { 'aria-hidden': 'true' }, text)),
-      record && recordTag(),
       h('button', {
         type: 'button',
         class: 'fold-button',
@@ -752,6 +754,47 @@ async function finish(app) {
 
 export const elapsedText = (session) => formatClock(Math.max(0, Math.floor((Date.now() - Date.parse(session.startedAt)) / 1000)));
 
+// For the remaining time: when the last set was ticked or reopened, and the set to do next. Only in memory.
+let pace = { session: null, done: 0, at: 0, next: null };
+
+function keepPace(session, next) {
+  const done = session.blocks.flatMap((b) => b.slots).flatMap((s) => s.entry.sets).filter((s) => s.done).length;
+  // Without a tick in memory, as after a reload, it counts from now; with nothing done, from the start.
+  if (pace.session !== session) pace = { session, done, at: done ? Date.now() : Date.parse(session.startedAt) };
+  else if (pace.done !== done) Object.assign(pace, { done, at: Date.now() });
+  pace.next = next;
+}
+
+/** What follows the elapsed time in the header, in minutes; 0 once every work set is done. */
+function remainingMinutes(session) {
+  const { done, total } = countDoneSets(session);
+  if (done === total) return 0;
+  return Math.max(1, Math.ceil(workoutSecondsLeft(session, (Date.now() - pace.at) / 1000, pace.next) / 60));
+}
+
+const remainingText = (minutes) => (minutes ? ` · noch ca.\u00a0${minutes}\u00a0Min.` : '');
+const remainingLabel = (minutes) => (minutes ? `Geschätzte Restzeit: ca. ${minutes} Min.` : '');
+// „ca.“ on its own: it goes if the line is too narrow.
+const remainingParts = (minutes) => (minutes
+  ? [' · noch ', h('span', { class: 'circa' }, 'ca.\u00a0'), `${minutes}\u00a0Min.`] : []);
+
+function fitHead() {
+  const line = document.getElementById('remaining')?.parentElement;
+  if (line && line.scrollWidth > line.clientWidth) line.classList.add('tight');
+}
+
+/** Brings the remaining time up to date without a render; it is only written when it changes. */
+export function showRemaining(session) {
+  const element = document.getElementById('remaining');
+  const minutes = remainingMinutes(session);
+  if (element.textContent !== remainingText(minutes)) {
+    element.replaceChildren(...remainingParts(minutes));
+    element.setAttribute('aria-label', remainingLabel(minutes));
+    element.parentElement.classList.remove('tight');
+  }
+  fitHead();
+}
+
 /** @param {App} app */
 export function renderWorkout(app) {
   const { session } = app.state.active;
@@ -760,13 +803,18 @@ export function renderWorkout(app) {
   const open = openIndex(app, next);
   // A set does not stay open in a folded block.
   if (app.state.ui.open && app.state.ui.open.b !== open) app.state.ui.open = null;
+  keepPace(session, next);
+  const left = remainingMinutes(session);
+  queueMicrotask(fitHead); // once the header is in the page
   return [
     h('header', { class: 'workout-head', 'data-key': 'head' },
       h('div', null,
-        h('h1', null, session.routineName),
+        h('div', { class: 'workout-title' },
+          h('h1', null, session.routineName),
+          h('span', { class: 'workout-sets' }, `${done}/${total} Sätze`)),
         h('p', null,
           h('span', { id: 'elapsed', 'aria-label': 'Trainingsdauer' }, elapsedText(session)),
-          h('span', null, ` · ${done}/${total} Sätze`))),
+          h('span', { id: 'remaining', 'aria-label': remainingLabel(left) }, remainingParts(left)))),
       // The accent calls for it only once nothing is left to do.
       h('button', { type: 'button', class: `btn${done === total ? ' primary' : ''}`, onclick: () => finish(app) }, 'Beenden'),
       h('div', { class: 'progress', 'aria-hidden': 'true' }, h('i', { vars: { '--share': total ? done / total : 0 } }))),
