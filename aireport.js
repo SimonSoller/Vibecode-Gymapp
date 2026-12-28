@@ -1,9 +1,11 @@
-// The text to hand to an AI for feedback: task, explanations, evaluation, recent trainings and plan. Pure.
+// The texts for an AI. The one to share: task, explanations, evaluation, recent trainings and plan. The one behind
+// the summary of a training: that training alone, without anything about the person. Pure.
 import { localDate, planToJson, two } from './formats.js';
 import { formatNumber, formatSet } from './logic.js';
 import { MUSCLES, musclesOf, weeklySets } from './muscles.js';
-import { DAY, newestFirst } from './sessions.js';
-import { exerciseStats } from './stats.js';
+import { ASSUMED_BODYWEIGHT, getHistory, suggestSets } from './progression.js';
+import { DAY, entriesOf, newestFirst, oldestFirst } from './sessions.js';
+import { exerciseStats, sessionSummary } from './stats.js';
 
 /** @typedef {import('./types.js').Muscles} Muscles */
 /** @typedef {import('./types.js').Plan} Plan */
@@ -113,8 +115,7 @@ function trainings(sessions, nowMs) {
       session.bodyweight !== null && `Körpergewicht ${formatNumber(session.bodyweight)} kg`,
     ].filter(Boolean).join(' · ');
     const exercises = session.blocks.flatMap((b) => b.slots).flatMap(({ entry }) => {
-      const sets = entry.sets.filter((s) => s.type === 'work' && s.done)
-        .map((s) => `${formatSet(entry, { ...s, rir: null })}${s.rir === null || s.rir === undefined ? '' : ` @${s.rir}`}`);
+      const sets = doneWork(entry.sets).map((s) => setText(entry, s));
       if (!sets.length) return [];
       const note = clean(entry.note);
       const fresh = note && notes.get(entry.exerciseId) !== note;
@@ -130,6 +131,11 @@ function trainings(sessions, nowMs) {
     ...lines,
   ];
 }
+
+// A set as „20 kg × 8 @1“.
+const setText = (entry, s) =>
+  `${formatSet(entry, { ...s, rir: null })}${s.rir === null || s.rir === undefined ? '' : ` @${s.rir}`}`;
+const doneWork = (sets) => sets.filter((s) => s.type === 'work' && s.done);
 
 /**
  * @param {{ plan: Plan | null, sessions: Session[], muscles?: Muscles }} data
@@ -162,4 +168,92 @@ export function aiReport({ plan, sessions, muscles = {} }, now) {
     ...FORMAT.map((line) => `- ${line}`),
     '',
   ].filter((line) => line !== false).join('\n');
+}
+
+// ---------- The summary of one training ----------
+
+const EARLIER = 4; // earlier times per exercise
+
+const SUMMARY_TASK = `Du bist ein erfahrener Krafttrainer und fasst mir mein Training zusammen. Antworte auf Deutsch, sprich mich mit „du“ an, sachlich, ohne Floskeln und ohne Emojis. Gib genau drei Punkte zurück, jeder ein bis zwei kurze Sätze mit höchstens 30 Wörtern und konkreten Zahlen aus den Daten:
+- strong: was am besten lief, vor allem neue Bestleistungen und Fortschritte gegenüber dem letzten Mal.
+- watch: was Aufmerksamkeit braucht, zum Beispiel eine Übung, die seit mehreren Trainings nicht vorankommt, ein Rückgang oder ausgelassene Sätze. Gibt es nichts, sag das ehrlich und erfinde nichts.
+- next: das Wichtigste für das nächste Mal. Nenne Gewichte und Wiederholungen dafür nur so, wie sie unter „Vorschlag für das nächste Mal“ stehen.
+Nutze nur, was in den Daten steht. Keine Vermutungen über Schlaf, Ernährung, Gesundheit oder Technik. Schreib jeden Punkt über etwas anderes und die Namen der Übungen unverändert.`;
+
+// Calendar days from one training to a later one.
+function daysBefore(earlier, later) {
+  const day = (iso) => new Date(iso).setHours(0, 0, 0, 0);
+  const days = Math.round((day(later) - day(earlier)) / DAY);
+  return days <= 0 ? 'am selben Tag' : `vor ${counted(days, 'Tag', 'Tagen')}`;
+}
+
+// The slots of a training per exercise, in its order.
+function byExercise(session) {
+  const found = new Map();
+  for (const slot of session.blocks.flatMap((b) => b.slots)) {
+    const id = slot.entry.exerciseId;
+    found.set(id, [...(found.get(id) ?? []), slot]);
+  }
+  return found;
+}
+
+/**
+ * What is sent for the summary of one training. No body weight, no notes, dates or ids, and no number that
+ * holds the body weight: all evaluation here assumes the same one, whatever was entered.
+ * @param {{ plan: Plan | null, sessions: Session[] }} data
+ * @param {string} sessionId
+ * @returns {string}
+ */
+export function summaryPrompt({ plan, sessions }, sessionId) {
+  const sorted = oldestFirst(sessions);
+  const index = sorted.findIndex((s) => s.id === sessionId);
+  const session = sorted[index];
+  // Later trainings must not count.
+  const upTo = sorted.slice(0, index + 1).map((s) => ({ ...s, bodyweight: ASSUMED_BODYWEIGHT }));
+  const summary = sessionSummary(upTo, sessionId);
+  const stats = exerciseStats(upTo);
+  const earlier = upTo.slice(0, -1).reverse(); // newest first
+
+  const lines = [...byExercise(session)].flatMap(([id, slots]) => {
+    const { entry } = slots[0];
+    const name = clean(entry.exerciseName);
+    const work = slots.flatMap((s) => s.entry.sets).filter((s) => s.type === 'work');
+    const done = doneWork(work);
+    if (!done.length) return ['', `### ${name}: ausgelassen, kein Satz erledigt`];
+    const result = summary?.exercises.find((e) => e.id === id);
+    const head = [
+      name,
+      `${done.length} von ${counted(work.length, 'Satz', 'Sätzen')} erledigt`,
+      result?.records.length > 0 && 'neue Bestleistung',
+      stats.find((e) => e.id === id)?.stagnating && 'stagniert',
+      result?.first && 'zum ersten Mal',
+    ].filter(Boolean).join(' · ');
+    const before = earlier.flatMap((s) => {
+      const sets = entriesOf(s).filter((e) => e.exerciseId === id && e.metric === entry.metric)
+        .flatMap((e) => doneWork(e.sets).map((set) => setText(e, set)));
+      return sets.length ? [`- ${daysBefore(s.startedAt, session.startedAt)}: ${sets.join(', ')}`] : [];
+    }).slice(0, EARLIER);
+    const exercise = plan?.exercises.find((e) => e.id === id);
+    const next = exercise && exercise.metric === entry.metric && exercise.loadType === entry.loadType
+      ? suggestSets(exercise, getHistory(upTo, id), { setCount: slots[0].setCount, now: session.startedAt })
+      : null;
+    return [
+      '',
+      `### ${head}`,
+      `Ziel: ${entry.range[0]}–${entry.range[1]} ${entry.metric === 'seconds' ? 'Sekunden' : 'Wiederholungen'}`,
+      `Dieses Mal: ${done.map((s) => setText(entry, s)).join(', ')}`,
+      ...before,
+      next && `Vorschlag für das nächste Mal: ${next.map((s) => formatSet(entry, { ...s, rir: null })).join(', ')}`,
+    ];
+  });
+  return [
+    SUMMARY_TASK,
+    '',
+    '## So sind die Daten zu lesen',
+    ...READING.slice(0, 4).map((line) => `- ${line}`),
+    '',
+    `## Training: ${clean(session.routineName)}`,
+    ...lines,
+    '',
+  ].filter((line) => typeof line === 'string').join('\n');
 }

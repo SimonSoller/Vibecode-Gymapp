@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { aiReport, aiReportFilename } from '../aireport.js';
+import { aiReport, aiReportFilename, summaryPrompt } from '../aireport.js';
 import { validatePlan } from '../formats.js';
 
 const raw = () => JSON.parse(readFileSync(new URL('../demo-plan.json', import.meta.url)));
@@ -94,4 +94,64 @@ test('aiReport: an unchanged note appears once, and 300 trainings stay small', (
 
 test('aiReportFilename', () => {
   assert.equal(aiReportFilename(new Date(2030, 0, 5)), 'training-fuer-ki-2030-01-05.txt');
+});
+
+// ---------- The summary of one training ----------
+
+const KNEE = plan().exercises[0];
+/** A training of the first exercise of the demo plan, `days` before NOW. */
+const done = (days, sets, extra = {}) => {
+  const start = new Date(NOW.getTime() - days * DAY).toISOString();
+  const entry = {
+    exerciseId: KNEE.id, exerciseName: KNEE.name, loadType: extra.loadType ?? 'external', metric: 'reps', range: [8, 12],
+    note: extra.note ?? '', plannedSets: sets.length, sets,
+  };
+  return {
+    id: `id-${days}`, startedAt: start, endedAt: start, routineId: 'interne-routine', routineName: 'Ganzkörper',
+    planName: 'Mein Geheimplan', bodyweight: extra.bodyweight ?? null, blocks: [{ slots: [{ setCount: null, entry }] }],
+  };
+};
+const prompt = (sessions, id = 'id-0', p = plan()) => summaryPrompt({ plan: p, sessions }, id);
+
+test('summaryPrompt: this training, the earlier ones and the suggestion', () => {
+  const sessions = [0, 3, 7, 10, 14, 21].map((d) => done(d, [set(10, 8, 0, 'warmup'), set(d ? 30 : 32.5, 10, 1), set(30, 9, null)]));
+  const text = prompt(sessions);
+  assert.match(text, /^Du bist ein erfahrener Krafttrainer und fasst mir mein Training zusammen\./);
+  assert.ok(text.includes('## Training: Ganzkörper\n'));
+  assert.ok(text.includes(`${KNEE.name} · 2 von 2 Sätzen erledigt · neue Bestleistung\n`));
+  assert.ok(text.includes('Ziel: 8–12 Wiederholungen\nDieses Mal: 32,5 kg × 10 @1, 30 kg × 9\n- vor 3 Tagen: 30 kg × 10 @1, 30 kg × 9\n'));
+  assert.ok(text.includes('- vor 14 Tagen:'));
+  assert.ok(!text.includes('vor 21 Tagen'), 'four earlier times at most');
+  assert.match(text, /\nVorschlag für das nächste Mal: [\d,]+ kg × \d+(, [\d,]+ kg × \d+){2}\n/);
+  assert.doesNotMatch(text, /10 kg × 8|Geheim|interne|id-|2030|undefined|NaN|\bnull\b/);
+});
+
+test('summaryPrompt: later trainings do not count, skipped and new exercises are named', () => {
+  const sessions = [done(7, [set(30, 10)]), done(0, [set(30, 10)])];
+  const before = prompt(sessions, 'id-7');
+  assert.ok(before.includes('· zum ersten Mal'));
+  assert.equal(prompt([sessions[0]], 'id-7'), before);
+  const two = done(0, [set(30, 10), { ...set(30, 10), done: false }, { ...set(30, 10), done: false }]);
+  const { entry } = two.blocks[0].slots[0];
+  two.blocks.push({ slots: [{ setCount: null, entry: { ...entry, exerciseId: 'x', exerciseName: 'Waden', sets: [{ ...set(20, 8), done: false }] } }] });
+  const text = prompt([two]);
+  assert.ok(text.includes('1 von 3 Sätzen erledigt'));
+  assert.ok(text.includes('Waden: ausgelassen, kein Satz erledigt'));
+  assert.ok(!prompt([two], 'id-0', null).includes('Vorschlag für das nächste Mal: '), 'no plan, no suggestion');
+});
+
+test('summaryPrompt: stagnation as in the evaluation', () => {
+  assert.ok(prompt([40, 33, 26, 19, 0].map((d) => done(d, [set(30, 10)]))).includes('· stagniert'));
+});
+
+test('summaryPrompt: neither body weight nor notes, whatever they are', () => {
+  for (const loadType of ['bodyweight', 'assisted', 'external']) {
+    const p = plan();
+    p.exercises[0].loadType = loadType;
+    const make = (weights, note) => [14, 7, 0].map((d, i) =>
+      done(d, [set(10, 8 + i), set(10, 8)], { loadType, bodyweight: weights[i], note }));
+    const text = prompt(make([60, 60, 60], ''), 'id-0', p);
+    assert.equal(prompt(make([95, 82.5, 71], 'Knie zwickt'), 'id-0', p), text);
+    assert.equal(prompt(make([null, null, null], 'x'), 'id-0', p), text);
+  }
 });

@@ -5,6 +5,9 @@ export const DAY = 86400000;
 /** The entries of a session in the order trained. */
 export const entriesOf = (session) => session.blocks.flatMap((b) => b.slots).map((slot) => slot.entry);
 
+/** Whether any work set was done: only then there is something to evaluate. */
+export const hasDoneWork = (session) => entriesOf(session).some((e) => e.sets.some((s) => s.type === 'work' && s.done));
+
 /**
  * Caches `compute(sessions, key)` per sessions array. This relies on a rule of app.js: every change to a
  * training replaces the array (see saveSession), and the arrays are never mutated in place. The result is

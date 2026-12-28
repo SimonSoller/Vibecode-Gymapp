@@ -255,6 +255,12 @@ function readSlot(raw, at) {
   return { options, setCount: nullable(s.setCount, `${at}.setCount`, number), entry };
 }
 
+// The AI summary of a training. Anything but a complete one is dropped: it can be asked for again.
+function readAi(raw) {
+  const ok = isObject(raw) && ['strong', 'watch', 'next'].every((key) => isText(raw[key], 1000, 1)) && isText(raw.model, 100);
+  return ok ? { ai: { strong: raw.strong, watch: raw.watch, next: raw.next, model: raw.model } } : {};
+}
+
 function readSession(raw, at) {
   const s = readObject(raw, at);
   need(s.schemaVersion === 1, `${at}.schemaVersion`);
@@ -269,6 +275,7 @@ function readSession(raw, at) {
     routineName: text(s.routineName, `${at}.routineName`),
     bodyweight: nullable(s.bodyweight, `${at}.bodyweight`, number),
     blocks: readList(s.blocks, `${at}.blocks`, (b, w) => ({ slots: readList(readObject(b, w).slots, `${w}.slots`, readSlot) })),
+    ...readAi(s.ai),
   };
 }
 

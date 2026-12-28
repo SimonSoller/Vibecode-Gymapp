@@ -230,3 +230,22 @@ test('backups keep every reason for a suggestion, older and newer ones', () => {
     assert.equal(result.data.active.session.blocks[0].slots[0].entry.sets[0].action, action);
   }
 });
+
+test('the AI summary goes into backup and history file; anything else is dropped', () => {
+  const ai = { strong: 'Gut.', watch: 'Nichts.', next: 'Weiter.', model: 'Gemini Test' };
+  const original = backup();
+  original.sessions[0].ai = ai;
+  const read = (change) => {
+    const raw = JSON.parse(JSON.stringify(original));
+    change?.(raw.sessions[0]);
+    return F.validateBackup(raw).data.sessions[0];
+  };
+  assert.deepEqual(read().ai, ai);
+  assert.deepEqual(read((s) => { s.ai.more = 1; }).ai, ai);
+  assert.deepEqual(F.validateHistory(JSON.parse(JSON.stringify(original))).sessions[0].ai, ai);
+  for (const bad of [null, 'x', [], {}, { ...ai, next: 3 }, { ...ai, strong: '' }, { ...ai, watch: 'x'.repeat(1001) },
+    { ...ai, model: undefined }]) {
+    assert.ok(!('ai' in read((s) => { s.ai = bad; })), JSON.stringify(bad));
+  }
+  assert.ok(!('ai' in F.validateBackup(backup()).data.sessions[0]), 'no key in older files');
+});
