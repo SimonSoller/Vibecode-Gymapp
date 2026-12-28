@@ -133,13 +133,96 @@ onBoth('the last set of a block folds it and brings the next one below the heade
     const all = document.getAnimations().filter((a) => a.id === 'block');
     return { longest: Math.round(Math.max(...all.map((a) => a.effect.getComputedTiming().endTime))), ghosts: document.querySelectorAll('.ghost').length };
   });
-  assert.deepEqual(moving, { longest: 300, ghosts: 1 });
+  assert.deepEqual(moving, { longest: 490, ghosts: 2 }, 'the old card under the row, the old rows over the next card');
   await still(app);
   near(await belowHeader(app, KNEE), 8, 'the finished row stays in view');
   const row = await app.heading(KNEE, 2).evaluate((el) => el.closest('article').getBoundingClientRect().bottom);
   const next = await app.heading(PUSH, 2).evaluate((el) => el.closest('article').getBoundingClientRect().top);
   near(next - row, 12, 'the next block right below it');
   assert.equal(await app.page.locator('.ghost, [style]:not(.progress i)').count(), 0);
+});
+
+// What is seen of the blocks and buttons, and of the names in them: clipped as their surfaces are.
+const PLACES = () => [...document.querySelectorAll('.workout-head, main > .block, main > .btn, main .block > .exercise:first-of-type h2')]
+  .filter((el) => !el.closest('.ghost'))
+  .map((el) => {
+    const { top, bottom, left } = el.getBoundingClientRect();
+    const cut = Number(getComputedStyle(el).clipPath.match(/^inset\([-\d.]+px [-\d.]+px ([\d.]+)px/)?.[1] ?? 0);
+    const card = el.querySelector(':scope > .ghost.card');
+    const clip = card && Number(getComputedStyle(card).clipPath.match(/^inset\([-\d.]+px [-\d.]+px ([\d.]+)px/)?.[1] ?? 0);
+    const name = el.matches('.block') ? el.querySelector('h2').textContent : el.textContent;
+    // A folding card is as high as what is left of its old surface.
+    return [`${el.tagName} ${name}`, Math.round(top), Math.round(card ? top + card.offsetHeight - clip : bottom - cut), Math.round(left)];
+  });
+// Ticks and holds every movement in its first frame.
+const tickAndHold = (button) => {
+  button.click();
+  window.__held = document.getAnimations().filter((a) => !a.effect.target.matches('.rest-bar'));
+  for (const animation of window.__held) animation.pause();
+  for (const animation of window.__held) animation.currentTime = 0;
+};
+
+onBoth('the page is laid out and scrolled once; what moves then does so from where it was', async (app) => {
+  await start(app);
+  await app.check(KNEE, 'Satz 1');
+  await still(app);
+  const button = app.button('Satz 2 abhaken', app.exercise(KNEE));
+  await button.scrollIntoViewIfNeeded();
+  const before = await app.page.evaluate(PLACES);
+  await app.tapsCount();
+  await button.evaluate(tickAndHold);
+  const first = await app.page.evaluate(PLACES);
+  for (const [name, top, bottom, left] of first) {
+    const was = before.find(([n]) => n === name);
+    if (!was || was[1] > 900) continue; // out of view
+    near(top, was[1], `${name}: top`);
+    // The rows of the folded superset are one card before and after; an open card ends where it did.
+    if (!name.startsWith('H2') && bottom < 900) near(bottom, was[2], `${name}: bottom`);
+    if (name.startsWith('H2') && name !== `H2 ${KNEE}`) near(left, was[3], `${name}: left`);
+  }
+  const animated = await app.page.evaluate(() => [...new Set(window.__held
+    .flatMap((a) => a.effect.getKeyframes().flatMap((frame) => Object.keys(frame))))]
+    .filter((key) => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)));
+  assert.ok(!animated.includes('height'), `animated: ${animated}`);
+  const scrolled = await app.scrollTop();
+  await app.page.evaluate(() => {
+    window.__scrolls = 0;
+    document.getElementById('main').addEventListener('scroll', () => { window.__scrolls += 1; });
+  });
+  await app.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await app.page.evaluate(() => { window.__scrolls = 0; for (const a of window.__held) a.play(); });
+  await still(app);
+  assert.equal(await app.scrollTop(), scrolled, 'the scroll is where it ends from the first frame on');
+  assert.equal(await app.page.evaluate(() => window.__scrolls), 0);
+  assert.equal(await app.page.locator('.ghost, main [style]:not(.progress i)').count(), 0);
+  assert.deepEqual(await app.page.evaluate(() => [...document.querySelectorAll('.workout-head, main > *, main h2')]
+    .filter((el) => getComputedStyle(el).transform !== 'none' || getComputedStyle(el).clipPath !== 'none').map((el) => el.tagName)), []);
+});
+
+appTest('a change during a change goes on from what is seen', async (app) => {
+  await start(app);
+  await app.check(KNEE, 'Satz 1');
+  await still(app);
+  const button = app.button('Satz 2 abhaken', app.exercise(KNEE));
+  await button.scrollIntoViewIfNeeded();
+  await app.tapsCount();
+  await button.evaluate(tickAndHold);
+  // Held while the finished card folds and before the next one starts to open.
+  await app.page.evaluate(() => { for (const a of window.__held) a.currentTime = 120; });
+  const before = await app.page.evaluate(PLACES);
+  await app.tapsCount();
+  await folded(app, KNEE).evaluate(tickAndHold);
+  const first = await app.page.evaluate(PLACES);
+  for (const [name, top, bottom] of first) {
+    const was = before.find(([n]) => n === name);
+    if (!was || was[1] > 900 || name.startsWith('H2')) continue;
+    near(top, was[1], `${name}: top`);
+    if (bottom < 900) near(bottom, was[2], `${name}: bottom`);
+  }
+  await app.page.evaluate(() => { for (const a of window.__held) a.play(); });
+  await still(app);
+  assert.equal(await app.page.locator('.ghost, main [style]:not(.progress i)').count(), 0);
+  assert.deepEqual(await open(app), [KNEE]);
 });
 
 /** The squats with all but one set done, and the superset with three exercises behind five warm-ups each. */
@@ -263,9 +346,8 @@ appTest('a double tap on the last check of a block hits nothing that moved under
   await page.getByText('2/7 Sätze').waitFor();
   const checks = app.main().getByRole('button', { name: / abhaken$/ });
   const before = await checks.count();
-  // The blocks move in real time, the scroll along with them by frames of the page's clock.
-  await new Promise((done) => setTimeout(done, 500));
-  await page.clock.runFor(50);
+  // The blocks move in real time.
+  await new Promise((done) => setTimeout(done, 600));
   // Where a check of the next block has come to lie.
   const next = await checks.first().boundingBox();
   const there = [next.x + next.width / 2, next.y + next.height / 2];

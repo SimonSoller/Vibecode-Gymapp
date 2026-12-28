@@ -322,8 +322,8 @@ main > .workout-head {
 
 /* A folded block: a row per exercise. */
 .block.folded { padding-block: 12px; }
-.folded > .superset-label { margin: 0; }
-.folded > .exercise + .exercise { margin-top: 4px; padding-top: 4px; }
+.folded > .superset-label, .ghost.row .superset-label { margin: 0; }
+.folded > .exercise + .exercise, .ghost.row .exercise + .exercise { margin-top: 4px; padding-top: 4px; }
 .fold { position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; border-radius: var(--r); }
 .fold:active { background: var(--faint); }
 .fold-text { flex: 1; min-width: 0; }
@@ -336,8 +336,12 @@ main > .workout-head {
 .mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--raised); font-size: .875rem; font-weight: 700; }
 .mark.done { background: var(--done); color: var(--on-done); }
 .mark .tick { width: 16px; height: 16px; }
-/* The content of an open block, fading out while it folds, see ui/motion.js. */
-.ghost { position: absolute; top: 0; right: 0; left: 0; padding: var(--block-pad); pointer-events: none; }
+/* Pictures of a block as it was, see ui/motion.js: the open card under the row it folds to, and the folded
+   rows over the card that opens from them. */
+.ghost { position: absolute; top: 0; right: 0; left: 0; pointer-events: none; }
+.ghost.card { z-index: -1; padding: var(--block-pad); border-radius: var(--r-card); background: var(--card); }
+.ghost.row { padding: 12px var(--block-pad); }
+.ghost.row .superset-label, .ghost.row .exercise:first-of-type h2 { visibility: hidden; }
 /* Lies over what it folds or opens. */
 .fold-button { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; padding: 0; border: 0; border-radius: var(--r); background: none; }
 

@@ -61,7 +61,8 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
   `tests/colors.test.js` checks their contrasts. `color-mix` only inside `@supports`: with `var()` in it, a
   fallback in the same rule does not work.
 - Animations only follow what has already happened. Scripted ones go through `animate()` in `ui/motion.js`,
-  which respects reduced motion, and leave nothing behind. `patch()` keeps elements, so CSS transitions work
+  which respects reduced motion, and leave nothing behind. `glideBlocks()` lays out and scrolls once, then
+  moves only transforms, clip-paths and opacity: a height or `scrollTop` animated by script stutters on iOS. `patch()` keeps elements, so CSS transitions work
   across renders and `@keyframes` run only for new elements.
 - Views return new nodes on every render and `patch()` morphs them into the page. Keep `data-key` stable,
   and keep state outside of closures that must survive a render (focus and caret do).

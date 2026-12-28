@@ -167,11 +167,36 @@ export function glideRows() {
 
 // ---------- Folding and opening blocks of the workout ----------
 
-const BLOCK_MS = 300;
-// Folding, the old content is gone before the row that takes its place shows, so that no two texts overlap.
-const OUT = { duration: 110, easing: 'ease-out' };
-const IN = { duration: 200, delay: 100, fill: 'backwards' };
+// The page is laid out and scrolled once, at once, to where it ends. What is seen then moves by transforms
+// and clipping alone: a height or a scroll position that changes in every frame stutters on the iPhone.
+const FOLD_MS = 260; // a block shrinks, and what is below moves up
+const OPEN_MS = 320; // a block grows
+const HANDOVER_MS = 170; // when the next one starts to open, after a finished one began to fold
+const SAMPLES = 30; // keyframes of a movement, with straight lines between them
 const HEAD_GAP = 8; // between the header of the workout and a block brought below it
+const FOLD_EASE = [0.4, 0, 0.2, 1];
+const OPEN_EASE = [0.3, 0.1, 0.1, 1]; // a soft end
+
+// The y of a cubic Bezier at x, as CSS draws it.
+function bezier(x1, y1, x2, y2) {
+  const at = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t ** 2 * (1 - t) + t ** 3;
+  return (x) => {
+    if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1;
+    let [low, high] = [0, 1];
+    for (let i = 0; i < 20; i += 1) {
+      const t = (low + high) / 2;
+      if (at(x1, x2, t) < x) low = t;
+      else high = t;
+    }
+    return at(y1, y2, low);
+  };
+}
+
+// How far a movement is after `t` ms.
+const course = (ease, start, ms) => {
+  const curve = bezier(...ease);
+  return (t) => curve((t - start) / ms);
+};
 
 const topOf = (el) => el.getBoundingClientRect().top;
 // The lower edge of what is in view: the floating bars cover the rest of main.
@@ -184,56 +209,133 @@ export function showBelowHead(el) {
   main.scrollTop += topOf(el) - belowHead(main);
 }
 
-// A picture of an open block's content, to fade out over it while it folds. Nothing may find anything in it.
-function ghostOf(block) {
-  const ghost = block.cloneNode(true);
+const heights = new WeakMap(); // block on the move -> the height it shows at this moment
+
+// A picture of what a block shows now, to lie in its place for a moment. Nothing may find anything in it.
+function pictureOf(block, kind) {
+  const copy = block.cloneNode(true);
   // A clone has the text a field started with, not what it holds now.
   const fields = [...block.querySelectorAll('input, textarea')];
-  ghost.querySelectorAll('input, textarea').forEach((field, i) => { field.value = fields[i].value; });
-  for (const el of ghost.querySelectorAll('[id], [data-key], [data-glide]')) {
+  copy.querySelectorAll('input, textarea').forEach((field, i) => { field.value = fields[i].value; });
+  copy.querySelector(':scope > .ghost')?.remove();
+  for (const el of copy.querySelectorAll('[id], [data-key], [data-glide]')) {
     for (const name of ['id', 'data-key', 'data-glide']) el.removeAttribute(name);
   }
   const layer = document.createElement('div');
-  layer.className = 'ghost';
+  layer.className = `ghost ${kind}${block.classList.contains('superset') ? ' superset' : ''}`;
   layer.dataset.key = 'ghost'; // the next render removes it
   layer.setAttribute('aria-hidden', 'true');
   layer.setAttribute('inert', '');
-  layer.append(...ghost.childNodes);
+  const content = document.createElement('div');
+  content.append(...copy.childNodes);
+  layer.append(content);
   return layer;
 }
 
-function fadeOut(block, ghost) {
-  block.append(ghost);
-  const fade = animate(ghost, [{ opacity: 1 }, { opacity: 0 }], { ...OUT, id: 'block', fill: 'forwards' });
-  if (!fade) {
-    ghost.remove();
+// Adds a picture to a block for as long as `frames` of its `part` run.
+function lay(block, layer, part, frames, options) {
+  block.append(layer);
+  const animation = animate(part, frames, { ...options, id: 'block', fill: 'both' });
+  if (!animation) {
+    layer.remove();
     return;
   }
-  fade.onfinish = () => ghost.remove();
-  fade.oncancel = fade.onfinish;
+  animation.onfinish = () => layer.remove();
+  animation.oncancel = animation.onfinish;
+}
+
+// The label of a superset and the name of its first exercise: a folded row and an open card both have them.
+const lasting = (block) => [block.querySelector(':scope > .superset-label'), block.querySelector(':scope > .exercise h2')]
+  .filter(Boolean);
+
+// Where those are within their block.
+const placesIn = (block) => {
+  const box = block.getBoundingClientRect();
+  return lasting(block).map((el) => {
+    const { left, top } = el.getBoundingClientRect();
+    return { x: left - box.left, y: top - box.top, size: parseFloat(getComputedStyle(el).fontSize), text: el.textContent };
+  });
+};
+
+// An opening block: what it showed before stays until `start`, then its content fades in, while the names
+// go from their old places to the new ones without vanishing.
+function unfold(block, was, places, start) {
+  const stays = lasting(block);
+  stays.forEach((el, i) => {
+    const from = was.places.find((place) => place.text === places[i].text);
+    if (!from) return;
+    const { x, y, size } = places[i];
+    animate(el, [
+      { transformOrigin: '0 0', transform: `translate(${from.x - x}px, ${from.y - y}px) scale(${from.size / size})` },
+      { transformOrigin: '0 0', transform: 'none' },
+    ], { delay: start, duration: 240, easing: `cubic-bezier(${OPEN_EASE})`, fill: 'backwards', id: 'block' });
+  });
+  const fadeIn = (el) => {
+    for (const child of el.children) {
+      if (stays.includes(child)) continue;
+      if (stays.some((kept) => child.contains(kept))) fadeIn(child);
+      else animate(child, FADE, { delay: start + 50, duration: 220, fill: 'backwards', id: 'block' });
+    }
+  };
+  fadeIn(block);
+  if (was.picture) lay(block, was.picture, was.picture, [{ opacity: 1 }, { opacity: 0 }], { delay: start, duration: 90 });
+}
+
+// A folding block: under it lies the old card, whose content goes quickly and whose surface is cut down to
+// the height of the row. What slides up passes over it.
+function fold(block, was, frames, options) {
+  for (const child of block.children) animate(child, FADE, { delay: 100, duration: 160, fill: 'backwards', id: 'block' });
+  if (!was.picture) return;
+  const shown = was.picture.dataset.spent ? 0 : 1;
+  animate(was.picture.firstChild, [{ opacity: shown }, { opacity: 0 }], { duration: 110, easing: 'ease-out', fill: 'forwards', id: 'block' });
+  lay(block, was.picture, was.picture, frames, options);
+}
+
+// How a block looks now, in the middle of a movement too: whether it shows rows, how high it is, a picture
+// of it and that picture's height, which is more than what is seen of a block that is just growing or shrinking.
+function lookOf(block, moving) {
+  const layout = block.getBoundingClientRect().height;
+  const height = heights.get(block)?.() ?? layout;
+  const rows = block.querySelector(':scope > .ghost.row');
+  // One that is about to open still shows its rows.
+  const waiting = !!rows && Number(getComputedStyle(rows).opacity) > 0.5;
+  const folded = waiting || block.classList.contains('folded');
+  let picture = null;
+  let drawn = layout;
+  if (moving && waiting) picture = rows;
+  else if (moving && !folded) picture = pictureOf(block, 'card');
+  else if (moving) {
+    picture = block.querySelector(':scope > .ghost.card'); // still folding: its surface goes on from here
+    if (picture) {
+      picture.dataset.spent = 'true'; // its content is gone already
+      drawn = picture.offsetHeight;
+    } else picture = pictureOf(block, 'row');
+  }
+  return { folded, height, drawn, picture, places: placesIn(block) };
 }
 
 /**
- * Call before a render that folds or opens blocks, and the result after it: blocks grow and shrink from
- * their old height while the part matching `selector` goes, in the same movement, below the header
- * ('head') or stays where it was ('keep'), as far as the page can scroll. The block matching `above`, which
- * ends where that one starts, goes below the header instead if the next set is still in view then.
+ * Call before a render that folds or opens blocks, and the result after it. The page takes its final layout
+ * and scroll position at once: the part matching `selector` goes below the header ('head') or stays where it
+ * was ('keep'), as far as the page can scroll. The block matching `above`, which ends where that one starts,
+ * goes below the header instead if the next set is still in view then. The blocks then move there from their
+ * old places, a shrinking one first and a growing one right after it.
  */
 export function glideBlocks() {
   const main = document.getElementById('main');
   const all = () => [...main.querySelectorAll(':scope > .block')];
-  for (const block of all()) cancel(block, 'block');
-  for (const ghost of main.querySelectorAll('.ghost')) ghost.remove(); // of a change still under way
-  const sizes = new Map(all().map((el) => {
-    const folded = el.classList.contains('folded');
-    return [el, { height: el.getBoundingClientRect().height, folded, ghost: folded || reducedMotion() ? null : ghostOf(el) }];
-  }));
-  const tops = new Map([...main.querySelectorAll('.block, .block > .exercise')].map((el) => [el, topOf(el)]));
+  const moving = !reducedMotion() && !!main.animate;
+  // All as it looks now, in the middle of a movement too.
+  const sizes = new Map(all().map((el) => [el, lookOf(el, moving)]));
+  const tops = new Map([...main.querySelectorAll(':scope > *, .block > .exercise')].map((el) => [el, topOf(el)]));
+  for (const animation of document.getAnimations?.() ?? []) {
+    if (animation.id === 'block' || animation.id === 'edge') animation.cancel();
+  }
+  for (const layer of main.querySelectorAll('.ghost')) layer.remove();
 
   return (selector, place, above) => {
     let anchor = main.querySelector(selector);
     const move = (y) => { main.scrollTop += topOf(anchor) - y; };
-    // Where it ends is found in the final layout, before the blocks take their old height again.
     if (above) {
       const block = anchor;
       anchor = main.querySelector(above);
@@ -241,41 +343,93 @@ export function glideBlocks() {
       const next = main.querySelector('.set.next');
       if (next?.getBoundingClientRect().bottom > viewBottom(main)) anchor = block;
     }
-    const from = tops.get(anchor) ?? viewBottom(main);
-    move(place === 'keep' ? from : belowHead(main));
-    const to = topOf(anchor);
-    let clock = null;
-    for (const block of all()) {
-      const was = sizes.get(block);
-      const { height } = block.getBoundingClientRect();
-      if (was && Math.abs(was.height - height) > 0.5) {
-        const clipPath = clip(block);
-        clock = animate(block, [{ height: `${was.height}px`, clipPath }, { height: `${height}px`, clipPath }],
-          { duration: BLOCK_MS, id: 'block' }) ?? clock;
-      }
-      const folded = block.classList.contains('folded');
-      if (was?.folded === folded) continue;
-      for (const child of block.children) animate(child, FADE, { ...(folded ? IN : { duration: BLOCK_MS }), id: 'block' });
-      if (folded && was?.ghost) fadeOut(block, was.ghost);
-    }
-    if (clock) follow(main, clock, (progress) => move(from + (to - from) * progress));
+    move(place === 'keep' ? tops.get(anchor) ?? viewBottom(main) : belowHead(main));
+    if (moving) play(main, anchor.closest('.block'), place, sizes, tops);
   };
 }
 
-// Scrolls along with an animation, frame by frame, until a finger or the wheel takes over.
-function follow(main, animation, step) {
-  const takeover = ['touchmove', 'wheel'];
-  let mine = true;
-  const yieldScroll = () => { mine = false; };
-  for (const type of takeover) main.addEventListener(type, yieldScroll, { passive: true });
-  const frame = () => {
-    const progress = animation.playState === 'finished' ? null : animation.effect.getComputedTiming().progress;
-    const running = animation.playState !== 'idle'; // cancelled by the next change
-    if (mine && running) step(progress ?? 1);
-    if (mine && running && progress !== null) requestAnimationFrame(frame);
-    else for (const type of takeover) main.removeEventListener(type, yieldScroll);
-  };
-  frame();
+// Moves everything from where it was to where the finished layout has it.
+function play(main, anchor, place, sizes, tops) {
+  const head = main.querySelector('.workout-head');
+  const items = [...main.children].filter((el) => el !== head);
+  const boxes = items.map((el) => el.getBoundingClientRect());
+  const list = items.map((el, i) => {
+    const was = sizes.get(el);
+    const { height, top } = boxes[i];
+    const gap = i + 1 < items.length ? boxes[i + 1].top - boxes[i].bottom : 0;
+    // A new block grows out of the gap before what follows it.
+    const from = was ? was.height : el.matches('.block') ? -gap : height;
+    const block = el.matches('.block');
+    const folded = el.matches('.folded');
+    const opens = !!was?.folded && !folded;
+    // All is read here, before the first animation starts: in between, the styles would be computed again.
+    return {
+      el, was, gap, from, height, top, block, opens,
+      folds: !!was && !was.folded && folded,
+      round: block && getComputedStyle(el).borderBottomLeftRadius,
+      places: opens && placesIn(el),
+    };
+  });
+  const shrinks = list.some((item) => item.from - item.height > 0.5);
+  const grows = list.some((item) => item.height - item.from > 0.5);
+  // One after the other only where the workout moves on; a tap gets its answer at once.
+  const start = place === 'head' && shrinks && list.some((item) => item.opens) ? HANDOVER_MS : 0;
+  const shrinking = course(FOLD_EASE, 0, FOLD_MS);
+  const growing = course(OPEN_EASE, start, OPEN_MS);
+  for (const item of list) {
+    const eased = item.height > item.from ? growing : shrinking;
+    item.at = (t) => Math.max(0, item.from + (item.height - item.from) * eased(t));
+  }
+  const travel = shrinks ? shrinking : growing;
+  const total = Math.max(shrinks ? FOLD_MS : 0, grows ? start + OPEN_MS : 0) || FOLD_MS;
+  const times = Array.from({ length: SAMPLES + 1 }, (_, i) => (total * i) / SAMPLES);
+  const options = { duration: total, easing: 'linear' };
+
+  // One block that was there before leads; all others follow from the heights and gaps between.
+  let lead = list.findIndex((item) => item.el === anchor);
+  while (lead > 0 && !list[lead].was) lead -= 1;
+  const leadFrom = tops.get(list[lead].el) ?? list[lead].top;
+  const places = times.map((t) => {
+    const y = [];
+    y[lead] = leadFrom + (list[lead].top - leadFrom) * travel(t);
+    for (let i = lead + 1; i < list.length; i += 1) y[i] = y[i - 1] + list[i - 1].at(t) + list[i - 1].gap;
+    for (let i = lead - 1; i >= 0; i -= 1) y[i] = y[i + 1] - list[i].at(t) - list[i].gap;
+    return y;
+  });
+
+  const view = main.getBoundingClientRect();
+  list.forEach((item, i) => {
+    // Nothing to do for what is out of view all the time.
+    const tallest = Math.max(item.from, item.height);
+    if (places.every((y) => y[i] > view.bottom) || places.every((y) => y[i] + tallest < view.top)) return;
+    const { block, round } = item;
+    if (item.folds) {
+      const cut = (t) => Math.max(0, item.was.drawn - item.at(t));
+      fold(item.el, item.was, times.map((t) => ({ clipPath: `inset(0px 0px ${cut(t)}px 0px round ${round})` })), options);
+    } else if (block && item.height - item.from > 0.5) {
+      // The lower corners stay round at the moving edge; the record tag above stays whole.
+      animate(item.el, times.map((t) => ({ clipPath: `inset(-10px 0px ${item.height - item.at(t)}px 0px round 0px 0px ${round} ${round})` })),
+        { ...options, id: 'edge' });
+    }
+    if (item.opens) unfold(item.el, item.was, item.places, start);
+    else if (block && !item.was) {
+      for (const child of item.el.children) animate(child, FADE, { duration: OPEN_MS, id: 'block' });
+    }
+    // Every block of a change is animated, one that stays too: what lies under it has to stay under it.
+    animate(item.el, places.map((y) => ({ transform: `translateY(${y[i] - item.top}px)` })), { ...options, id: 'block' });
+    if (block) heights.set(item.el, () => shownHeight(item, total));
+  });
+  // Stuck to the top or not, the header goes along instead of jumping.
+  const shift = tops.get(head) - topOf(head);
+  if (Math.abs(shift) > 0.5) {
+    animate(head, times.map((t) => ({ transform: `translateY(${shift * (1 - travel(t))}px)` })), { ...options, id: 'block' });
+  }
+}
+
+// Null once the movement is over: then the layout says it all.
+function shownHeight(item, total) {
+  const running = item.el.getAnimations().find((a) => a.id === 'block' && a.effect.getComputedTiming().duration === total);
+  return running && running.playState !== 'finished' ? item.at(running.currentTime ?? 0) : null;
 }
 
 // ---------- Taking over a suggestion ----------
