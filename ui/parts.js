@@ -124,6 +124,27 @@ export const fieldRow = (label, name, unit, props) => h('label', { class: 'field
     h('input', { type: 'text', autocomplete: 'off', 'aria-label': name, ...props }),
     h('span', { class: 'muted', 'aria-hidden': 'true' }, unit)));
 
+const SUMMARY_LABELS = [['strong', 'Stark'], ['watch', 'Im Auge behalten'], ['next', 'Nächstes Mal']];
+
+/**
+ * The three points of an AI summary; without `ai`, grey bars in their place while it is being written.
+ * `next` goes below the last point.
+ */
+export const summaryPoints = (ai, next) => h('ul', { class: 'ai-points' }, SUMMARY_LABELS.map(([key, label]) => h('li', null,
+  h('strong', null, label),
+  ai ? h('p', null, ai[key]) : h('p', { class: 'ai-wait', 'aria-hidden': 'true' }, h('span'), h('span')),
+  key === 'next' && next)));
+
+/**
+ * A row with a switch at its end; a tap anywhere turns it. The real checkbox lies unseen over the row.
+ * @param {Node} [icon] in front of the label
+ */
+export const switchRow = (label, on, change, icon) => h('label', { class: `nav-row switch-row${icon ? ' with-icon' : ''}` },
+  icon,
+  h('span', { class: 'row-label' }, label),
+  h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e) => change(e.target.checked) }),
+  h('span', { class: 'switch', 'aria-hidden': 'true' }));
+
 export const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, figures(value)), h('span', null, unbroken(label)));
 
 export const WEIGHT_LABEL = {

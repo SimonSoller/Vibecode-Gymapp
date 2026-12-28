@@ -8,7 +8,7 @@ Leichtgewichtige, offline-fähige Web-App zum Protokollieren von Krafttraining a
 
 - **Nutzung:** eine Person, iPhone oder Android oder beide parallel, als App auf dem Home-Bildschirm.
 - **Offline:** nach dem ersten Laden vollständig ohne Netz nutzbar.
-- **Privat:** kein Server, kein Konto, kein Tracking, kein Cloud-Sync.
+- **Privat:** kein Server, kein Konto, kein Tracking, kein Cloud-Sync. Nichts verlässt das Gerät von selbst; einzige Ausnahme ist die KI-Zusammenfassung, wenn man sie einschaltet (siehe dort).
 - **Generisch:** Die App enthält keine persönlichen Daten, nur einen erfundenen Demo-Plan.
 - **Sprache der Oberfläche:** Deutsch.
 
@@ -21,7 +21,7 @@ Leichtgewichtige, offline-fähige Web-App zum Protokollieren von Krafttraining a
 | Daten (Trainings, Körpergewicht, Notizen) | nur auf dem Gerät | Eingabe in der App |
 
 - Plan und Historie sind unabhängig. Übungen haben eine feste ID, daher bleibt die Historie bei einem Planwechsel erhalten.
-- Eine Content Security Policy erlaubt nur Verbindungen zur eigenen Adresse.
+- Eine Content Security Policy erlaubt nur Verbindungen zur eigenen Adresse und zur Gemini-API von Google (`generativelanguage.googleapis.com`), die allein die KI-Zusammenfassung nutzt.
 - `.gitignore` schließt persönliche Pläne, CSV-Exporte und Sicherungen aus.
 
 ### Datensicherung
@@ -102,6 +102,7 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Liste vergangener Trainings mit Details, je Monat eine Überschrift mit der Zahl der Trainings. Eine Zeile zeigt Wochentag, Datum und Routine (höchstens zwei Zeilen), darunter in höchstens zwei Zeilen Dauer, Sätze und die Übungen (ohne Zusätze in Klammern, ohne Doppelte). Uhrzeit und Körpergewicht stehen nur im Training.
 - Im Training führt jede Übung (in der Zusammenfassung und über ihren Sätzen, mit „›“) zu ihrer Auswertung.
 - Jedes Training zeigt eine Zusammenfassung (nach dem Beenden direkt sichtbar): Gesamtvolumen, Veränderung zum letzten Training derselben Routine, neue Bestleistungen und je Übung den besten Satz mit Vergleich zum vorigen Mal. Spätere Trainings ändern sie nicht.
+- Über der Zusammenfassung steht die Karte „KI-Zusammenfassung“ mit „Stark“, „Im Auge behalten“ und „Nächstes Mal“, darunter der Name des Modells, „KI kann sich irren“ und „Neu erstellen“. Während die Antwort fehlt, stehen dort zwei ruhige graue Striche je Punkt; bei einem Fehler sein Text und „Erneut versuchen“ (beim Neuerstellen bleibt der alte Text stehen). Ein älteres Training ohne Zusammenfassung hat nur den Knopf „KI-Zusammenfassung erstellen“. Unter „Nächstes Mal“ kann eine Änderung am Plan stehen (siehe „KI-Zusammenfassung“). Ausgeschaltet oder ohne Schlüssel bleibt Gespeichertes sichtbar, ohne die Knöpfe der KI; ohne erledigten Arbeitssatz gibt es nichts.
 - Sätze, Körpergewicht und Trainings nachträglich korrigieren oder löschen. Ein Hinweis über der ersten Übung sagt, dass man dafür auf den Satz tippt.
 
 ### Zurück
@@ -119,7 +120,8 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Jede gültige Änderung wird sofort gespeichert, eine ungültige Eingabe nennt den Grund am Feld und lässt den alten Wert stehen. Die Historie hängt an der Übungs-ID und bleibt beim Bearbeiten erhalten. Nach einem Umbenennen zeigt die Auswertung den neuen Namen ab dem nächsten Training.
 
 ### Einstellungen
-- Gruppen mit Zeilen wie in den Einstellungen des Telefons: Darstellung, Trainingsplan, Sicherung, Weitergeben, Pausentimer, Löschen.
+- Gruppen mit Zeilen wie in den Einstellungen des Telefons: Darstellung, Trainingsplan, Sicherung, Weitergeben, KI-Zusammenfassung, Pausentimer, Löschen.
+- **KI-Zusammenfassung:** ein Schalter „Nach jedem Training“. Nur wenn er an ist, folgen das Feld „Schlüssel“ (als Punkte angezeigt, beim Tippen gespeichert, leeren löscht ihn; Zeichen, die keine Kopfzeile verträgt, werden nicht gespeichert), „Mit letztem Training testen“ und „Anleitung zum Schlüssel“. Der Test schickt dieselbe Anfrage wie nach einem Training für das neueste Training mit erledigtem Arbeitssatz, speichert das Ergebnis dort und zeigt es in der Gruppe samt „Training ansehen“. Ohne Training genügt eine kleine Anfrage. Das Testergebnis gilt nur bis zum Neustart. Ausschalten behält den Schlüssel.
 - **Darstellung:** „Dunkel“ (Vorgabe), „Hell“ oder „Automatisch“ (folgt dem System, auch bei offener App) und sechs Farben: Himmelblau (Vorgabe), Türkis, Limette, Orange, Rosa, Violett. Beides gilt nur für dieses Gerät und steht weder in Plan noch Sicherung. Abgehakte Sätze sind bei jeder Farbe grün.
 - Plan importieren, mit Prüfung und verständlicher Fehlermeldung. Vor dem Ersetzen eines Plans wird nachgefragt, weil eigene Änderungen daran verloren gehen.
 - Sicherungsdatei erstellen und wiederherstellen. Vor dem Überschreiben wird nachgefragt. Die Gruppe nennt das Datum der letzten Sicherung.
@@ -261,6 +263,20 @@ Die Sicherung enthält das als `muscles`. Ältere Sicherungen ohne dieses Feld l
 
 Deutscher Klartext, gebaut in `aireport.js`: eine fertige Frage, Erklärungen zum Lesen der Daten, eine Übersicht je Übung (gesamte Zeit), Arbeitssätze pro Woche je Muskel (4 Wochen und 3 Monate), die Trainings der letzten 91 Tage (sind es weniger als 5, die letzten 10), der Plan als importierbares JSON und eine Beschreibung seines Formats. Ein laufendes Training fehlt. Körpergewicht und Notizen sind enthalten; das Gerät verlässt die Datei erst, wenn man im Teilen-Menü eine App wählt (ohne Teilen-Menü wird sie heruntergeladen).
 
+### KI-Zusammenfassung
+
+Nach jedem Training schreibt eine KI von Google (Gemini API, kostenlose Stufe, eigener Schlüssel) drei Punkte in das Training. Ohne Server: Die App fragt Google direkt (`gemini.js`, `ui/ai.js`).
+
+- **Gesendet** (`summaryPrompt` in `aireport.js`): die Aufgabe, Leseregeln, der Name der Routine und je Übung des Trainings Name, erledigte von allen Arbeitssätzen, „neue Bestleistung“, „stagniert“ oder „zum ersten Mal“, Zielbereich, die Sätze von heute und bis zu 4 frühere Male („vor 3 Tagen“) der Vorschlag der App für das nächste Mal und, nur wo eine Änderung am Plan angenommen würde (Routine dieses Trainings hat die Übung, mindestens 3 Trainings), ihre Werte darin (Arbeitssätze in dieser Routine, Bereich, Pause). Die Übungen sind nummeriert. **Nicht** gesendet: Körpergewicht, Notizen, Daten, IDs, Name des Plans, Volumen und 1RM. Bestleistung, Stagnation und Vorschlag sind genau die der App und rechnen mit dem Körpergewicht; im Text steht weder dieses noch eine Zahl, die es enthält, nur Zusatz- und Unterstützungsgewichte.
+- In der kostenlosen Stufe darf Google Eingaben je nach Land zum Verbessern seiner Produkte nutzen, auch Menschen können sie lesen. Die App sagt das beim Schalter.
+- **Modell:** Google nennt nicht, welche Modelle kostenlos sind. Die App fragt die Liste ab und probiert höchstens vier in dieser Reihenfolge: `gemini-<n>-flash` über 4, `gemini-helium`, `gemini-4-hydrogen`, `gemini-flash-latest`, die übrigen `gemini-<n>-flash`, `gemini-flash-lite-latest`, `gemini-<n>-flash-lite` (höchste Version zuerst). Keine Vorschau- oder Sondermodelle, nie bezahlte. Ein Modell ohne kostenloses Kontingent antwortet mit 429 und wird übersprungen. Die bekannten Namen stehen in `gemini.js` und sind gelegentlich zu aktualisieren (Stand Dezember 2026).
+- **Fehler:** abgelehnter Schlüssel, nicht angebotene kostenlose Stufe und fehlende Verbindung brechen sofort ab, alles andere führt zum nächsten Modell (höchstens 45 s je Anfrage).
+- **Wann:** nach „Beenden“, ohne den Bildschirmwechsel aufzuhalten. Weil das Telefon dann oft gesperrt ist und iOS die Anfrage abbricht, auch beim Start, beim Zurückkommen und wenn das Netz wieder da ist, solange das neueste Training keine 24 Stunden alt ist und keine Zusammenfassung hat: von selbst nur nach fehlender Verbindung oder Zeitüberschreitung, höchstens dreimal je Training und App-Start. Wird das Training inzwischen gelöscht oder ersetzt, der Schalter ausgeschaltet oder der Schlüssel geändert, verfällt die Antwort.
+- **Änderung am Plan** (`advice.js`): Gewichte und Wiederholungen kommen ohnehin aus der Historie, im Plan ändern lassen sich Arbeitssätze, Pause und Bereich. Die KI darf höchstens eine solche Änderung nennen (`change`); die App prüft sie und verwirft sie sonst still, die drei Punkte bleiben. Bedingungen: eine Übung dieses Trainings, die Plan und Routine noch haben, in mindestens 3 Trainings erledigt; genau ein Satz mehr oder weniger; Pause 30–300 s, auf 15 s gerundet, höchstens 60 s anders; Bereich in den Grenzen des Plans, je Grenze höchstens 5 (Sekunden: 15) anders; und wirklich anders als jetzt.
+  - Die App formuliert sie selbst („Kniebeuge: Pause 2:00 → 2:30 min“) mit „Im Plan ändern“. Ein Tipp ändert den Plan ohne Rückfrage, die Meldung „Plan geändert“ bietet „Rückgängig“, solange der Plan noch der so gespeicherte ist. Die Zahl der Sätze ändert sich dort, woher die Routine sie nimmt: beim eigenen Wert des Slots, sonst bei der Übung. Trifft es auch andere Routinen, sagt die Zeile das („in allen Routinen“, „auch in anderen Routinen“).
+  - Ob sie schon gilt, ergibt sich aus dem Plan („✓ Steht so im Plan“). Kommt die Übung in einem späteren Training vor, verschwinden Zeile und Knopf; während eines Trainings ist der Knopf aus. Das geht auch bei ausgeschaltetem Schalter.
+- **Speicher:** Schalter und Schlüssel nur auf dem Gerät (`kv` `ai`), in keiner Datei; eine Wiederherstellung lässt sie stehen. Die Zusammenfassung steht im Training als `ai: { strong, watch, next, model, change? }` (`change`: `{ exerciseId, kind: sets|rest|range, value, to? }`) und geht mit ihm in Sicherung und Historien-Datei, nicht in CSV oder den Text für eine KI. Eine unvollständige wird beim Import weggelassen.
+
 ### CSV-Export
 
 UTF-8 mit BOM, Semikolon als Trenner, Dezimalkomma (deutsches Excel), eine Zeile pro Satz, Datum im Dateinamen:
@@ -275,8 +291,8 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 
 ## 6. Technik
 
-- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `theme.js`, `style.css`, `app.js`, `ui/`, `logic.js`, `progression.js`, `plan.js`, `stats.js`, `muscles.js`, `links.js`, `sessions.js`, `types.js` (nur Typbeschreibungen), `formats.js`, `aireport.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
-- `logic.js` (Trainings, Aufwärmsätze, Anzeige), `progression.js` (Progression), `plan.js` (Plan bearbeiten, eigene Übungen), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen), `formats.js` (Plan-Prüfung, Sicherung, CSV), `aireport.js` (Text für eine KI) und `nav.js` (Zurück-Navigation) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
+- Statische Dateien ohne Build-Schritt und ohne externe Abhängigkeiten: `index.html`, `theme.js`, `style.css`, `app.js`, `ui/`, `logic.js`, `progression.js`, `plan.js`, `stats.js`, `muscles.js`, `links.js`, `sessions.js`, `types.js` (nur Typbeschreibungen), `formats.js`, `aireport.js`, `gemini.js`, `advice.js`, `db.js`, `nav.js`, `sw.js`, `manifest.webmanifest`, Icons.
+- `logic.js` (Trainings, Aufwärmsätze, Anzeige), `progression.js` (Progression), `plan.js` (Plan bearbeiten, eigene Übungen), `stats.js` (Auswertung), `muscles.js` (Muskelgruppen), `formats.js` (Plan-Prüfung, Sicherung, CSV), `aireport.js` (Texte für eine KI), `gemini.js` (Anfragen an Google, `fetch` wird übergeben), `advice.js` (die geratene Planänderung) und `nav.js` (Zurück-Navigation) kommen ohne Zugriff auf Oberfläche oder Speicher aus und werden automatisiert getestet.
 - **Mindestversionen:** iOS 15.4 (Safari) und Chrome 98, wegen `structuredClone`, `findLast`, `at`, `Object.hasOwn` und `<dialog>`. Ohne `color-mix` (vor iOS 16.2 und Chrome 111) stuft die Körperfigur die Akzentfarbe über die Deckkraft ab; `overscroll-behavior` (ab iOS 16) ist reiner Komfort. Keine Polyfills.
 - **IndexedDB** für Plan, Historie und laufendes Training, mit Schema-Version und Migrationen.
 - **Service Worker** für den Offline-Betrieb. Ein Update unterbricht nie ein geöffnetes Training; es wird auf der Startseite angeboten oder beim nächsten vollständigen Neustart der App aktiv.
@@ -331,4 +347,5 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 
 - OneDrive- oder andere Cloud-Anbindung
 - Pausentimer über Push-Nachrichten
+- Eigener Server oder mitgelieferter Schlüssel für die KI
 - Benutzerkonten, mehrere Nutzer, Synchronisation zwischen Geräten

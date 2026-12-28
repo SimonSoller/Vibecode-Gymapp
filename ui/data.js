@@ -1,9 +1,11 @@
-// The „Einstellungen“ tab (key `data`): look, plan, backup and restore, exports, rest timer and deleting.
+// The „Einstellungen“ tab (key `data`): look, plan, backup and restore, exports, AI summary, rest timer and deleting.
 import { aiReport, aiReportFilename } from '../aireport.js';
 import { csvFilename, sessionsToCsv, validateBackup, validateHistory } from '../formats.js';
+import { isKey } from '../gemini.js';
+import { testKey, testState } from './ai.js';
 import { backUp, createOwnPlan, importPlan, loadDemoPlan, parseJson, pickFile, reportErrors } from './actions.js';
 import { h, svg, dialog, showError, toast } from './dom.js';
-import { chevron, formatDate, group } from './parts.js';
+import { chevron, formatDate, group, summaryPoints, switchRow } from './parts.js';
 import { shareFile } from './share.js';
 import { BUILD } from '../version.js';
 import { createShortcut, isIos, SHORTCUT_NAME, startRest } from './timer.js';
@@ -34,6 +36,106 @@ const guide = () => dialog({
   ok: null,
   cancel: 'Schließen',
 });
+
+const keyGuide = () => dialog({
+  title: 'Schlüssel von Google',
+  content: [
+    h('ol', null,
+      h('li', null, 'Tippe unten auf „Google AI Studio öffnen“ und melde dich mit einem Google-Konto an.'),
+      h('li', null, 'Stimm den Bedingungen zu.'),
+      h('li', null, 'Tippe auf „Get API key“ und dann auf „Create API key“. Fragt Google nach einem Projekt, leg ein neues an.'),
+      h('li', null, 'Aktiviere keine Abrechnung („Billing“), dann bleibt es kostenlos.'),
+      h('li', null, 'Kopiere den Schlüssel, füg ihn hier ein und tippe auf „Mit letztem Training testen“.')),
+    h('p', null, 'Behandle den Schlüssel wie ein Passwort und gib ihn nicht weiter.'),
+  ],
+  actions: [{ label: 'Google AI Studio öffnen', primary: true, href: 'https://aistudio.google.com/apikey' }],
+  ok: null,
+  cancel: 'Schließen',
+});
+
+// The key as typed, while it differs from the stored one by spaces or cannot be one.
+let typed = null;
+const badKey = () => typed !== null && typed.trim() !== '' && !isKey(typed.trim());
+
+function keyRow(app) {
+  const { key } = app.state.ai;
+  if (typed !== null && !badKey() && typed.trim() !== key) typed = null;
+  const bad = badKey();
+  // Not a password field: iOS would offer to save it. style.css shows it as dots.
+  return h('label', { class: 'field-row key-row with-icon' },
+    rowIcon('key'),
+    h('span', { class: 'row-label' }, 'Schlüssel'),
+    h('input', {
+      type: 'text',
+      autocomplete: 'off',
+      'aria-label': 'Schlüssel',
+      autocapitalize: 'off',
+      autocorrect: 'off',
+      spellcheck: 'false',
+      enterkeyhint: 'done',
+      placeholder: 'hier einfügen',
+      'aria-invalid': bad && 'true',
+      value: typed ?? key,
+      // Saved as it is typed, so that the test takes the first tap after pasting.
+      oninput: (e) => {
+        typed = e.target.value;
+        const next = typed.trim();
+        if (!badKey() && next !== app.state.ai.key) app.saveAi({ ...app.state.ai, key: next });
+        else app.render();
+      },
+      onblur: (e) => {
+        if (badKey()) return;
+        typed = null;
+        e.target.value = app.state.ai.key;
+      },
+    }),
+    bad && h('small', { class: 'field-error' }, 'Das kann kein Schlüssel sein. Kopier ihn noch einmal.'));
+}
+
+// What the test brought, below its button. The row is there before it, so that screen readers hear it appear; it
+// takes no room while empty.
+function testResult(app) {
+  const test = testState();
+  const session = test && !test.busy && app.state.sessions.find((s) => s.id === test.id);
+  let content = null;
+  if (test?.error) content = h('p', { class: 'field-error' }, test.error);
+  else if (test?.model && !session) {
+    content = [
+      h('p', null, `Funktioniert mit ${test.model}.`),
+      h('p', { class: 'muted' }, 'Nach deinem ersten Training erscheinen hier die drei Punkte.'),
+    ];
+  } else if (session?.ai) {
+    content = [
+      h('p', null, `Funktioniert mit ${session.ai.model}. Zusammenfassung für „${session.routineName}“ vom ${formatDate(session.startedAt)}:`),
+      summaryPoints(session.ai),
+    ];
+  }
+  return [
+    h('div', { class: 'test-result', role: 'status' }, content),
+    session?.ai && !test.error && row('Training ansehen', () => app.nav.open({ tab: 'history', historyId: session.id }), { leads: true }),
+  ];
+}
+
+function aiGroup(app) {
+  const { on, key } = app.state.ai;
+  const test = testState();
+  const rows = [
+    switchRow('Nach jedem Training', on, (value) => {
+      typed = null;
+      app.saveAi({ ...app.state.ai, on: value });
+    }, rowIcon('ai')),
+    on && keyRow(app),
+    on && row(test?.busy ? 'Wird getestet …' : 'Mit letztem Training testen', () => testKey(app),
+      { icon: 'test', disabled: !key || badKey() || !!test?.busy, busy: !!test?.busy }),
+    on && testResult(app),
+    on && row('Anleitung zum Schlüssel', keyGuide, { icon: 'guide', leads: true }),
+  ];
+  const notes = on ? [
+    'Gesendet werden Übungen, Sätze, Gewichte, Wiederholungen und RIR dieses Trainings und der letzten Male, aber weder Körpergewicht noch Notizen. In der kostenlosen Stufe darf Google Eingaben je nach Land zum Verbessern seiner Produkte nutzen, auch Menschen können sie dann lesen.',
+    'Der Schlüssel bleibt auf diesem Gerät und kommt in keine Sicherung.',
+  ] : ['Eine KI von Google fasst jedes Training in drei Punkten zusammen: was gut lief, was auffällt und was beim nächsten Mal zählt. Kostenlos mit eigenem Schlüssel.'];
+  return group('ai', 'KI-Zusammenfassung', rows, ...notes);
+}
 
 // Like the backup, shared without awaiting anything first. It does not count as one.
 async function shareForAi(app) {
@@ -111,26 +213,33 @@ const ICONS = {
   restore: ['green', 'M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5'],
   add: ['green', 'M12 5v14M5 12h14'],
   ai: ['indigo', 'M12 3l2.3 6.7L21 12l-6.7 2.3L12 21l-2.3-6.7L3 12l6.7-2.3z'],
+  key: ['gray', 'M15 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM11 13l-7.5 7.5M6.5 17.5L9 20M16.5 7.5h.01'],
+  test: ['indigo', 'M5 12.5l4.5 4.5L19 7.5'],
   table: ['gray', 'M4 5h16v14H4zM4 10h16M10 5v14'],
   timer: ['orange', 'M12 9.5v4l2.5 2M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM9.5 2.5h5'],
   guide: ['orange', 'M9 8.5a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.3-1.6 2.5M12 18.5h.01'],
 };
 
+function rowIcon(name) {
+  const [color, path] = ICONS[name];
+  return h('span', { class: 'row-icon', vars: { '--icon': `var(--icon-${color})` }, 'aria-hidden': 'true' },
+    svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: path })));
+}
+
 /**
  * A row of a group. `value` stands at the right and describes the row; `leads`: the tap opens something.
  */
-function row(label, onclick, { icon, value, leads = false, danger = false, disabled = false } = {}) {
-  const [color, path] = icon ? ICONS[icon] : [];
+function row(label, onclick, { icon, value, leads = false, danger = false, disabled = false, busy = false } = {}) {
   return h('button', {
     type: 'button',
     class: `${icon ? 'with-icon' : ''}${danger ? ' danger' : ''}`,
     onclick,
     disabled,
+    'aria-busy': busy && 'true',
     'aria-labelledby': value && `${icon}-label`,
     'aria-describedby': value && `${icon}-value`,
   },
-  icon && h('span', { class: 'row-icon', vars: { '--icon': `var(--icon-${color})` }, 'aria-hidden': 'true' },
-    svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: path }))),
+  icon && rowIcon(icon),
   h('span', { class: 'row-label', id: value && `${icon}-label` }, label),
   value && h('span', { class: 'row-value', id: `${icon}-value` }, value),
   leads && chevron());
@@ -177,6 +286,7 @@ export function renderData(app) {
         { icon: 'table', leads: true, disabled: empty }),
     ], '„Für KI teilen“ schickt deinen Plan und deine Trainings der letzten 3 Monate mit einer fertigen Frage an eine KI deiner Wahl, zum Beispiel Claude.',
     'Die Datei enthält auch Körpergewicht und Notizen. Verschickt wird erst, wenn du eine App auswählst.'),
+    aiGroup(app),
     group('timer', 'Pausentimer', [
       row('Timer testen (10 s)', () => startRest(10), { icon: 'timer' }),
       isIos && row('Anleitung zum Einrichten', guide, { icon: 'guide', leads: true }),
@@ -187,7 +297,10 @@ export function renderData(app) {
       row('Alle Trainings löschen', () => deleteAllSessions(app), { danger: true, disabled: empty }),
     ]),
     h('p', { class: 'muted group-note', 'data-key': 'note' },
-      'Alle Daten liegen nur auf diesem Gerät. Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind sie weg. Nur eine Sicherungsdatei schützt davor.'),
+      app.state.ai.on && app.state.ai.key
+        ? 'Deine Daten sind nur auf diesem Gerät gespeichert, an Google geht allein der oben genannte Auszug.'
+        : 'Alle Daten liegen nur auf diesem Gerät.',
+      ' Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind sie weg. Nur eine Sicherungsdatei schützt davor.'),
     h('p', { class: 'muted version', 'data-key': 'version' }, `Version ${BUILD}`),
   ];
 }

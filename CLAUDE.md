@@ -2,7 +2,8 @@
 
 A PWA for one person to log strength training on iPhone and Android: sets, rest timer, last values,
 progression advice, evaluation. Static ES modules served by GitHub Pages: no build step, no dependencies,
-no server. The interface is German, code and comments are English.
+no server. The one request to another origin is the optional AI summary (Google, the user's own key).
+The interface is German, code and comments are English.
 
 Concept, rules of progression and data formats: [plan.md](plan.md) (German). Read the part you change.
 
@@ -16,7 +17,9 @@ Pure modules (no DOM, no storage; tested):
 - `stats.js` evaluation: loads, records, trends, summaries
 - `muscles.js` muscles per exercise name, sets per muscle
 - `formats.js` plan validation, limits, backup and history files, CSV
-- `aireport.js` the text to hand to an AI
+- `aireport.js` the text to hand to an AI, and the prompt of the summary of a training
+- `advice.js` the change of the plan advised with a summary: checks, applying, wording
+- `gemini.js` the requests to Google: which model, errors, the answer (`fetch` is passed in)
 - `sessions.js` small helpers on session lists, caching per list, last bodyweight
 - `links.js` links to exercise videos
 - `nav.js` back navigation (history is passed in)
@@ -31,7 +34,7 @@ Rest:
 - `ui/` views: `home`, `workout`, `stats`, `history`, `data` (settings), `plan` (editor)
 - `ui/` shared: `dom` (h, patch, dialogs, holding a button), `motion` (every scripted animation), `parts`
   (set fields, wording), `actions` (import, backup, new plan), `picker`, `chart`, `figure` + `body` (path
-  data), `share`, `timer`
+  data), `share`, `timer`, `ai` (when a summary is asked for, and what is known of it)
 
 Imports: `app.js` imports views, shared and pure modules. Views import shared and pure modules, never
 another view. Shared `ui/` modules never import views. Pure modules import only pure modules.
@@ -40,7 +43,8 @@ another view. Shared `ui/` modules never import views. Pure modules import only 
 
 A **plan** has exercises and routines (blocks of slots; several slots are a superset). A **session** has
 blocks of slots, each with one **entry** (exercise name, load type etc. copied from the plan) and its sets.
-The running workout is `{ session, askRir }` (the flag is in no file). History hangs on the exercise id. Shapes: `types.js`.
+The running workout is `{ session, askRir }` (the flag is in no file). A finished one may carry the AI summary
+(`session.ai`). `state.ai` (switch and key) is of this device only. History hangs on the exercise id. Shapes: `types.js`.
 
 ## Rules that are easy to break
 
@@ -82,6 +86,9 @@ The running workout is `{ session, askRir }` (the flag is in no file). History h
   moves.
 - Every new file of the app goes into the precache list in `sw.js`.
 - Texts shown to the user are German.
+- The user's key for Google goes only into the `x-goog-api-key` header: never into a file, an address, an error text
+  or the console. The summary prompt holds no body weight and no notes. Switched off, not one request is made.
+  Whatever removes or replaces trainings calls `forgetAi()` first, or a late answer would bring them back.
 - Real plans and training data never enter the repository. Tests use invented numbers only.
 - Import formats stay backwards compatible: older plans (warm-ups as lists), backups and history files must
   import.
