@@ -1,7 +1,7 @@
 // Workouts, warm-ups and formatting: no DOM, storage, clock or randomness. Suggestions: progression.js.
 import { LIMITS, two } from './formats.js';
 import {
-  ASSUMED_BODYWEIGHT, getHistory, nextWeight, plannedCount, suggestSets,
+  ASSUMED_BODYWEIGHT, getHistory, nextWeight, plannedCount, suggestSets, updateSuggestions,
 } from './progression.js';
 import { DAY, dropOwnMarks, entriesOf, lastBodyweight, sortedByStart } from './sessions.js';
 import { bodyweightShare, effectiveLoad } from './stats.js';
@@ -327,6 +327,16 @@ export function parseNumber(str) {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * A number typed into a field with limits.
+ * @returns {{ value: number } | { error: string }}
+ */
+export function readNumber(text, { min, max, whole = true }) {
+  const value = parseNumber(text);
+  if (value !== null && value >= min && value <= max && (!whole || Number.isInteger(value))) return { value };
+  return { error: `Bitte eine ${whole ? 'ganze ' : ''}Zahl von ${formatNumber(min)} bis ${formatNumber(max)} eingeben.` };
+}
+
 /** Bodyweight field: null when left empty, undefined when it cannot be right. */
 export function parseBodyweight(text) {
   if (text.trim() === '') return null;
@@ -448,4 +458,20 @@ export function changeWarmup(entry, direction, exercise, sessions, bodyweight) {
   });
   entry.sets = [...kept, ...work];
   return true;
+}
+
+/**
+ * Recomputes the suggestions of the open sets after the exercise has changed; entered values stay. Returns
+ * what puts the former suggestions back.
+ * @param {Entry[]} entries of this exercise
+ * @param {Exercise} exercise
+ * @param {Session[]} sessions the finished ones
+ * @param {Session} session the running one
+ * @returns {() => void}
+ */
+export function resuggest(entries, exercise, sessions, session) {
+  const sets = entries.flatMap((entry) => entry.sets);
+  const before = sets.map(({ action, suggestion }) => ({ action, suggestion }));
+  for (const entry of entries) updateSuggestions(entry, exercise, sessions, session);
+  return () => sets.forEach((set, i) => Object.assign(set, before[i]));
 }

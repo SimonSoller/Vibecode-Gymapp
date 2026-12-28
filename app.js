@@ -173,7 +173,14 @@ const app = {
   state,
   nav,
 
-  exercise: (id) => state.plan?.exercises.find((e) => e.id === id) || rebuiltExercise(id),
+  exercise(id) {
+    const planned = state.plan?.exercises.find((e) => e.id === id);
+    if (planned) return planned;
+    const rebuilt = rebuiltExercise(id);
+    // A step chosen in the running workout for an exercise the plan does not have.
+    const steps = state.active?.steps;
+    return rebuilt && steps && Object.hasOwn(steps, id) ? { ...rebuilt, weightStep: steps[id], weights: null } : rebuilt;
+  },
 
   render({ top = false, move } = {}) {
     settleTexts(); // any render ends the show of taken values

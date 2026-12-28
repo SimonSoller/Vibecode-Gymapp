@@ -1,9 +1,10 @@
 // The active workout.
 import {
   MAX_WARMUPS, appendExercise, asksRir, changeWarmup, countDoneSets, createEntry, entrySeconds, finishSession,
-  followWarmup, formatClock, formatSet, isTouched, removeWorkoutSlot, workoutSecondsLeft,
+  followWarmup, formatClock, formatNumber, formatSet, isTouched, readNumber, removeWorkoutSlot, resuggest,
+  workoutSecondsLeft,
 } from '../logic.js';
-import { withExercise } from '../plan.js';
+import { LIMITS, MIN_STEP, stepChoices, updateExercise, withExercise } from '../plan.js';
 import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
 import { DAY } from '../sessions.js';
 import { exerciseStats, recordFinder } from '../stats.js';
@@ -365,6 +366,122 @@ function setChanged(app, pos) {
   changed(app);
 }
 
+// ---------- The weight step: the one thing of the plan that can be changed during a workout ----------
+
+const inPlan = (app, id) => !!app.state.plan?.exercises.some((e) => e.id === id);
+
+// Also the entries switched away from: they can come back.
+const entriesWith = (app, id) => [...new Set([
+  ...slotsOf(app.state.active.session).map((slot) => slot.entry),
+  ...[...app.state.ui.entries.values()].flatMap((cache) => [...cache.values()]),
+])].filter((entry) => entry.exerciseId === id);
+
+const focusStep = (app) => {
+  const { open } = app.state.ui;
+  if (open) document.querySelector(`${rowSelector(open)} .weight-step`)?.focus({ preventScroll: true });
+};
+
+// Into the plan; if that does not have the exercise, into the running workout alone.
+function setStep(app, id, step) {
+  const { active, sessions } = app.state;
+  const old = app.exercise(id);
+  if (!old.weights && old.weightStep === step) return;
+  const planned = inPlan(app, id);
+  const { steps } = active;
+  const save = (changes) => app.savePlan(updateExercise(app.state.plan, id, changes));
+  let saved = null;
+  if (planned) saved = save({ weightStep: step, weights: null });
+  else active.steps = { ...steps, [id]: step };
+  const restore = resuggest(entriesWith(app, id), app.exercise(id), sessions, active.session);
+  changed(app);
+  toast(`Gewichtsschritt ${formatNumber(step)} kg`, {
+    label: 'Rückgängig',
+    run: (hadFocus) => {
+      if (planned) save({ weightStep: old.weightStep, weights: old.weights });
+      else active.steps = steps;
+      restore();
+      changed(app);
+      if (hadFocus) focusStep(app);
+    },
+  });
+  // The plan is taken back if it cannot be saved, and the suggestions with it.
+  saved?.then((ok) => {
+    if (ok) return;
+    restore();
+    changed(app);
+  });
+}
+
+async function otherStep(app, current, apply) {
+  let step = null;
+  const field = h('input', {
+    type: 'text', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'done',
+    value: current ? formatNumber(current) : '',
+    oninput: () => { field.removeAttribute('aria-invalid'); error.hidden = true; },
+    onkeydown: (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault(); // or it presses the line, which gets the focus back as the dialog closes
+      field.closest('dialog').querySelector('.btn.primary').click();
+    },
+  });
+  const error = h('p', { class: 'field-error', role: 'alert', hidden: true });
+  const answered = dialog({
+    title: 'Anderer Wert',
+    content: [h('label', { class: 'field' }, h('span', null, 'Gewichtsschritt (kg)'), field), error],
+    ok: 'Übernehmen',
+    accept: () => {
+      const read = readNumber(field.value, { min: MIN_STEP, max: LIMITS.weightStep, whole: false });
+      if (!read.error) {
+        step = read.value;
+        return true;
+      }
+      error.textContent = read.error;
+      error.hidden = false;
+      field.setAttribute('aria-invalid', 'true');
+      field.focus();
+      return false;
+    },
+  });
+  field.focus(); // within the tap, or the iPhone keeps the keyboard closed
+  field.select();
+  apply(await answered ? step : null);
+}
+
+function stepSheet(app, entry) {
+  const { session } = app.state.active;
+  const id = entry.exerciseId;
+  const { weights, weightStep } = app.exercise(id);
+  const current = weights ? null : weightStep;
+  const list = weights && `${weights.slice(0, 3).map(formatNumber).join(', ')}${weights.length > 3 ? ' …' : ''} kg`;
+  const apply = (step) => {
+    if (app.state.active?.session !== session) return;
+    if (step !== null) setStep(app, id, step);
+    focusStep(app);
+  };
+  menu({
+    title: 'Gewichtsschritt',
+    note: `${entry.exerciseName}: ${list
+      ? `Zurzeit gelten feste Gewichte: ${list}. Ein Schritt ersetzt sie.`
+      : 'So weit gehen − und +, und so steigert der Vorschlag.'} ${
+      inPlan(app, id) ? 'Gilt in allen Routinen.' : 'Gilt nur für dieses Training.'}`,
+    choices: stepChoices(current).map((step) => ({
+      label: `${formatNumber(step)} kg`, pressed: step === current, run: () => apply(step),
+    })),
+    actions: [{ label: 'Anderer Wert …', run: () => otherStep(app, current, apply) }],
+  });
+}
+
+function stepLine(app, entry, { weights, weightStep }) {
+  const step = !weights && weightStep && formatNumber(weightStep);
+  let [text, label] = ['Schritt wählen', 'Gewichtsschritt wählen'];
+  if (weights) [text, label] = ['Feste Gewichte', 'Feste Gewichte ändern'];
+  else if (step) [text, label] = [`Schritt ${step}`, `Gewichtsschritt ${step} kg ändern`];
+  return h('button', {
+    type: 'button', class: 'btn quiet weight-step', 'data-key': 'weight-step', 'aria-label': label,
+    'aria-haspopup': 'dialog', onclick: () => stepSheet(app, entry),
+  }, `${text} ›`);
+}
+
 // The first time with no weight to start from, there is nothing to suggest.
 const offers = (entry, set) => !!set.suggestion
   && !(set.action === 'start' && !set.suggestion.weight && ['external', 'assisted'].includes(entry.loadType));
@@ -518,6 +635,7 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     !warmup && h('small', null, hint(entry, set.action, heavier))),
     setFields({
       entry, set, exercise, linked: () => linkedSets(entry, pos.i),
+      weightNote: exercise && stepLine(app, entry, exercise),
       onChange: () => { set.own = true; setChanged(app, pos); },
     }),
     !warmup && rirChips(set, () => setChanged(app, pos))));

@@ -192,15 +192,15 @@ export const stepperRow = (key, label, minus, field, plus, after) => h('div', { 
     minus, h('div', { class: 'number', 'data-key': 'number' }, field), plus),
   after);
 
-/** @param {{ key: string, label: string, text: string, placeholder?: string, inputmode: string,
+/** @param {{ key: string, label: string, below?: Node | null, text: string, placeholder?: string, inputmode: string,
  *   minus: (() => void) | null, plus: (() => void) | null, onfocus?: () => void, oninput: (e: any) => void }} options */
-function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
+function stepper({ label, below, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
   const step = (action, direction) => action && ((e) => {
     const input = e.currentTarget.parentNode.querySelector('input');
     action();
     roll(input, direction);
   });
-  return stepperRow(key, label,
+  return stepperRow(key, below ? [label, below] : label,
     h('button', {
       type: 'button', class: 'btn step', 'aria-label': `${label} verringern`, disabled: !minus, onclick: step(minus, -1),
     }, '−'),
@@ -226,8 +226,11 @@ function stepper({ label, text, placeholder, inputmode, minus, plus, onfocus, on
 const followers = new WeakMap();
 
 // Weight, value and RIR controls; also used to edit finished sessions.
-/** @param {{ entry: Entry, set: WorkoutSet, exercise: Exercise | null, linked: () => WorkoutSet[], onChange: () => void }} fields */
-export function setFields({ entry, set, exercise, linked, onChange }) {
+/**
+ * `weightNote` goes below the name of the weight field.
+ * @param {{ entry: Entry, set: WorkoutSet, exercise: Exercise | null, linked: () => WorkoutSet[], onChange: () => void,
+ *   weightNote?: Node | null }} fields */
+export function setFields({ entry, set, exercise, linked, onChange, weightNote }) {
   const assisted = entry.loadType === 'assisted';
   const seconds = entry.metric === 'seconds';
   const step = seconds ? 5 : 1;
@@ -245,6 +248,7 @@ export function setFields({ entry, set, exercise, linked, onChange }) {
     stepper({
       key: 'weight',
       label: WEIGHT_LABEL[entry.loadType],
+      below: weightNote,
       text: set.weight ? formatNumber(set.weight) : '',
       placeholder: '-',
       inputmode: 'decimal',

@@ -161,6 +161,13 @@ export function newExercise({ name, loadType = 'external', metric = 'reps' }, kn
   });
 }
 
+export const MIN_STEP = 0.01;
+const COMMON_STEPS = [1, 1.25, 2, 2.5, 5, 10];
+
+/** The weight steps offered during a workout, with the present one among them. @param {number | null} current */
+export const stepChoices = (current) => (current && !COMMON_STEPS.includes(current)
+  ? [...COMMON_STEPS, current].sort((a, b) => a - b) : COMMON_STEPS);
+
 const has = (plan, id) => plan.exercises.some((e) => e.id === id);
 
 /**

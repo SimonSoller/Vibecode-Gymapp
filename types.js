@@ -135,8 +135,9 @@
  */
 
 /**
- * The running workout. `askRir`: it has started to ask for the RIR at each tick; not part of any file.
- * @typedef {{ session: Session, askRir?: boolean }} Active
+ * The running workout. `askRir`: it has started to ask for the RIR at each tick. `steps`: weight steps chosen
+ * for exercises the plan does not have. Neither is part of any file.
+ * @typedef {{ session: Session, askRir?: boolean, steps?: Record<string, number> }} Active
  */
 
 /**
