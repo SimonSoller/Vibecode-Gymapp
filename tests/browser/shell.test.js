@@ -131,30 +131,13 @@ appTest('a large heading gives way to a small title in a bar at the top', async 
   assert.equal(await bar.isVisible(), false, 'the workout has its own header');
 });
 
-/**
- * Touches the screen with fingers that move from one place to another: `from` and `to` list a point per
- * finger. Real touch events, so that the browser applies touch-action to them.
- */
-async function touch(app, from, to) {
-  const cdp = await app.context.newCDPSession(app.page);
-  const send = (type, step) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: step === null ? [] : from
-    .map(([x, y], id) => ({ id, x: x + (to[id][0] - x) * step, y: y + (to[id][1] - y) * step })) });
-  await send('touchStart', 0);
-  for (let i = 1; i <= 10; i += 1) {
-    await send('touchMove', i / 10);
-    await app.page.waitForTimeout(16);
-  }
-  await send('touchEnd', null);
-  await app.page.waitForTimeout(300);
-  await cdp.detach();
-}
-
 /** Two fingers move apart on the middle of an element. */
 async function pinch(app, target) {
   await app.tapsCount();
   const { x, y, width, height } = await target.boundingBox();
   const [cx, cy] = [x + width / 2, y + height / 2];
-  await touch(app, [[cx - 20, cy], [cx + 20, cy]], [[cx - 120, cy], [cx + 120, cy]]);
+  await app.touch([[cx - 20, cy], [cx + 20, cy]], [[cx - 120, cy], [cx + 120, cy]]);
+  await app.page.waitForTimeout(300);
   return app.page.evaluate(() => visualViewport.scale);
 }
 
@@ -194,7 +177,8 @@ appTest('one finger still scrolls the page and drags along a chart', async (app)
   await app.tab('Auswertung');
   await app.button(/^Kniebeuge /).click();
   await app.tapsCount();
-  await touch(app, [[200, 350]], [[200, 150]]);
+  await app.touch([[200, 350]], [[200, 150]]);
+  await app.page.waitForTimeout(300);
   assert.ok(await app.scrollTop() > 100, 'swiping up scrolls');
   const chart = app.main().getByRole('img').first();
   await chart.evaluate((el) => el.scrollIntoView({ block: 'center' }));
@@ -203,7 +187,8 @@ appTest('one finger still scrolls the page and drags along a chart', async (app)
     for (const type of ['pointermove', 'pointercancel']) el.addEventListener(type, () => window.__drag.push(type));
   });
   const { x, y, width, height } = await chart.boundingBox();
-  await touch(app, [[x + 30, y + height / 2]], [[x + width - 30, y + height / 2]]);
+  await app.touch([[x + 30, y + height / 2]], [[x + width - 30, y + height / 2]]);
+  await app.page.waitForTimeout(300);
   const drag = await app.page.evaluate(() => window.__drag);
   assert.ok(drag.length >= 8 && !drag.includes('pointercancel'), `the chart keeps the finger: ${drag}`);
 });

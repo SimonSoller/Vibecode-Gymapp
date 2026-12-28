@@ -260,6 +260,27 @@ export class App {
     return tapsCount(this.page);
   }
 
+  /**
+   * Touches the screen with fingers that move from one place to another: `from` and `to` list a point per
+   * finger. Real touch events, so that the browser applies touch-action to them. `step` is the time between
+   * two moves, `rest` the time the finger stays before it lifts; `end: null` leaves it on the screen.
+   */
+  async touch(from, to, { moves = 10, step = 16, rest = 0, end = 'touchEnd' } = {}) {
+    const cdp = this.cdp ??= await this.context.newCDPSession(this.page);
+    const send = (type, part) => cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: part === null ? [] : from
+        .map(([x, y], id) => ({ id, x: x + (to[id][0] - x) * part, y: y + (to[id][1] - y) * part })),
+    });
+    await send('touchStart', 0);
+    for (let i = 1; i <= moves; i += 1) {
+      await send('touchMove', i / moves);
+      if (step) await this.page.waitForTimeout(step);
+    }
+    if (rest) await this.page.waitForTimeout(rest);
+    if (end) await send(end, null);
+  }
+
   async load() {
     await this.page.goto(this.server.url);
     await this.ready();

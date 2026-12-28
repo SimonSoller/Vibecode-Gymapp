@@ -822,6 +822,7 @@ dialog.sheet {
   border: 1px solid var(--glass-line);
   border-radius: 34px;
   box-shadow: var(--shadow);
+  overscroll-behavior: contain;
 }
 dialog.sheet h2 { text-align: center; }
 dialog.sheet::before { content: ""; display: block; width: 36px; height: 5px; margin: -6px auto 12px; border-radius: 3px; background: var(--line); }
