@@ -94,6 +94,14 @@ The running workout is `{ session, askRir }` (the flag is in no file). A finishe
   import.
 - Minimum versions are iOS 15.4 and Chrome 98, without polyfills; see plan.md before using anything newer.
 
+## Who does the work
+
+1. Every task goes to a Sonnet agent first (Agent tool, `model: "sonnet"`), briefed with the goal, the files and
+   what to test.
+2. Look at its output yourself (diff, tests, screens) and send corrections back to the same agent.
+3. Only if points stay open after that, or it becomes clear that Sonnet is not enough, use an Opus agent
+   (`model: "opus"`) until the problem is solved.
+
 ## Working on it
 
 ```sh
