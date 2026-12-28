@@ -518,6 +518,7 @@ onBoth('at 320 px and with large text the header stays two lines, and no time is
   await app.start(long);
   await app.check(ROW, 'Satz 1');
   await app.show(KNEE);
+  await still(app); // while the block opens, a picture of its old row lies in it
   for (const [width, size] of [[390, '100%'], [390, '130%'], [320, '100%'], [320, '130%']]) {
     await page.setViewportSize({ width, height: 700 });
     await page.evaluate((fontSize) => { document.documentElement.style.fontSize = fontSize; }, size);
