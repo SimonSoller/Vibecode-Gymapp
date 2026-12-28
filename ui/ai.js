@@ -1,4 +1,5 @@
 // The requests for the summaries of trainings and the test of the key, and what is known of them while the app runs.
+import { checkChange } from '../advice.js';
 import { summaryPrompt } from '../aireport.js';
 import { askGemini, GeminiError } from '../gemini.js';
 import { DAY, hasDoneWork } from '../sessions.js';
@@ -84,7 +85,9 @@ async function run(app, job) {
     if (!wanted()) return;
     const result = await askGemini(app.state.ai.key, summaryPrompt(app.state, id), { signal: controller.signal });
     if (!wanted()) return;
-    session.ai = result;
+    const { change: advised, ...summary } = result;
+    const change = checkChange(advised, app.state, id);
+    session.ai = change ? { ...summary, change } : summary;
     app.saveSession(session);
     arrived = true;
   } catch (error) {

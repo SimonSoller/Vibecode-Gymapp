@@ -330,3 +330,90 @@ appTest('typing in a field goes on when the answer arrives', async (app) => {
   assert.equal(await field.inputValue(), '82,5');
   await shown(app);
 });
+
+// ---------- The advised change of the plan ----------
+
+const REST = { kind: 'rest', exercise: 1, value: 180 }; // the squat of the demo plan rests 150 s
+const LINE = 'Kniebeuge: Pause 2:30 → 3:00 min · in allen Routinen';
+
+/** Three trainings, the newest one summarised with an advised change. */
+async function advised(app, change, sessions = [old(9), old(5), old(2)]) {
+  const fake = await google(app);
+  fake.points = { ...POINTS, change };
+  await app.seed({ sessions });
+  await turnOn(app);
+  await app.tab('Verlauf');
+  await app.trainings().first().click();
+  await app.click('KI-Zusammenfassung erstellen');
+  await shown(app);
+  return fake;
+}
+
+const change = (app) => app.button(/^Im Plan ändern/, card(app));
+// A tab comes back where it was left, so its heading says nothing about the arrival.
+const nav = (app, name) => app.click(new RegExp(`^${name}`), app.page.getByRole('navigation', { name: 'Bereiche' }));
+
+/** The rest of the squat as the editor shows it; comes back to the training. */
+async function rest(app) {
+  await app.tab('Einstellungen');
+  await app.click(/^Plan bearbeiten/);
+  await app.button(/^Ganzkörper \(lang\)/).click();
+  await app.button(/^Kniebeuge \d/).click();
+  const value = await app.field('Pause (Sekunden)').inputValue();
+  await nav(app, 'Einstellungen'); // the open tab again: back to the list
+  await app.heading('Einstellungen').waitFor();
+  await nav(app, 'Verlauf');
+  return value;
+}
+
+onBoth('one tap changes the plan, which can be taken back; the card says when it holds', async (app) => {
+  await advised(app, REST);
+  await card(app).getByText(LINE).waitFor();
+  assert.equal(await change(app).getAttribute('aria-label'), `Im Plan ändern: ${LINE}`);
+  await change(app).click();
+  await card(app).getByText('Steht so im Plan').waitFor();
+  await card(app).getByText(LINE).waitFor();
+  const toast = app.page.getByRole('status').filter({ hasText: 'Plan geändert' });
+  await toast.waitFor();
+  await app.click('Rückgängig', toast);
+  await change(app).waitFor();
+  assert.equal(await rest(app), '150');
+  await change(app).click();
+  await app.settle();
+  assert.equal(await rest(app), '180');
+  await app.tab('Einstellungen');
+  await toggle(app).click(); // the stored advice works without the AI
+  await app.reload();
+  await app.tab('Verlauf');
+  await app.trainings().first().click();
+  await card(app).getByText('Steht so im Plan').waitFor();
+  assert.equal(await change(app).count(), 0);
+});
+
+appTest('an impossible change leaves the three points without a button', async (app) => {
+  await advised(app, { kind: 'sets', exercise: 1, value: 9 });
+  assert.equal(await change(app).count(), 0);
+  assert.equal(await card(app).getByText(/Kniebeuge:/).count(), 0);
+});
+
+appTest('no change of the plan while a workout runs', async (app) => {
+  await advised(app, REST);
+  await app.tab('Training');
+  await app.start('Ganzkörper (kurz)');
+  await nav(app, 'Verlauf');
+  await card(app).getByText('Während eines Trainings kann der Plan nicht geändert werden.').waitFor();
+  assert.ok(await change(app).isDisabled());
+});
+
+appTest('an exercise trained again takes its advice away', async (app) => {
+  await advised(app, REST);
+  await change(app).waitFor();
+  await app.tab('Training');
+  await train(app);
+  await app.tab('Verlauf');
+  await app.tab('Verlauf');
+  await app.trainings().nth(1).click();
+  await shown(app);
+  assert.equal(await change(app).count(), 0);
+  assert.equal(await card(app).getByText(LINE).count(), 0);
+});

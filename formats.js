@@ -258,7 +258,17 @@ function readSlot(raw, at) {
 // The AI summary of a training. Anything but a complete one is dropped: it can be asked for again.
 function readAi(raw) {
   const ok = isObject(raw) && ['strong', 'watch', 'next'].every((key) => isText(raw[key], 1000, 1)) && isText(raw.model, 100);
-  return ok ? { ai: { strong: raw.strong, watch: raw.watch, next: raw.next, model: raw.model } } : {};
+  if (!ok) return {};
+  const change = readChange(raw.change);
+  return { ai: { strong: raw.strong, watch: raw.watch, next: raw.next, model: raw.model, ...(change && { change }) } };
+}
+
+function readChange(raw) {
+  if (!isObject(raw) || !['sets', 'rest', 'range'].includes(raw.kind)) return null;
+  const { exerciseId, kind, value, to } = raw;
+  if (!isText(exerciseId, LIMITS.id, 1) || !isInt(value, 0, LIMITS.range)) return null;
+  if (kind !== 'range') return { exerciseId, kind, value };
+  return isInt(to, 0, LIMITS.range) ? { exerciseId, kind, value, to } : null;
 }
 
 function readSession(raw, at) {

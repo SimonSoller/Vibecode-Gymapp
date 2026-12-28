@@ -36,6 +36,7 @@ const PRECACHE = [
   'plan.js',
   'formats.js',
   'aireport.js',
+  'advice.js',
   'gemini.js',
   'db.js',
   'nav.js',

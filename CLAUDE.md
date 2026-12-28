@@ -18,6 +18,7 @@ Pure modules (no DOM, no storage; tested):
 - `muscles.js` muscles per exercise name, sets per muscle
 - `formats.js` plan validation, limits, backup and history files, CSV
 - `aireport.js` the text to hand to an AI, and the prompt of the summary of a training
+- `advice.js` the change of the plan advised with a summary: checks, applying, wording
 - `gemini.js` the requests to Google: which model, errors, the answer (`fetch` is passed in)
 - `sessions.js` small helpers on session lists, caching per list, last bodyweight
 - `links.js` links to exercise videos

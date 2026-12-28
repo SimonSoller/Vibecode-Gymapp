@@ -1,10 +1,11 @@
 // The texts for an AI. The one to share: task, explanations, evaluation, recent trainings and plan. The one behind
 // the summary of a training: that training alone, without anything about the person. Pure.
+import { placeOf } from './advice.js';
 import { localDate, planToJson, two } from './formats.js';
 import { formatNumber, formatSet } from './logic.js';
 import { MUSCLES, musclesOf, weeklySets } from './muscles.js';
-import { ASSUMED_BODYWEIGHT, getHistory, suggestSets } from './progression.js';
-import { DAY, entriesOf, newestFirst, oldestFirst } from './sessions.js';
+import { ASSUMED_BODYWEIGHT, getHistory, plannedCount, suggestSets } from './progression.js';
+import { DAY, entriesOf, exerciseIds, newestFirst, oldestFirst } from './sessions.js';
 import { exerciseStats, sessionSummary } from './stats.js';
 
 /** @typedef {import('./types.js').Muscles} Muscles */
@@ -178,6 +179,7 @@ const SUMMARY_TASK = `Du bist ein erfahrener Krafttrainer und fasst mir mein Tra
 - strong: was am besten lief, vor allem neue Bestleistungen und Fortschritte gegenüber dem letzten Mal.
 - watch: was Aufmerksamkeit braucht, zum Beispiel eine Übung, die seit mehreren Trainings nicht vorankommt, ein Rückgang oder ausgelassene Sätze. Gibt es nichts, sag das ehrlich und erfinde nichts.
 - next: das Wichtigste für das nächste Mal. Nenne Gewichte und Wiederholungen dafür nur so, wie sie unter „Vorschlag für das nächste Mal“ stehen.
+- change: höchstens eine Änderung am Trainingsplan, die zu next gehört: Anzahl der Arbeitssätze (sets), Pause in Sekunden (rest) oder Wiederholungsbereich (range). Nur wenn mehrere Trainings klar dafür sprechen, zum Beispiel wenn eine Übung seit drei Trainings nicht vorankommt oder die Wiederholungen von Satz zu Satz stark einbrechen. Meistens ist keine Änderung nötig: dann kind none. Gewichte gehören nicht hierher, die passt die App selbst an. Wenn es eine Änderung gibt, beschreibt next genau sie, mit denselben Zahlen.
 Nutze nur, was in den Daten steht. Keine Vermutungen über Schlaf, Ernährung, Gesundheit oder Technik. Schreib jeden Punkt über etwas anderes und die Namen der Übungen unverändert.`;
 
 // Calendar days from one training to a later one.
@@ -187,14 +189,13 @@ function daysBefore(earlier, later) {
   return days <= 0 ? 'am selben Tag' : `vor ${counted(days, 'Tag', 'Tagen')}`;
 }
 
-// The slots of a training per exercise, in its order.
-function byExercise(session) {
-  const found = new Map();
-  for (const slot of session.blocks.flatMap((b) => b.slots)) {
-    const id = slot.entry.exerciseId;
-    found.set(id, [...(found.get(id) ?? []), slot]);
-  }
-  return found;
+// What a change of the plan would start from.
+function planText(plan, routineId, exercise, setCount) {
+  const slot = placeOf(plan, routineId, exercise.id)?.slot;
+  const sets = plannedCount(exercise, slot ? slot.setCount : setCount);
+  const unit = exercise.metric === 'seconds' ? 's' : 'Wdh';
+  return `Plan: ${counted(sets, 'Arbeitssatz', 'Arbeitssätze')}, ${exercise.range[0]}–${exercise.range[1]} ${unit}, `
+    + `Pause ${exercise.restSeconds} s`;
 }
 
 /**
@@ -214,9 +215,11 @@ export function summaryPrompt({ plan, sessions }, sessionId) {
   const stats = exerciseStats(upTo);
   const earlier = upTo.slice(0, -1).reverse(); // newest first
 
-  const lines = [...byExercise(session)].flatMap(([id, slots]) => {
+  // Numbered, so that an advised change can say which one it means.
+  const lines = exerciseIds(session).flatMap((id, i) => {
+    const slots = session.blocks.flatMap((b) => b.slots).filter((s) => s.entry.exerciseId === id);
     const { entry } = slots[0];
-    const name = clean(entry.exerciseName);
+    const name = `${i + 1}. ${clean(entry.exerciseName)}`;
     const work = slots.flatMap((s) => s.entry.sets).filter((s) => s.type === 'work');
     const done = doneWork(work);
     if (!done.length) return ['', `### ${name}: ausgelassen, kein Satz erledigt`];
@@ -240,6 +243,7 @@ export function summaryPrompt({ plan, sessions }, sessionId) {
     return [
       '',
       `### ${head}`,
+      exercise && planText(plan, session.routineId, exercise, slots[0].setCount),
       `Ziel: ${entry.range[0]}–${entry.range[1]} ${entry.metric === 'seconds' ? 'Sekunden' : 'Wiederholungen'}`,
       `Dieses Mal: ${done.map((s) => setText(entry, s)).join(', ')}`,
       ...before,

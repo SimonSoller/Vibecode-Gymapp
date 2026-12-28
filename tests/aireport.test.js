@@ -119,6 +119,9 @@ test('summaryPrompt: this training, the earlier ones and the suggestion', () => 
   assert.match(text, /^Du bist ein erfahrener Krafttrainer und fasst mir mein Training zusammen\./);
   assert.ok(text.includes('## Training: Ganzkörper\n'));
   assert.ok(text.includes(`${KNEE.name} · 2 von 2 Sätzen erledigt · neue Bestleistung\n`));
+  assert.ok(text.includes(`### 1. ${KNEE.name}`), 'numbered');
+  assert.ok(text.includes(`\nPlan: 3 Arbeitssätze, ${KNEE.range.join('–')} Wdh, Pause ${KNEE.restSeconds} s\nZiel:`));
+  assert.match(text, /\n- change: höchstens eine Änderung/);
   assert.ok(text.includes('Ziel: 8–12 Wiederholungen\nDieses Mal: 32,5 kg × 10 @1, 30 kg × 9\n- vor 3 Tagen: 30 kg × 10 @1, 30 kg × 9\n'));
   assert.ok(text.includes('- vor 14 Tagen:'));
   assert.ok(!text.includes('vor 21 Tagen'), 'four earlier times at most');
@@ -136,7 +139,7 @@ test('summaryPrompt: later trainings do not count, skipped and new exercises are
   two.blocks.push({ slots: [{ setCount: null, entry: { ...entry, exerciseId: 'x', exerciseName: 'Waden', sets: [{ ...set(20, 8), done: false }] } }] });
   const text = prompt([two]);
   assert.ok(text.includes('1 von 3 Sätzen erledigt'));
-  assert.ok(text.includes('Waden: ausgelassen, kein Satz erledigt'));
+  assert.ok(text.includes('### 2. Waden: ausgelassen, kein Satz erledigt'));
   assert.ok(!prompt([two], 'id-0', null).includes('Vorschlag für das nächste Mal: '), 'no plan, no suggestion');
 });
 

@@ -97,7 +97,13 @@
  * @property {Summary} [ai] the AI summary of a finished training
  */
 
-/** @typedef {{ strong: string, watch: string, next: string, model: string }} Summary `model`: its display name. */
+/**
+ * The one change of the plan advised with a summary (see advice.js).
+ * @typedef {{ exerciseId: string, kind: 'sets' | 'rest' | 'range', value: number, to?: number }} Change
+ * `value`: number of sets, seconds of rest or lower end of the range, then `to` is the upper one.
+ */
+
+/** @typedef {{ strong: string, watch: string, next: string, model: string, change?: Change }} Summary `model`: its display name. */
 
 /**
  * The AI summary on this device; in no file.

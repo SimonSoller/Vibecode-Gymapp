@@ -1,5 +1,5 @@
-// Requests to Google's Gemini API with the user's own key: the free models, one answer of three points. The key
-// goes only into its header, never into the address or an error text. No DOM; `fetch` can be passed in.
+// Requests to Google's Gemini API with the user's own key: the free models, one answer of three points and at
+// most one change of the plan. The key goes only into its header, never into the address or an error text. No DOM; `fetch` can be passed in.
 
 export const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const TIMEOUT_MS = 45000;
@@ -83,14 +83,15 @@ function tidy(value) {
   return `${cut.slice(0, end > 0 ? end : MAX_POINT - 1)}…`;
 }
 
-/** The three points of an answer of generateContent, or null if it holds none. */
+/** The three points of an answer of generateContent, with `change` still unchecked, or null without them. */
 export function parseSummary(answer) {
   try {
     const text = answer.candidates[0].content.parts
       .filter((part) => !part.thought && typeof part.text === 'string').map((part) => part.text).join('');
     const json = JSON.parse(text);
     const points = Object.fromEntries(POINTS.map((key) => [key, tidy(json[key])]));
-    return POINTS.every((key) => points[key]) ? points : null;
+    if (!POINTS.every((key) => points[key])) return null;
+    return json.change?.kind && json.change.kind !== 'none' ? { ...points, change: json.change } : points;
   } catch {
     return null;
   }
@@ -134,18 +135,28 @@ function refusal({ status, body }) {
 }
 
 const STRING = { type: 'STRING' };
+const INTEGER = { type: 'INTEGER' };
+const CHANGE = {
+  type: 'OBJECT',
+  properties: { kind: { type: 'STRING', enum: ['none', 'sets', 'rest', 'range'] }, exercise: INTEGER, value: INTEGER, to: INTEGER },
+  required: ['kind'],
+};
 const request = (prompt) => ({
   contents: [{ role: 'user', parts: [{ text: prompt }] }],
   generationConfig: {
     responseMimeType: 'application/json',
-    responseSchema: { type: 'OBJECT', properties: { strong: STRING, watch: STRING, next: STRING }, required: POINTS },
+    responseSchema: {
+      type: 'OBJECT',
+      properties: { strong: STRING, watch: STRING, next: STRING, change: CHANGE },
+      required: [...POINTS, 'change'],
+    },
     maxOutputTokens: 8192,
   },
 });
 
 /**
  * Asks the best free model, and the next ones if it fails. Throws a GeminiError with a German message.
- * @returns {Promise<{ strong: string, watch: string, next: string, model: string }>}
+ * @returns {Promise<{ strong: string, watch: string, next: string, model: string, change?: object }>}
  */
 export async function askGemini(key, prompt,
   { fetch = (...args) => globalThis.fetch(...args), timeout = TIMEOUT_MS, signal } = {}) {

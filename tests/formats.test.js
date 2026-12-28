@@ -248,4 +248,11 @@ test('the AI summary goes into backup and history file; anything else is dropped
     assert.ok(!('ai' in read((s) => { s.ai = bad; })), JSON.stringify(bad));
   }
   assert.ok(!('ai' in F.validateBackup(backup()).data.sessions[0]), 'no key in older files');
+  for (const change of [{ exerciseId: 'a', kind: 'rest', value: 150 }, { exerciseId: 'a', kind: 'range', value: 6, to: 10 }]) {
+    assert.deepEqual(read((s) => { s.ai.change = change; }).ai, { ...ai, change });
+  }
+  for (const change of [null, 'x', { kind: 'rest', value: 150 }, { exerciseId: 'a', kind: 'weight', value: 1 },
+    { exerciseId: 'a', kind: 'sets', value: 2.5 }, { exerciseId: 'a', kind: 'range', value: 6 }]) {
+    assert.deepEqual(read((s) => { s.ai.change = change; }).ai, ai, JSON.stringify(change));
+  }
 });

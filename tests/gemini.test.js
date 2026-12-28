@@ -37,6 +37,11 @@ test('parseSummary: joins the text without thoughts and tidies it', () => {
   }), points);
   assert.deepEqual(parseSummary(answer(JSON.stringify({ strong: '- **Stark**\n  so', watch: '• a  b', next: 'c', more: 1 }))),
     { strong: 'Stark so', watch: 'a b', next: 'c' });
+  const change = { kind: 'rest', exercise: 1, value: 150 };
+  assert.deepEqual(parseSummary(answer(JSON.stringify({ ...points, change }))), { ...points, change });
+  for (const none of [null, 'x', {}, { kind: 'none' }]) {
+    assert.deepEqual(parseSummary(answer(JSON.stringify({ ...points, change: none }))), points);
+  }
   const long = parseSummary(answer(JSON.stringify({ ...points, strong: 'Wort '.repeat(200) }))).strong;
   assert.ok(long.length <= 400);
   assert.ok(long.endsWith('Wort…'));
@@ -80,7 +85,8 @@ test('askGemini: the best model, the key in its header only', async () => {
   const body = JSON.parse(calls[1].init.body);
   assert.deepEqual(body.contents, [{ role: 'user', parts: [{ text: 'Frage' }] }]);
   assert.equal(body.generationConfig.responseMimeType, 'application/json');
-  assert.deepEqual(body.generationConfig.responseSchema.required, ['strong', 'watch', 'next']);
+  assert.deepEqual(body.generationConfig.responseSchema.required, ['strong', 'watch', 'next', 'change']);
+  assert.deepEqual(body.generationConfig.responseSchema.properties.change.required, ['kind']);
   assert.equal(body.generationConfig.maxOutputTokens, 8192);
   assert.ok(!('temperature' in body.generationConfig) && !('thinkingConfig' in body.generationConfig));
 });
