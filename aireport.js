@@ -1,11 +1,11 @@
 // The texts for an AI. The one to share: task, explanations, evaluation, recent trainings and plan. The one behind
 // the summary of a training: that training alone, without anything about the person. Pure.
-import { placeOf } from './advice.js';
+import { changeable } from './advice.js';
 import { localDate, planToJson, two } from './formats.js';
 import { formatNumber, formatSet } from './logic.js';
 import { MUSCLES, musclesOf, weeklySets } from './muscles.js';
-import { ASSUMED_BODYWEIGHT, getHistory, plannedCount, suggestSets } from './progression.js';
-import { DAY, entriesOf, exerciseIds, newestFirst, oldestFirst } from './sessions.js';
+import { getHistory, plannedCount, suggestSets } from './progression.js';
+import { DAY, entriesOf, exerciseIds, lastBodyweight, newestFirst, oldestFirst } from './sessions.js';
 import { exerciseStats, sessionSummary } from './stats.js';
 
 /** @typedef {import('./types.js').Muscles} Muscles */
@@ -178,8 +178,8 @@ const EARLIER = 4; // earlier times per exercise
 const SUMMARY_TASK = `Du bist ein erfahrener Krafttrainer und fasst mir mein Training zusammen. Antworte auf Deutsch, sprich mich mit „du“ an, sachlich, ohne Floskeln und ohne Emojis. Gib genau drei Punkte zurück, jeder ein bis zwei kurze Sätze mit höchstens 30 Wörtern und konkreten Zahlen aus den Daten:
 - strong: was am besten lief, vor allem neue Bestleistungen und Fortschritte gegenüber dem letzten Mal.
 - watch: was Aufmerksamkeit braucht, zum Beispiel eine Übung, die seit mehreren Trainings nicht vorankommt, ein Rückgang oder ausgelassene Sätze. Gibt es nichts, sag das ehrlich und erfinde nichts.
-- next: das Wichtigste für das nächste Mal. Nenne Gewichte und Wiederholungen dafür nur so, wie sie unter „Vorschlag für das nächste Mal“ stehen.
-- change: höchstens eine Änderung am Trainingsplan, die zu next gehört: Anzahl der Arbeitssätze (sets), Pause in Sekunden (rest) oder Wiederholungsbereich (range). Nur wenn mehrere Trainings klar dafür sprechen, zum Beispiel wenn eine Übung seit drei Trainings nicht vorankommt oder die Wiederholungen von Satz zu Satz stark einbrechen. Meistens ist keine Änderung nötig: dann kind none. Gewichte gehören nicht hierher, die passt die App selbst an. Wenn es eine Änderung gibt, beschreibt next genau sie, mit denselben Zahlen.
+- next: das Wichtigste für das nächste Mal. Nenne Gewichte und Wiederholungen dafür nur so, wie sie unter „Vorschlag für das nächste Mal“ stehen. Rate dort zu keiner Änderung am Plan, die nicht in change steht.
+- change: höchstens eine Änderung am Trainingsplan, die zu next gehört: Anzahl der Arbeitssätze (sets), Pause in Sekunden (rest) oder Wiederholungsbereich (range). Nur für Übungen, bei denen eine Zeile „Plan“ steht; steht nirgends eine, immer none. Nur wenn mehrere Trainings klar dafür sprechen, zum Beispiel wenn eine Übung seit drei Trainings nicht vorankommt oder die Wiederholungen von Satz zu Satz stark einbrechen. Meistens ist keine Änderung nötig: dann kind none. Gewichte gehören nicht hierher, die passt die App selbst an. Wenn es eine Änderung gibt, beschreibt next genau sie, mit denselben Zahlen.
 Nutze nur, was in den Daten steht. Keine Vermutungen über Schlaf, Ernährung, Gesundheit oder Technik. Schreib jeden Punkt über etwas anderes und die Namen der Übungen unverändert.`;
 
 // Calendar days from one training to a later one.
@@ -190,17 +190,17 @@ function daysBefore(earlier, later) {
 }
 
 // What a change of the plan would start from.
-function planText(plan, routineId, exercise, setCount) {
-  const slot = placeOf(plan, routineId, exercise.id)?.slot;
-  const sets = plannedCount(exercise, slot ? slot.setCount : setCount);
+function planText({ exercise, slot }) {
+  const sets = plannedCount(exercise, slot.setCount);
   const unit = exercise.metric === 'seconds' ? 's' : 'Wdh';
   return `Plan: ${counted(sets, 'Arbeitssatz', 'Arbeitssätze')}, ${exercise.range[0]}–${exercise.range[1]} ${unit}, `
     + `Pause ${exercise.restSeconds} s`;
 }
 
 /**
- * What is sent for the summary of one training. No body weight, no notes, dates or ids, and no number that
- * holds the body weight: all evaluation here assumes the same one, whatever was entered.
+ * What is sent for the summary of one training. Records, stagnation and suggestions are those the app shows,
+ * worked out with the body weight; the text holds neither it nor any figure that contains it (loads, volume,
+ * 1RM), and no notes, dates or ids.
  * @param {{ plan: Plan | null, sessions: Session[] }} data
  * @param {string} sessionId
  * @returns {string}
@@ -210,8 +210,9 @@ export function summaryPrompt({ plan, sessions }, sessionId) {
   const index = sorted.findIndex((s) => s.id === sessionId);
   const session = sorted[index];
   // Later trainings must not count.
-  const upTo = sorted.slice(0, index + 1).map((s) => ({ ...s, bodyweight: ASSUMED_BODYWEIGHT }));
-  const summary = sessionSummary(upTo, sessionId);
+  const upTo = sorted.slice(0, index + 1);
+  const summary = sessionSummary(sessions, sessionId); // the records on the screen
+  const bodyweight = lastBodyweight(upTo); // as the next workout would take it
   const stats = exerciseStats(upTo);
   const earlier = upTo.slice(0, -1).reverse(); // newest first
 
@@ -222,7 +223,8 @@ export function summaryPrompt({ plan, sessions }, sessionId) {
     const name = `${i + 1}. ${clean(entry.exerciseName)}`;
     const work = slots.flatMap((s) => s.entry.sets).filter((s) => s.type === 'work');
     const done = doneWork(work);
-    if (!done.length) return ['', `### ${name}: ausgelassen, kein Satz erledigt`];
+    const place = changeable(plan, upTo, id);
+    if (!done.length) return ['', `### ${name}: ausgelassen, kein Satz erledigt`, place && planText(place)];
     const result = summary?.exercises.find((e) => e.id === id);
     const head = [
       name,
@@ -238,12 +240,12 @@ export function summaryPrompt({ plan, sessions }, sessionId) {
     }).slice(0, EARLIER);
     const exercise = plan?.exercises.find((e) => e.id === id);
     const next = exercise && exercise.metric === entry.metric && exercise.loadType === entry.loadType
-      ? suggestSets(exercise, getHistory(upTo, id), { setCount: slots[0].setCount, now: session.startedAt })
+      ? suggestSets(exercise, getHistory(upTo, id), { setCount: slots[0].setCount, bodyweight, now: session.startedAt })
       : null;
     return [
       '',
       `### ${head}`,
-      exercise && planText(plan, session.routineId, exercise, slots[0].setCount),
+      place && planText(place),
       `Ziel: ${entry.range[0]}–${entry.range[1]} ${entry.metric === 'seconds' ? 'Sekunden' : 'Wiederholungen'}`,
       `Dieses Mal: ${done.map((s) => setText(entry, s)).join(', ')}`,
       ...before,

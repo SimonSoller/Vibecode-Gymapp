@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { aiReport, aiReportFilename, summaryPrompt } from '../aireport.js';
 import { validatePlan } from '../formats.js';
+import { getHistory, suggestSets } from '../progression.js';
+import { sessionSummary } from '../stats.js';
 
 const raw = () => JSON.parse(readFileSync(new URL('../demo-plan.json', import.meta.url)));
 const plan = () => validatePlan(raw()).plan;
@@ -107,7 +109,7 @@ const done = (days, sets, extra = {}) => {
     note: extra.note ?? '', plannedSets: sets.length, sets,
   };
   return {
-    id: `id-${days}`, startedAt: start, endedAt: start, routineId: 'interne-routine', routineName: 'Ganzkörper',
+    id: `id-${days}`, startedAt: start, endedAt: start, routineId: 'demo-lang', routineName: 'Ganzkörper',
     planName: 'Mein Geheimplan', bodyweight: extra.bodyweight ?? null, blocks: [{ slots: [{ setCount: null, entry }] }],
   };
 };
@@ -147,14 +149,48 @@ test('summaryPrompt: stagnation as in the evaluation', () => {
   assert.ok(prompt([40, 33, 26, 19, 0].map((d) => done(d, [set(30, 10)]))).includes('· stagniert'));
 });
 
-test('summaryPrompt: neither body weight nor notes, whatever they are', () => {
+test('summaryPrompt: neither the body weight nor anything holding it, and no notes', () => {
   for (const loadType of ['bodyweight', 'assisted', 'external']) {
     const p = plan();
     p.exercises[0].loadType = loadType;
-    const make = (weights, note) => [14, 7, 0].map((d, i) =>
-      done(d, [set(10, 8 + i), set(10, 8)], { loadType, bodyweight: weights[i], note }));
-    const text = prompt(make([60, 60, 60], ''), 'id-0', p);
-    assert.equal(prompt(make([95, 82.5, 71], 'Knie zwickt'), 'id-0', p), text);
-    assert.equal(prompt(make([null, null, null], 'x'), 'id-0', p), text);
+    const make = (bodyweight) => [14, 7, 0].map((d, i) =>
+      done(d, [set(10, 8 + i), set(10, 8)], { loadType, bodyweight, note: 'Knie zwickt' }));
+    const text = prompt(make(83.7), 'id-0', p);
+    // The weight itself, with 10 kg added or taken off, and as volume or 1RM.
+    assert.doesNotMatch(text, /83[,.]7|93[,.]7|73[,.]7|Knie zwickt|Volumen|1RM/);
+    const kilos = [...text.split('## Training:')[1].matchAll(/([\d,]+) kg/g)].map((m) => Number(m[1].replace(',', '.')));
+    assert.ok(kilos.every((kg) => kg <= 15), `only added weights: ${kilos}`);
+    if (loadType === 'external') {
+      for (const other of [null, 60, 130.7]) assert.equal(prompt(make(other), 'id-0', p), text);
+    }
   }
+});
+
+test('summaryPrompt: records and suggestion as the app has them for this body weight', () => {
+  const p = plan();
+  const [exercise] = p.exercises;
+  exercise.loadType = 'bodyweight';
+  const make = (bodyweight, last) => [done(7, [set(20, 1), set(0, 12)], { loadType: 'bodyweight', bodyweight }),
+    done(0, last, { loadType: 'bodyweight', bodyweight })];
+  // Five with 20 kg beat twelve without only for a light person.
+  for (const bodyweight of [130.7, 60]) {
+    const sessions = make(bodyweight, [set(20, 5)]);
+    const records = sessionSummary(sessions, 'id-0').exercises[0].records;
+    assert.equal(records.length > 0, bodyweight === 60);
+    assert.equal(prompt(sessions, 'id-0', p).includes('· neue Bestleistung'), records.length > 0);
+  }
+  const sessions = make(130.7, [set(0, 12), set(0, 12), set(0, 12)]);
+  const suggested = (bodyweight) => suggestSets(exercise, getHistory(sessions, exercise.id),
+    { bodyweight, now: sessions[1].startedAt }).map((s) => `KG + ${String(s.weight).replace('.', ',')} kg × ${s.value}`).join(', ');
+  assert.notEqual(suggested(130.7), suggested(null)); // null: the assumed body weight
+  assert.ok(prompt(sessions, 'id-0', p).includes(`Vorschlag für das nächste Mal: ${suggested(130.7)}\n`));
+});
+
+test('summaryPrompt: „Plan“ only where a change could be accepted', () => {
+  const three = [14, 7, 0].map((d) => done(d, [set(30, 10)]));
+  const line = /\nPlan: \d/;
+  assert.match(prompt(three), line);
+  assert.doesNotMatch(prompt(three.slice(1)), line, 'two trainings');
+  assert.doesNotMatch(prompt(three.map((s) => ({ ...s, routineId: 'weg' }))), line, 'routine not in the plan');
+  assert.match(prompt(three), /immer none\./);
 });

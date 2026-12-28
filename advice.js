@@ -44,6 +44,21 @@ const trained = (session, id) => entriesOf(session)
   .some((e) => e.exerciseId === id && e.sets.some((s) => s.type === 'work' && s.done));
 
 /**
+ * The place of an exercise whose plan may be changed after a training: that training's routine still has it,
+ * counted the same way, and it has been done often enough. Null otherwise.
+ * @param {Plan | null} plan
+ * @param {Session[]} upTo oldest first, ending with that training
+ * @param {string} exerciseId
+ */
+export function changeable(plan, upTo, exerciseId) {
+  const session = upTo.at(-1);
+  const at = placeOf(plan, session.routineId, exerciseId);
+  const entry = entriesOf(session).find((e) => e.exerciseId === exerciseId);
+  return at && entry?.metric === at.exercise.metric
+    && upTo.filter((s) => trained(s, exerciseId)).length >= MIN_TRAININGS ? at : null;
+}
+
+/**
  * The advised change as it is kept, or null if anything about it does not hold.
  * @param {any} raw as answered: { kind, exercise: number in the prompt, value, to }
  * @param {{ plan: Plan | null, sessions: Session[] }} data
@@ -57,11 +72,8 @@ export function checkChange(raw, { plan, sessions }, sessionId) {
   const { kind, exercise: number, value, to } = raw ?? {};
   if (!session || !['sets', 'rest', 'range'].includes(kind) || !Number.isInteger(number) || !Number.isInteger(value)) return null;
   const exerciseId = exerciseIds(session)[number - 1];
-  const at = exerciseId && placeOf(plan, session.routineId, exerciseId);
+  const at = exerciseId && changeable(plan, sorted.slice(0, index + 1), exerciseId);
   if (!at) return null;
-  const entry = entriesOf(session).find((e) => e.exerciseId === exerciseId);
-  if (entry.metric !== at.exercise.metric) return null;
-  if (sorted.slice(0, index + 1).filter((s) => trained(s, exerciseId)).length < MIN_TRAININGS) return null;
 
   const now = current(kind, at);
   let change = { exerciseId, kind, value };
