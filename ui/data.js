@@ -98,12 +98,12 @@ function testResult(app) {
   const test = testState();
   const session = test && !test.busy && app.state.sessions.find((s) => s.id === test.id);
   let content = null;
-  if (test?.busy) content = h('p', { class: 'muted' }, 'Das kann bis zu zwei Minuten dauern.');
+  if (test?.busy) content = h('p', { class: 'muted ai-progress' }, test.line);
   else if (test?.error) {
     content = [
       h('p', { class: 'field-error' }, test.error),
       // So that a screenshot tells what happened.
-      test.tried?.length > 0 && h('p', { class: 'muted' },
+      test.tried?.length > 0 && h('p', { class: 'muted tried' },
         `Versucht: ${test.tried.map(({ name, result }) => `${name}: ${result}`).join(' · ')}`),
     ];
   } else if (test?.model && !session) {
@@ -132,13 +132,13 @@ function aiGroup(app) {
       app.saveAi({ ...app.state.ai, on: value });
     }, rowIcon('ai')),
     on && keyRow(app),
-    on && row(test?.busy ? 'Wird getestet …' : 'Mit letztem Training testen', () => testKey(app),
+    on && row(test?.busy ? 'Wird getestet …' : 'Mit letztem Training testen', testKey,
       { icon: 'test', disabled: !key || badKey() || !!test?.busy, busy: !!test?.busy }),
     on && testResult(app),
     on && row('Anleitung zum Schlüssel', keyGuide, { icon: 'guide', leads: true }),
   ];
   const notes = on ? [
-    'Gesendet werden Übungen, Sätze, Gewichte, Wiederholungen und RIR dieses Trainings und der letzten Male, aber weder Körpergewicht noch Notizen. In der kostenlosen Stufe darf Google Eingaben je nach Land zum Verbessern seiner Produkte nutzen, auch Menschen können sie dann lesen.',
+    'Gesendet werden Übungen, Sätze, Gewichte, Wiederholungen und RIR dieses Trainings und der letzten Male, aber weder Körpergewicht noch Notizen. In der kostenlosen Stufe darf Google Eingaben je nach Land zum Verbessern seiner Produkte nutzen, auch Menschen können sie dann lesen. Bis die Antwort da ist, höchstens aber einen Tag, liegt die Anfrage bei Google. Danach löscht die App sie dort.',
     'Der Schlüssel bleibt auf diesem Gerät und kommt in keine Sicherung.',
   ] : ['Eine KI von Google fasst jedes Training in drei Punkten zusammen: was gut lief, was auffällt und was beim nächsten Mal zählt. Kostenlos mit eigenem Schlüssel.'];
   return group('ai', 'KI-Zusammenfassung', rows, ...notes);

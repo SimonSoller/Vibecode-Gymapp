@@ -100,6 +100,9 @@ export const saveBackupSnooze = (iso) => writeKey('backupSnoozedUntil', iso);
 // The switch of the AI summary and the user's key for it.
 export const getAi = () => readKey('ai');
 export const saveAi = (ai) => writeKey('ai', ai);
+// What is under way with Google for it.
+export const getAiJobs = () => readKey('aiJobs');
+export const saveAiJobs = (jobs) => writeKey('aiJobs', jobs);
 
 export async function clearActive() {
   await run('kv', 'readwrite', (tx) => { tx.objectStore('kv').delete('active'); });

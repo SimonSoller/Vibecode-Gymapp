@@ -34,7 +34,7 @@ Rest:
 - `ui/` views: `home`, `workout`, `stats`, `history`, `data` (settings), `plan` (editor)
 - `ui/` shared: `dom` (h, patch, dialogs, holding a button), `motion` (every scripted animation), `parts`
   (set fields, wording), `actions` (import, backup, new plan), `picker`, `chart`, `figure` + `body` (path
-  data), `share`, `timer`, `ai` (when a summary is asked for, and what is known of it)
+  data), `share`, `timer`, `ai` (the jobs of the summaries: when to ask which model, and fetching the answer)
 
 Imports: `app.js` imports views, shared and pure modules. Views import shared and pure modules, never
 another view. Shared `ui/` modules never import views. Pure modules import only pure modules.
@@ -43,14 +43,16 @@ another view. Shared `ui/` modules never import views. Pure modules import only 
 
 A **plan** has exercises and routines (blocks of slots; several slots are a superset). A **session** has
 blocks of slots, each with one **entry** (exercise name, load type etc. copied from the plan) and its sets.
-The running workout is `{ session, askRir }` (the flag is in no file). A finished one may carry the AI summary
-(`session.ai`). `state.ai` (switch and key) is of this device only. History hangs on the exercise id. Shapes: `types.js`.
+The running workout is `{ session, askRir, steps }` (the last two are in no file). A finished one may carry the AI summary
+(`session.ai`). `state.ai` (switch and key) and `state.aiJobs` (what is under way with Google) are of this device only.
+History hangs on the exercise id. Shapes: `types.js`.
 
 ## Rules that are easy to break
 
 - Every change to a finished session replaces the `state.sessions` array. Statistics, records and lists are
   cached by its identity and results are shared: do not change them.
 - Every write goes through `write()` in `app.js`, so that a failure is shown.
+- Every change to the running workout goes through `app.persist()`, which also lets `ui/ai.js` see the last tick.
 - Every change to the running workout goes through `changed()` in `ui/workout.js` (or calls `dropToastAction()`),
   or an older „Rückgängig“ would overwrite it.
 - Which block of the running workout is open is derived (`openIndex`: `ui.shown`, a finished block opened by
@@ -87,7 +89,9 @@ The running workout is `{ session, askRir }` (the flag is in no file). A finishe
 - Every new file of the app goes into the precache list in `sw.js`.
 - Texts shown to the user are German.
 - The user's key for Google goes only into the `x-goog-api-key` header: never into a file, an address, an error text
-  or the console. The summary prompt holds no body weight and no notes. Switched off, not one request is made.
+  or the console. The summary prompt holds no body weight and no notes. Switched off, nothing is asked any more; only
+  what is still at Google is taken off it. Every request counts against a free quota of 20 per model and day: keep the
+  limits, look for an answer before asking anew, never Flash-Lite, never the header `Api-Revision`.
   Whatever removes or replaces trainings calls `forgetAi()` first, or a late answer would bring them back.
 - Real plans and training data never enter the repository. Tests use invented numbers only.
 - Import formats stay backwards compatible: older plans (warm-ups as lists), backups and history files must

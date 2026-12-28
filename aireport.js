@@ -1,6 +1,6 @@
 // The texts for an AI. The one to share: task, explanations, evaluation, recent trainings and plan. The one behind
 // the summary of a training: that training alone, without anything about the person. Pure.
-import { changeable } from './advice.js';
+import { changeable, placeOf } from './advice.js';
 import { localDate, planToJson, two } from './formats.js';
 import { formatNumber, formatSet } from './logic.js';
 import { MUSCLES, musclesOf, weeklySets } from './muscles.js';
@@ -179,8 +179,8 @@ const SUMMARY_TASK = `Du bist ein erfahrener Krafttrainer und fasst mir mein Tra
 - strong: was am besten lief, vor allem neue Bestleistungen und Fortschritte gegenüber dem letzten Mal.
 - watch: was Aufmerksamkeit braucht, zum Beispiel eine Übung, die seit mehreren Trainings nicht vorankommt, ein Rückgang oder ausgelassene Sätze. Gibt es nichts, sag das ehrlich und erfinde nichts.
 - next: das Wichtigste für das nächste Mal. Nenne Gewichte und Wiederholungen dafür nur so, wie sie unter „Vorschlag für das nächste Mal“ stehen. Rate dort zu keiner Änderung am Plan, die nicht in change steht.
-- change: höchstens eine Änderung am Trainingsplan, die zu next gehört: Anzahl der Arbeitssätze (sets), Pause in Sekunden (rest) oder Wiederholungsbereich (range). Nur für Übungen, bei denen eine Zeile „Plan“ steht; steht nirgends eine, immer none. Nur wenn mehrere Trainings klar dafür sprechen, zum Beispiel wenn eine Übung seit drei Trainings nicht vorankommt oder die Wiederholungen von Satz zu Satz stark einbrechen. Meistens ist keine Änderung nötig: dann kind none. Gewichte gehören nicht hierher, die passt die App selbst an. Wenn es eine Änderung gibt, beschreibt next genau sie, mit denselben Zahlen.
-Nutze nur, was in den Daten steht. Keine Vermutungen über Schlaf, Ernährung, Gesundheit oder Technik. Schreib jeden Punkt über etwas anderes und die Namen der Übungen unverändert.`;
+- change: höchstens eine Änderung am Trainingsplan, die zu next gehört. kind ist sets (Arbeitssätze), rest (Pause) oder range (Wiederholungsbereich), sonst none. exercise ist die Nummer der Übung. value ist immer der neue Wert: bei sets die neue Anzahl, genau 1 mehr oder weniger als im Plan; bei rest die neue Pause in Sekunden, höchstens 60 mehr oder weniger; bei range die neue Untergrenze, mit to als neuer Obergrenze, beide höchstens 5 Wiederholungen oder 15 Sekunden anders als jetzt. Nur für Übungen, bei denen eine Zeile „Plan“ steht; steht nirgends eine, immer none. Nur wenn mehrere Trainings klar dafür sprechen, zum Beispiel wenn eine Übung seit drei Trainings nicht vorankommt oder die Wiederholungen von Satz zu Satz stark einbrechen. Meistens ist keine Änderung nötig: dann kind none. Gewichte gehören nicht hierher, die passt die App selbst an. Wenn es eine Änderung gibt, beschreibt next genau sie, mit denselben Zahlen.
+Nutze nur, was in den Daten steht. Als neue Bestleistung zählen nur Übungen, in deren Überschrift „neue Bestleistung“ steht. Schreib „alle Übungen“ nur, wenn es für jede einzelne stimmt. Keine Vermutungen über Schlaf, Ernährung, Gesundheit oder Technik. Schreib jeden Punkt über etwas anderes und die Namen der Übungen unverändert.`;
 
 // Calendar days from one training to a later one.
 function daysBefore(earlier, later) {
@@ -239,8 +239,11 @@ export function summaryPrompt({ plan, sessions }, sessionId) {
       return sets.length ? [`- ${daysBefore(s.startedAt, session.startedAt)}: ${sets.join(', ')}`] : [];
     }).slice(0, EARLIER);
     const exercise = plan?.exercises.find((e) => e.id === id);
+    // As many sets as the next workout will have: it takes them from the plan, not from this training.
+    const planned = placeOf(plan, session.routineId, id);
+    const setCount = planned ? planned.slot.setCount : slots[0].setCount;
     const next = exercise && exercise.metric === entry.metric && exercise.loadType === entry.loadType
-      ? suggestSets(exercise, getHistory(upTo, id), { setCount: slots[0].setCount, bodyweight, now: session.startedAt })
+      ? suggestSets(exercise, getHistory(upTo, id), { setCount, bodyweight, now: session.startedAt })
       : null;
     return [
       '',

@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { aiReport, aiReportFilename, summaryPrompt } from '../aireport.js';
+import { checkChange } from '../advice.js';
 import { validatePlan } from '../formats.js';
+import { createSession } from '../logic.js';
 import { getHistory, suggestSets } from '../progression.js';
 import { sessionSummary } from '../stats.js';
 
@@ -193,4 +195,35 @@ test('summaryPrompt: „Plan“ only where a change could be accepted', () => {
   assert.doesNotMatch(prompt(three.slice(1)), line, 'two trainings');
   assert.doesNotMatch(prompt(three.map((s) => ({ ...s, routineId: 'weg' }))), line, 'routine not in the plan');
   assert.match(prompt(three), /immer none\./);
+});
+
+test('summaryPrompt: a change formed as the task says is one the app accepts', () => {
+  const sessions = [14, 7, 0].map((d) => done(d, [set(30, 10), set(30, 10), set(30, 10)]));
+  const p = plan();
+  const text = prompt(sessions, 'id-0', p);
+  for (const words of ['exercise ist die Nummer der Übung', 'value ist immer der neue Wert', 'genau 1 mehr oder weniger',
+    'höchstens 60 mehr oder weniger', 'die neue Untergrenze, mit to als neuer Obergrenze']) assert.ok(text.includes(words), words);
+  // What the model reads: the number of the exercise and its values in the plan.
+  const exercise = Number(text.match(/\n### (\d+)\. /)[1]);
+  const [sets, from, to, rest] = text.match(/\nPlan: (\d+) Arbeitssätze, (\d+)–(\d+) Wdh, Pause (\d+) s/).slice(1).map(Number);
+  const changes = [
+    { kind: 'sets', value: sets + 1 }, { kind: 'sets', value: sets - 1 },
+    { kind: 'rest', value: rest + 60 }, { kind: 'rest', value: rest - 60 },
+    { kind: 'range', value: from + 2, to: to + 2 },
+  ];
+  for (const change of changes) {
+    const kept = checkChange({ exercise, ...change }, { plan: p, sessions }, 'id-0');
+    assert.deepEqual(kept, { exerciseId: KNEE.id, ...change }, change.kind);
+  }
+});
+
+test('summaryPrompt: as many suggested sets as the routine gives the next workout', () => {
+  const sessions = [7, 0].map((d) => ({ ...done(d, [set(30, 10), set(30, 10), set(30, 10)]), routineId: 'demo-kurz' }));
+  const p = plan();
+  const suggested = (text) => text.match(/\nVorschlag für das nächste Mal: (.*)\n/)[1].split(', ').length;
+  const next = createSession(p, 'demo-kurz', sessions, { id: 'next', now: NOW.toISOString() });
+  const { entry } = next.blocks.flatMap((b) => b.slots).find((s) => s.entry.exerciseId === KNEE.id);
+  assert.equal(entry.sets.filter((s) => s.type === 'work').length, 2, 'the routine has two');
+  assert.equal(suggested(prompt(sessions, 'id-0', p)), 2);
+  assert.equal(suggested(prompt(sessions.map((s) => ({ ...s, routineId: 'weg' })), 'id-0', p)), 3, 'no place in the plan');
 });

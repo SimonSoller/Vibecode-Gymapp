@@ -369,3 +369,9 @@ test('summaries of slots and routines', () => {
   assert.equal(P.routineText(plan, 'training'), '2 Übungen · ca. 20 Min.');
   assert.equal(P.routineText(P.removeSlot(plan, 'training', 1, 0), 'training'), '1 Übung · ca. 10 Min.');
 });
+
+test('the weight steps offered hold the present one', () => {
+  assert.deepEqual(P.stepChoices(2.5), [1, 1.25, 2, 2.5, 5, 10]);
+  assert.deepEqual(P.stepChoices(null), [1, 1.25, 2, 2.5, 5, 10]);
+  assert.deepEqual(P.stepChoices(1.5), [1, 1.25, 1.5, 2, 2.5, 5, 10]);
+});

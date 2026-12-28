@@ -131,17 +131,21 @@ export function longList(data, attrs, items, row) {
  * `ok: null` leaves only `cancel`.
  * @param {{ title: string, text?: string, items?: string[], content?: Node | Node[],
  *   actions?: { label: string, primary?: boolean, onclick?: () => void, href?: string }[], ok?: string | null,
- *   cancel?: string | null, danger?: boolean }} options
+ *   cancel?: string | null, danger?: boolean, accept?: () => boolean }} options `accept` can keep the dialog open
  * @returns {Promise<boolean>} whether `ok` was tapped
  */
-export function dialog({ title, text, items, content, actions = [], ok = 'OK', cancel = 'Abbrechen', danger = false }) {
+export function dialog({ title, text, items, content, actions = [], ok = 'OK', cancel = 'Abbrechen', danger = false, accept }) {
   return new Promise((resolve) => {
     let result = false;
     const confirm = ok && h('button', {
       type: 'button',
       class: `btn ${danger ? 'danger' : 'primary'}`,
       disabled: danger,
-      onclick: () => { result = true; el.close(); },
+      onclick: () => {
+        if (accept && !accept()) return;
+        result = true;
+        el.close();
+      },
     }, ok);
     const el = h('dialog', { 'aria-labelledby': 'dialog-title' },
       // Focused first, so that a long dialog opens at its top.
@@ -168,11 +172,15 @@ export function dialog({ title, text, items, content, actions = [], ok = 'OK', c
 /**
  * A dialog with one large button per action {label, run, danger, disabled, hint}; false entries are
  * ignored. `note` is a line under the title. run() is called within the tap, so that it may switch apps or open a file picker.
+ * `choices` {label, pressed, run} are small buttons above them, three to a row.
  */
-export function menu({ title, note, actions }) {
+export function menu({ title, note, choices, actions }) {
   const el = h('dialog', { class: 'menu', 'aria-labelledby': 'menu-title' },
     h('h2', { id: 'menu-title', tabindex: '-1', autofocus: true }, title),
     note && h('p', { class: 'muted' }, note),
+    choices && h('div', { class: 'menu-choices' }, choices.map(({ label, pressed, run }) => h('button', {
+      type: 'button', class: 'btn', 'aria-pressed': String(pressed), onclick: () => { el.close(); run(); },
+    }, label))),
     actions.filter(Boolean).map(({ label, run, danger, disabled, hint }) => {
       const button = h('button', {
         type: 'button',

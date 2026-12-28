@@ -488,6 +488,10 @@ main > .workout-head {
 /* The capsule stays whole, only the sign fades. */
 .btn.step:disabled { opacity: 1; color: var(--ring); }
 @media (forced-colors: active) { .btn.step:disabled { color: GrayText; } }
+/* A small line under the name of the weight field. It is touched 44 px high, mostly upwards: below, the
+   buttons of a stepper that wrapped begin. */
+.btn.weight-step { display: block; position: relative; min-height: 0; margin: 2px 0 0; padding: 0; border: 0; font-size: .875rem; line-height: 1.4; text-align: left; }
+.weight-step::after { content: ''; position: absolute; top: -22px; right: 0; bottom: -4px; left: 0; }
 
 .set-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
 /* Where the chips leave too little room, the button takes a line of its own. */
@@ -622,6 +626,8 @@ dd .num { font-size: 1.25rem; }
 .ai-wait span + span::before { width: 65%; }
 .ai [role="status"]:empty { margin: 0; }
 .ai [role="status"].field-error { margin: 8px 0; font-size: .9375rem; }
+/* Who is at work on it, small like the foot. */
+.ai .ai-progress { margin: 12px 0 0; font-size: .875rem; }
 .ai-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin-top: 8px; font-size: .8125rem; }
 .ai-foot .btn { margin-left: auto; padding-inline: 4px; font-size: .9375rem; }
 .ai > .btn.quiet:last-child { padding-inline: 0; }
@@ -911,6 +917,10 @@ dialog.leaving:not(.sheet):not(.picker) { top: 0; right: 0; bottom: 0; left: 0; 
 
 /* Menu and exercise picker */
 .menu .btn small { display: block; font-weight: 400; }
+.menu-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.menu-choices .btn { min-height: 3.125rem; padding-inline: 4px; font-size: min(1em, 5.5vw); white-space: nowrap; }
+.menu-choices .btn[aria-pressed="true"] { background: var(--tint-on); color: var(--accent); }
+@media (forced-colors: active) { .menu-choices .btn[aria-pressed="true"] { outline: 2px solid; outline-offset: -3px; } }
 dialog.picker { height: min(85vh, 40rem); padding: 0; overflow: hidden; }
 dialog.picker[open] { display: flex; flex-direction: column; }
 @media (max-width: 600px) {
@@ -997,6 +1007,7 @@ fieldset.group { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 .rows > .test-result:empty { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .test-result p:last-child { margin-bottom: 0; }
 .test-result .field-error { margin-top: 0; }
+.test-result .ai-progress, .test-result .tried { font-size: .875rem; } /* as the error */
 .test-result .ai-points p { margin: 0; }
 .rows > div { padding-block: 10px; }
 /* Hairlines between rows, from where the text starts. */

@@ -1,5 +1,5 @@
 // The plan editor on the data tab: plan, routine and exercise. Every valid change is saved at once.
-import { formatNumber, parseNumber } from '../logic.js';
+import { formatNumber, readNumber } from '../logic.js';
 import * as P from '../plan.js';
 import { sharePlan } from './actions.js';
 import { h, dialog, menu, showError, toast } from './dom.js';
@@ -126,11 +126,8 @@ function stepper(app, { key, label, value, min, max, whole = true, step = 1, app
     inputmode: whole ? 'numeric' : 'decimal',
     onfocus: (e) => e.target.select(),
     apply: (text) => {
-      const n = parseNumber(text);
-      if (n === null || n < min || n > max || (whole && !Number.isInteger(n))) {
-        return `Bitte eine ${whole ? 'ganze ' : ''}Zahl von ${formatNumber(min)} bis ${formatNumber(max)} eingeben.`;
-      }
-      return apply(n) || null;
+      const { value: n, error: why } = readNumber(text, { min, max, whole });
+      return why ?? (apply(n) || null);
     },
   });
   return stepperRow(key, label, change(down, -1, 'verringern'), field, change(up, 1, 'erhöhen'), error);
@@ -397,7 +394,7 @@ function exerciseView(app, exercise, routine) {
             onclick: () => update({ weights: null, weightStep: exercise.weightStep ?? (weights[1] - weights[0] || 2.5) }),
           }, 'Durch festen Gewichtsschritt ersetzen'))
         : stepper(app, {
-          key: field('step'), label: 'Gewichtsschritt (kg)', value: exercise.weightStep, min: 0.01, max: P.LIMITS.weightStep,
+          key: field('step'), label: 'Gewichtsschritt (kg)', value: exercise.weightStep, min: P.MIN_STEP, max: P.LIMITS.weightStep,
           whole: false, placeholder: '-',
           down: STEPS.findLast((w) => w < exercise.weightStep) ?? null,
           up: STEPS.find((w) => w > (exercise.weightStep ?? 0)) ?? null,

@@ -479,3 +479,27 @@ test('a backup holds the running workout without the flag for the RIR', () => {
   const file = createBackup({ plan: null, sessions: [], active: { session: session('s', 1, []), askRir: true } }, 'x');
   assert.deepEqual(Object.keys(file.active), ['session']);
 });
+
+test('readNumber: a value within the limits or what is wrong with it', () => {
+  const limits = { min: 0.01, max: 500, whole: false };
+  assert.deepEqual(L.readNumber(' 1,75 ', limits), { value: 1.75 });
+  for (const text of ['', '0', '501', 'x']) {
+    assert.deepEqual(L.readNumber(text, limits), { error: 'Bitte eine Zahl von 0,01 bis 500 eingeben.' }, text);
+  }
+  assert.deepEqual(L.readNumber('1,5', { min: 1, max: 9 }), { error: 'Bitte eine ganze Zahl von 1 bis 9 eingeben.' });
+});
+
+test('resuggest: open suggestions follow the exercise, values and done sets stay, and it can be undone', () => {
+  const e = ex();
+  const done = { type: 'work', weight: 100, value: 12, rir: null, done: true };
+  const before = session('a', 1, [entry('x', [done, done, done])]);
+  const running = L.createEntry(e, null, [before], { now: '2030-01-03T18:00:00.000Z' });
+  running.sets[0].done = true;
+  running.sets[2].value = 5;
+  const sets = structuredClone(running.sets);
+  const undo = L.resuggest([running], { ...e, weightStep: 5 }, [before], { startedAt: '2030-01-03T18:00:00.000Z' });
+  assert.deepEqual(running.sets.map((s) => s.suggestion.weight), [102.5, 105, 105]);
+  assert.deepEqual(running.sets.map((s) => [s.weight, s.value]), sets.map((s) => [s.weight, s.value]));
+  undo();
+  assert.deepEqual(running.sets, sets);
+});
