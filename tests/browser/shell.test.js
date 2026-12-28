@@ -1,6 +1,8 @@
-// The floating bars: their geometry, the room the page leaves for them, and the titles at the top.
+// The frame of the app: the floating bars, the room the page leaves for them, the titles at the top, no zoom.
 import assert from 'node:assert/strict';
-import { appTest, daysAgo, demoPlan, onBoth, training } from './helpers.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { appTest, daysAgo, demoPlan, onBoth, ROOT, training } from './helpers.js';
 
 const sessions = () => Array.from({ length: 8 }, (_, i) => training({
   id: `s${i}`, date: daysAgo(3 * i + 2), done: { 'demo-kniebeuge': [[30, 8]], 'demo-liegestuetz': [[0, 12]] },
@@ -127,4 +129,89 @@ appTest('a large heading gives way to a small title in a bar at the top', async 
   await app.start('Ganzkörper (kurz)');
   await scroll(9999);
   assert.equal(await bar.isVisible(), false, 'the workout has its own header');
+});
+
+/**
+ * Touches the screen with fingers that move from one place to another: `from` and `to` list a point per
+ * finger. Real touch events, so that the browser applies touch-action to them.
+ */
+async function touch(app, from, to) {
+  const cdp = await app.context.newCDPSession(app.page);
+  const send = (type, step) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: step === null ? [] : from
+    .map(([x, y], id) => ({ id, x: x + (to[id][0] - x) * step, y: y + (to[id][1] - y) * step })) });
+  await send('touchStart', 0);
+  for (let i = 1; i <= 10; i += 1) {
+    await send('touchMove', i / 10);
+    await app.page.waitForTimeout(16);
+  }
+  await send('touchEnd', null);
+  await app.page.waitForTimeout(300);
+  await cdp.detach();
+}
+
+/** Two fingers move apart on the middle of an element. */
+async function pinch(app, target) {
+  await app.tapsCount();
+  const { x, y, width, height } = await target.boundingBox();
+  const [cx, cy] = [x + width / 2, y + height / 2];
+  await touch(app, [[cx - 20, cy], [cx + 20, cy]], [[cx - 120, cy], [cx + 120, cy]]);
+  return app.page.evaluate(() => visualViewport.scale);
+}
+
+async function nothingZooms(app) {
+  await app.seed({ sessions: sessions() });
+  const tabs = app.page.getByRole('navigation', { name: 'Bereiche' });
+  assert.equal(await pinch(app, app.main()), 1, 'start');
+  assert.equal(await pinch(app, tabs), 1, 'tab bar');
+  await app.start('Ganzkörper (lang)');
+  await app.main().evaluate((main) => { main.scrollTop = 300; });
+  assert.equal(await pinch(app, app.main()), 1, 'scrolled workout');
+  await app.main().evaluate((main) => { main.scrollTop = 0; });
+  assert.equal(await pinch(app, app.main().getByRole('button', { name: /abhaken$/ }).first()), 1, 'button');
+  await app.click('Beenden');
+  assert.equal(await pinch(app, app.dialog()), 1, 'dialog');
+}
+
+// Either of the two is enough here; iOS needs touch-action.
+onBoth('two fingers do not zoom into the app', nothingZooms);
+
+onBoth('two fingers do not zoom where the viewport tag does not count', { load: false }, async (app) => {
+  const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+  const open = html.replace(', maximum-scale=1, user-scalable=no', '');
+  assert.notEqual(open, html);
+  app.server.overrides.set('index.html', open);
+  try {
+    await app.load();
+    await nothingZooms(app);
+  } finally {
+    app.server.overrides.delete('index.html');
+  }
+});
+
+appTest('one finger still scrolls the page and drags along a chart', async (app) => {
+  await app.page.setViewportSize({ width: 390, height: 500 });
+  await app.seed({ sessions: sessions() });
+  await app.tab('Auswertung');
+  await app.button(/^Kniebeuge /).click();
+  await app.tapsCount();
+  await touch(app, [[200, 350]], [[200, 150]]);
+  assert.ok(await app.scrollTop() > 100, 'swiping up scrolls');
+  const chart = app.main().getByRole('img').first();
+  await chart.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await chart.evaluate((el) => {
+    window.__drag = [];
+    for (const type of ['pointermove', 'pointercancel']) el.addEventListener(type, () => window.__drag.push(type));
+  });
+  const { x, y, width, height } = await chart.boundingBox();
+  await touch(app, [[x + 30, y + height / 2]], [[x + width - 30, y + height / 2]]);
+  const drag = await app.page.evaluate(() => window.__drag);
+  assert.ok(drag.length >= 8 && !drag.includes('pointercancel'), `the chart keeps the finger: ${drag}`);
+});
+
+appTest('the event of iOS for two fingers is cancelled', async (app) => {
+  assert.equal(await app.page.evaluate(() => {
+    const event = new Event('gesturestart', { bubbles: true, cancelable: true });
+    document.querySelector('main').dispatchEvent(event);
+    return event.defaultPrevented;
+  }), true);
 });

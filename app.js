@@ -413,6 +413,8 @@ async function start() {
   main.addEventListener('scroll', () => showBarTitle(main), { passive: true });
   // iOS Safari shows :active, the pressed look of buttons, only with a touch listener on the page.
   document.addEventListener('touchstart', () => {}, { passive: true });
+  // No zooming: where iOS overlooks touch-action, this stops its own event for two fingers.
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
   nav.start();
   window.addEventListener('popstate', (e) => nav.pop(e.state));
   updateRest(); // its bar takes room from the page

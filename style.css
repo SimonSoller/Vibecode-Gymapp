@@ -128,6 +128,10 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
+/* No zooming, neither by two fingers nor by a double tap; iOS does not take this from the viewport tag. On
+   everything, not only the page: what scrolls by itself may start over. Without specificity, see .chart. */
+* { touch-action: pan-x pan-y; }
+
 /* The page itself never scrolls, only <main>. The bottom bar is part of the layout instead of
    position: fixed, because iOS misplaces fixed bars in installed apps depending on page length. */
 html, body { height: 100vh; height: 100dvh; overflow: hidden; }
@@ -188,7 +192,7 @@ small { font-size: .9375rem; }
 }
 
 button, input, textarea { font: inherit; color: inherit; font-variant-numeric: tabular-nums; }
-button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:disabled { opacity: .35; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -612,7 +616,7 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 .muscle-choice small { flex: none; }
 
 .figure { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 12px; text-align: center; color: var(--muted); font-size: .8125rem; }
-.figure.tappable { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.figure.tappable { cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 .figure.small { max-width: 14rem; margin: 8px auto 4px; }
 .figure svg { display: block; width: 100%; height: auto; }
 .figure .outline { fill: none; stroke: var(--figure-line); stroke-width: 3; }
