@@ -266,16 +266,19 @@ const explainRir = () => dialog({
   cancel: 'Schließen',
 });
 
+/** The three answers to how many repetitions were left; `pick` gets the value tapped and the event. */
+export const rirButtons = (set, pick) => RIR.map(([value, text]) => h('button', {
+  type: 'button',
+  class: 'btn chip',
+  'aria-label': `RIR ${text}`,
+  'aria-pressed': String(set.rir === value),
+  onclick: (e) => pick(value, e),
+}, text));
+
 export function rirChips(set, onChange) {
   return h('div', { class: 'rir', role: 'group', 'aria-label': 'RIR, Wiederholungen in Reserve', 'data-key': 'rir' },
     h('button', {
       type: 'button', class: 'btn quiet rir-help', 'aria-label': 'RIR erklären', 'aria-haspopup': 'dialog', onclick: explainRir,
     }, 'RIR', h('span', { class: 'help-mark', 'aria-hidden': 'true' }, '?')),
-    h('div', { class: 'rir-chips' }, RIR.map(([value, text]) => h('button', {
-      type: 'button',
-      class: 'btn chip',
-      'aria-label': `RIR ${text}`,
-      'aria-pressed': String(set.rir === value),
-      onclick: () => { set.rir = set.rir === value ? null : value; onChange(); },
-    }, text))));
+    h('div', { class: 'rir-chips' }, rirButtons(set, (value) => { set.rir = set.rir === value ? null : value; onChange(); })));
 }

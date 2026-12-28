@@ -96,7 +96,10 @@
  * @property {{ slots: SessionSlot[] }[]} blocks
  */
 
-/** @typedef {{ session: Session }} Active The running workout. */
+/**
+ * The running workout. `askRir`: it has started to ask for the RIR at each tick; not part of any file.
+ * @typedef {{ session: Session, askRir?: boolean }} Active
+ */
 
 /**
  * @typedef {object} HistoryEntry The done work sets of one exercise in one session (see getHistory).

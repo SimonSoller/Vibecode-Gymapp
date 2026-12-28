@@ -6,6 +6,7 @@ import {
 import { DAY, dropOwnMarks, entriesOf, lastBodyweight, sortedByStart } from './sessions.js';
 import { bodyweightShare, effectiveLoad } from './stats.js';
 
+/** @typedef {import('./types.js').Active} Active */
 /** @typedef {import('./types.js').Entry} Entry */
 /** @typedef {import('./types.js').Exercise} Exercise */
 /** @typedef {import('./types.js').Plan} Plan */
@@ -289,6 +290,26 @@ export function backupDue(sessions, lastBackup, snoozedUntil, nowMs) {
 export function countDoneSets(session) {
   const work = entriesOf(session).flatMap((e) => e.sets).filter((s) => s.type === 'work');
   return { done: work.filter((s) => s.done).length, total: work.length };
+}
+
+// The done work sets in the order of the workout: block by block, a superset round by round.
+function doneWork({ blocks }) {
+  return blocks.flatMap(({ slots }) => {
+    const lists = slots.map(({ entry }) => entry.sets.filter((s) => s.type === 'work'));
+    const rounds = Math.max(...lists.map((list) => list.length));
+    return Array.from({ length: rounds }, (_, i) => lists.map((list) => list[i])).flat();
+  }).filter((s) => s?.done);
+}
+
+/**
+ * Whether the running workout asks for the RIR when `set` is ticked off: once it has (`askRir`), or else if
+ * the first two other done work sets have one.
+ * @param {Active} active @param {WorkoutSet} set
+ */
+export function asksRir(active, set) {
+  if (active.askRir) return true;
+  const others = doneWork(active.session).filter((s) => s !== set).slice(0, 2);
+  return others.length === 2 && others.every((s) => s.rir !== null);
 }
 
 /** The part of a rest of `total` ms that is left, from 1 to 0; 0 without a known total. */

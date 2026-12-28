@@ -40,7 +40,7 @@ another view. Shared `ui/` modules never import views. Pure modules import only 
 
 A **plan** has exercises and routines (blocks of slots; several slots are a superset). A **session** has
 blocks of slots, each with one **entry** (exercise name, load type etc. copied from the plan) and its sets.
-The running workout is `{ session }`. History hangs on the exercise id. Shapes: `types.js`.
+The running workout is `{ session, askRir }` (the flag is in no file). History hangs on the exercise id. Shapes: `types.js`.
 
 ## Rules that are easy to break
 

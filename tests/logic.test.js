@@ -448,3 +448,34 @@ test('workoutSecondsLeft: the time since the last tick comes off, at most the ne
   for (const set of [a.sets[1], a.sets[2], b.sets[0], b.sets[1]]) set.done = true;
   assert.equal(L.workoutSecondsLeft(session, 10), 0);
 });
+
+test('asksRir: from the third tick on, once the first two done work sets have a RIR', () => {
+  const set = (rir, done = true, type = 'work') => ({ type, weight: 20, value: 8, rir, done });
+  const running = (...exercises) => ({ session: session('s', 1, exercises.map((sets) => entry('x', sets))) });
+  const third = set(null);
+  assert.equal(L.asksRir(running([third]), third), false, 'none before');
+  assert.equal(L.asksRir(running([set(1), third]), third), false, 'one before');
+  assert.equal(L.asksRir(running([set(1), set(0), third]), third), true);
+  assert.equal(L.asksRir(running([set(1), set(null), third]), third), false, 'the second without one');
+  assert.equal(L.asksRir(running([set(1), set(0, false), third]), third), false, 'not done');
+  assert.equal(L.asksRir(running([set(1), set(2), third, set(null)]), set(null)), true, 'only the first two count');
+  // The set just ticked is not one of the two, even with its RIR entered before.
+  const entered = set(2);
+  assert.equal(L.asksRir(running([set(1), entered]), entered), false);
+  assert.equal(L.asksRir(running([set(null, true, 'warmup'), set(1), set(null, false, 'warmup'), set(0), third]), third), true,
+    'warm-ups do not count');
+  // Further down first: the order is that of the workout, not of the ticks.
+  assert.equal(L.asksRir(running([third], [set(1), set(1)]), third), true);
+  assert.equal(L.asksRir(running([set(null), third], [set(1), set(1)]), third), false, 'an earlier one without');
+  // A superset goes round by round: the first of each exercise, then the second of each.
+  const superset = (a, b) => ({ session: session('s', 1, [], { blocks: [{ slots: [a, b].map((sets) => ({ entry: entry('x', sets) })) }] }) });
+  assert.equal(L.asksRir(superset([set(1), set(null)], [set(0), third]), third), true);
+  assert.equal(L.asksRir(superset([set(1), set(0)], [set(null), third]), third), false);
+  // Once it has asked, it goes on.
+  assert.equal(L.asksRir({ ...running([third]), askRir: true }, third), true);
+});
+
+test('a backup holds the running workout without the flag for the RIR', () => {
+  const file = createBackup({ plan: null, sessions: [], active: { session: session('s', 1, []), askRir: true } }, 'x');
+  assert.deepEqual(Object.keys(file.active), ['session']);
+});

@@ -144,7 +144,8 @@ html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 
 body {
   /* What the floating bars take of the lower edge, see #bottom. */
   --below: max(var(--safe-bottom), 10px);
-  --bar-space: calc(var(--tabs-height) + var(--below) + 16px);
+  --ask: 0px; /* the question for the RIR, see ui/workout.js */
+  --bar-space: calc(var(--tabs-height) + var(--ask) + var(--below) + 16px);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -155,7 +156,8 @@ body {
   background: var(--bg);
   overflow-wrap: anywhere;
 }
-body.resting { --bar-space: calc(var(--tabs-height) + var(--rest-height) + var(--below) + 24px); }
+body.resting { --bar-space: calc(var(--tabs-height) + var(--rest-height) + var(--ask) + var(--below) + 24px); }
+body.asking { --ask: calc(var(--rest-height) + 8px); }
 
 main {
   flex: 1;
@@ -674,15 +676,15 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 }
 /* Beside and below the capsules the page fades out. */
 #bottom::before { content: ''; position: absolute; top: -12px; right: 0; bottom: 0; left: 0; background: linear-gradient(to top, var(--bg) calc(var(--below) + 6px), transparent); }
-#rest, #tabs, #toast.visible, .btn.back { background: var(--glass-solid); box-shadow: inset 0 0 0 1px var(--glass-line), var(--shadow); }
+#ask, #rest, #tabs, #toast.visible, .btn.back { background: var(--glass-solid); box-shadow: inset 0 0 0 1px var(--glass-line), var(--shadow); }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  #rest, #tabs, #toast.visible, .btn.back { background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+  #ask, #rest, #tabs, #toast.visible, .btn.back { background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  #rest, #tabs, #toast.visible, .btn.back { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  #ask, #rest, #tabs, #toast.visible, .btn.back { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 /* Forced colours drop shadows and tints; the capsules keep an edge. */
-@media (forced-colors: active) { #rest, #tabs, #toast.visible, .btn.back { outline: 1px solid; outline-offset: -1px; } }
+@media (forced-colors: active) { #ask, #rest, #tabs, #toast.visible, .btn.back { outline: 1px solid; outline-offset: -1px; } }
 #rest {
   position: relative;
   display: flex;
@@ -706,6 +708,30 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 #rest.over .rest-bar { display: none; }
 /* On its way out: the page already has the room, the capsule slides away behind the tabs. */
 #rest.leaving[hidden] { position: absolute; right: max(var(--side), var(--safe-right)); bottom: 100%; left: max(var(--side), var(--safe-left)); display: flex !important; pointer-events: none; }
+/* The question for the RIR, above the rest timer. */
+#ask {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--rest-height);
+  margin-bottom: 8px;
+  padding: 0 5px 0 16px;
+  border-radius: calc(var(--rest-height) / 2);
+  font-weight: 600;
+  pointer-events: auto;
+}
+#ask[hidden] { display: none; }
+/* The label shrinks before it is cut: the number of the set has to stay. */
+#ask > span { flex: 1; min-width: 0; overflow: hidden; font-size: min(1em, 4.4vw); white-space: nowrap; text-overflow: ellipsis; }
+#ask .rir-chips .btn { width: 52px; min-width: 0; min-height: 48px; padding: 0; }
+#ask .ask-close { flex: none; width: 44px; min-width: 44px; padding: 0; border: 0; color: var(--muted); font-size: 1.5rem; }
+/* On its way out, where it was; the rest timer leaves from below it. */
+#ask.leaving[hidden] { position: absolute; right: max(var(--side), var(--safe-right)); bottom: var(--from); left: max(var(--side), var(--safe-left)); display: flex !important; pointer-events: none; }
+body.asking #rest.leaving[hidden] { bottom: calc(var(--below) + var(--tabs-height)); }
+@media (max-width: 359px) {
+  #ask { gap: 4px; padding-left: 12px; font-size: .9375rem; }
+  #ask .rir-chips .btn { width: 48px; }
+}
 #tabs {
   position: relative;
   z-index: 1;
