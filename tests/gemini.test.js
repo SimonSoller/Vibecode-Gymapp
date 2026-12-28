@@ -87,23 +87,101 @@ test('askGemini: the best model, the key in its header only', async () => {
   assert.equal(body.generationConfig.responseMimeType, 'application/json');
   assert.deepEqual(body.generationConfig.responseSchema.required, ['strong', 'watch', 'next', 'change']);
   assert.deepEqual(body.generationConfig.responseSchema.properties.change.required, ['kind']);
-  assert.equal(body.generationConfig.maxOutputTokens, 8192);
-  assert.ok(!('temperature' in body.generationConfig) && !('thinkingConfig' in body.generationConfig));
+  assert.equal(body.generationConfig.maxOutputTokens, 32768);
+  assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingLevel: 'LOW' });
+  assert.ok(!('temperature' in body.generationConfig));
 });
 
 test('askGemini: the next model after a failure of one, at most four', async () => {
-  const failures = [[429, {}], [404, {}], [400, { error: { status: 'INVALID_ARGUMENT' } }], [503, 'oops'], [200, {}], [200, 'oops']];
+  const failures = [[429, {}], [404, {}], [503, 'oops'], [200, {}], [200, 'oops']];
   for (const failure of failures) {
     const { fetch } = google({ generate: (n) => (n === 0 ? reply(...failure) : good()) });
     assert.equal((await askGemini('test-key', 'x', { fetch })).model, 'GEMINI-4-FLASH');
   }
-  for (const [status, expected] of [[429, 'quota'], [500, 'busy']]) {
+  for (const [status, expected, requests] of [[429, 'quota', 4], [404, 'busy', 4], [500, 'overloaded', 8]]) {
     const { calls, fetch } = google({ generate: () => reply(status, {}) });
-    await kind(askGemini('test-key', 'x', { fetch }), expected);
-    assert.equal(calls.length, 5);
+    await kind(askGemini('test-key', 'x', { fetch, pause: 0 }), expected);
+    assert.equal(calls.length, requests + 1);
   }
-  const mixed = google({ generate: (n) => reply(n ? 429 : 500, {}) });
-  await kind(askGemini('test-key', 'x', { fetch: mixed.fetch }), 'busy');
+});
+
+const models = (calls) => calls.slice(1).map((c) => c.url.match(/models\/(.*):/)[1]);
+const thinks = (call) => 'thinkingConfig' in JSON.parse(call.init.body).generationConfig;
+const failure = (promise) => promise.then(() => assert.fail('answered'), (error) => error);
+
+test('askGemini: a model that refuses the request is asked again without the thinking level', async () => {
+  const { calls, fetch } = google({ generate: (n) => (n === 0 ? reply(400, {}) : good()) });
+  assert.equal((await askGemini('test-key', 'x', { fetch })).model, 'GEMINI-5-FLASH');
+  assert.deepEqual(models(calls), ['gemini-5-flash', 'gemini-5-flash']);
+  assert.deepEqual(calls.slice(1).map(thinks), [true, false]);
+
+  const refused = google({ generate: () => reply(400, {}) });
+  const error = await failure(askGemini('test-key', 'x', { fetch: refused.fetch }));
+  assert.equal(error.kind, 'busy');
+  assert.deepEqual(refused.calls.slice(1).map(thinks), [true, false, true, false, true, false, true, false]);
+  assert.equal(error.tried.length, 8);
+  assert.deepEqual(error.tried[0], { name: 'GEMINI-5-FLASH', result: 'abgelehnt (400)' });
+});
+
+test('askGemini: overloaded models are asked once more after the others, the refused without thinking', async () => {
+  const answers = [() => reply(400, {}), () => reply(503, {}), () => reply(429, {}), () => reply(502, {}), () => reply(404, {}), good];
+  const { calls, fetch } = google({ generate: (n) => answers[n]() });
+  assert.equal((await askGemini('test-key', 'x', { fetch, pause: 1 })).model, 'GEMINI-5-FLASH');
+  assert.deepEqual(models(calls), ['gemini-5-flash', 'gemini-5-flash', 'gemini-4-flash', 'gemini-3-flash',
+    'gemini-2.5-flash', 'gemini-5-flash']);
+  assert.ok(!thinks(calls.at(-1)));
+
+  const once = google({ generate: () => reply(503, {}) });
+  await kind(askGemini('test-key', 'x', { fetch: once.fetch, again: false }), 'overloaded');
+  assert.equal(once.calls.length, 5);
+});
+
+test('askGemini: what was tried, in our own words, and the failure that helps most', async () => {
+  const secret = { error: { message: 'test-key at https://example.invalid' } };
+  const answers = [
+    () => reply(429, secret), () => reply(200, { candidates: [{ finishReason: 'MAX_TOKENS', content: {} }] }),
+    () => reply(503, secret), () => reply(200, answer('no json')), () => reply(503, secret),
+  ];
+  const { fetch } = google({ generate: (n) => answers[n]() });
+  const error = await failure(askGemini('test-key', 'geheime Frage', { fetch, pause: 0 }));
+  assert.equal(error.kind, 'overloaded');
+  assert.deepEqual(error.tried.map((t) => t.result), ['kein freies Kontingent (429)', 'Antwort unvollständig',
+    'überlastet (503)', 'Antwort unbrauchbar', 'überlastet (503)']);
+  assert.doesNotMatch(JSON.stringify(error.tried), /test-key|https|geheime/);
+  for (const [statuses, expected] of [[[429, 404], 'quota'], [[404, 429], 'quota'], [[404, 404], 'busy']]) {
+    const mixed = google({ generate: (n) => reply(statuses[n % 2], {}) });
+    await kind(askGemini('test-key', 'x', { fetch: mixed.fetch }), expected);
+  }
+  const refused = await failure(askGemini('test-key', 'x', { fetch: google({ generate: () => reply(403, {}) }).fetch }));
+  assert.deepEqual([refused.kind, refused.tried[0].result], ['key', 'abgelehnt (403)']);
+});
+
+test('askGemini: no request once the time for all is up, and none reaches beyond it', async () => {
+  let time = 0;
+  const slow = google({ generate: () => { time += 40000; return reply(503, {}); } });
+  const error = await failure(askGemini('test-key', 'x', { fetch: slow.fetch, now: () => time, pause: 0 }));
+  assert.equal(error.kind, 'overloaded');
+  assert.equal(slow.calls.length, 4, 'at 0, 40 and 80 s');
+
+  const hanging = google({
+    generate: (_, { signal }) => new Promise((done, fail) => signal.addEventListener('abort', () => fail(new Error()))),
+  });
+  const late = await failure(askGemini('test-key', 'x', { fetch: hanging.fetch, timeout: 10000, total: 30 }));
+  assert.equal(late.kind, 'timeout');
+  assert.equal(hanging.calls.length, 2);
+  assert.deepEqual(late.tried, [{ name: 'GEMINI-5-FLASH', result: 'keine Antwort nach 1 s' }]);
+});
+
+test('askGemini: the wait before the second round ends with the signal', async () => {
+  const controller = new AbortController();
+  const { calls, fetch } = google({
+    generate: (n) => {
+      if (n === 3) setTimeout(() => controller.abort(), 5);
+      return reply(503, {});
+    },
+  });
+  await kind(askGemini('test-key', 'x', { fetch, signal: controller.signal, pause: 90000 }), 'aborted');
+  assert.equal(calls.length, 5);
 });
 
 test('askGemini: what no other model can help with stops at once', async () => {
@@ -124,7 +202,7 @@ test('askGemini: what no other model can help with stops at once', async () => {
 
 test('askGemini: a list that is no use', async () => {
   for (const [status, body, expected] of [
-    [500, {}, 'busy'], [429, {}, 'quota'], [200, 'oops', 'busy'], [200, { models: 'x' }, 'busy'],
+    [500, {}, 'overloaded'], [404, {}, 'busy'], [429, {}, 'quota'], [200, 'oops', 'busy'], [200, { models: 'x' }, 'busy'],
     [200, { models: [model('gemini-9-pro')] }, 'model'],
   ]) {
     await kind(askGemini('test-key', 'x', { fetch: google({ list: () => reply(status, body) }).fetch }), expected);

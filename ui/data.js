@@ -98,8 +98,15 @@ function testResult(app) {
   const test = testState();
   const session = test && !test.busy && app.state.sessions.find((s) => s.id === test.id);
   let content = null;
-  if (test?.error) content = h('p', { class: 'field-error' }, test.error);
-  else if (test?.model && !session) {
+  if (test?.busy) content = h('p', { class: 'muted' }, 'Das kann bis zu zwei Minuten dauern.');
+  else if (test?.error) {
+    content = [
+      h('p', { class: 'field-error' }, test.error),
+      // So that a screenshot tells what happened.
+      test.tried?.length > 0 && h('p', { class: 'muted' },
+        `Versucht: ${test.tried.map(({ name, result }) => `${name}: ${result}`).join(' · ')}`),
+    ];
+  } else if (test?.model && !session) {
     content = [
       h('p', null, `Funktioniert mit ${test.model}.`),
       h('p', { class: 'muted' }, 'Nach deinem ersten Training erscheinen hier die drei Punkte.'),

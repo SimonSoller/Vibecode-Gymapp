@@ -4,7 +4,7 @@ import { library } from './plan.js';
 import { compact, createNav, knownEditor, sameView } from './nav.js';
 import { DAY, newestFirst } from './sessions.js';
 import { exerciseStats } from './stats.js';
-import { patch, fillLists, showError, hideError, dismissDialog, holdSteps } from './ui/dom.js';
+import { patch, fillLists, showError, hideError, dismissDialog, holdSteps, trackInput } from './ui/dom.js';
 import { enterScreen, settleTexts } from './ui/motion.js';
 import { renderHome } from './ui/home.js';
 import { elapsedText, leaveWorkout, renderWorkout, showCurrentBlock, showRemaining } from './ui/workout.js';
@@ -427,6 +427,7 @@ async function start() {
   };
   for (const type of ['pointerdown', 'mousedown', 'click']) main.addEventListener(type, settle, true);
   holdSteps();
+  trackInput();
   main.addEventListener('scroll', () => showBarTitle(main), { passive: true });
   // iOS Safari shows :active, the pressed look of buttons, only with a touch listener on the page.
   document.addEventListener('touchstart', () => {}, { passive: true });
