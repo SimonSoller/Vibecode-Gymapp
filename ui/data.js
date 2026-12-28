@@ -181,8 +181,8 @@ export function renderData(app) {
       row('Timer testen (10 s)', () => startRest(10), { icon: 'timer' }),
       isIos && row('Anleitung zum Einrichten', guide, { icon: 'guide', leads: true }),
     ], isIos
-      ? 'Nach jedem Arbeitssatz startet der Timer des iPhones. Dafür brauchst du einmalig einen Kurzbefehl.'
-      : 'Nach jedem Arbeitssatz läuft die Pause unten in der App, am Ende vibriert das Gerät. Lass die App dabei offen: Im Hintergrund oder bei gesperrtem Bildschirm vibriert es nicht.'),
+      ? 'Nach jedem Arbeitssatz außer dem letzten einer Übung startet der Timer des iPhones. Dafür brauchst du einmalig einen Kurzbefehl.'
+      : 'Nach jedem Arbeitssatz außer dem letzten einer Übung läuft die Pause unten in der App, am Ende vibriert das Gerät. Lass die App dabei offen: Im Hintergrund oder bei gesperrtem Bildschirm vibriert es nicht.'),
     group('delete', 'Löschen', [
       row('Alle Trainings löschen', () => deleteAllSessions(app), { danger: true, disabled: empty }),
     ]),

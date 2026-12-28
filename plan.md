@@ -75,10 +75,10 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 
 ### Pausentimer
 - **iPhone:** läuft über den Timer des Systems, denn eine Web-App kann dort weder vibrieren noch sich bei gesperrtem Bildschirm melden.
-- Beim Abhaken eines Arbeitssatzes startet die App den Kurzbefehl „Pausentimer“ und übergibt die Pause der Übung in Sekunden. Nach dem letzten Satz startet kein Timer.
+- Beim Abhaken eines Arbeitssatzes startet die App den Kurzbefehl „Pausentimer“ und übergibt die Pause der Übung in Sekunden. Nach dem letzten Satz einer Übung (im Supersatz: des ganzen Supersatzes) startet kein Timer, und ein noch laufender endet damit; ausgelassene Aufwärmsätze zählen dabei nicht, ein früher ausgelassener Arbeitssatz schon.
 - Den Kurzbefehl legt man einmal selbst an. Unter „Einstellungen“ stehen ein Testknopf und „Anleitung zum Einrichten“: sechs Schritte, Hilfe bei Fehlern und ein Knopf, der einen leeren Kurzbefehl öffnet (`shortcuts://create-shortcut`). Ohne den Kurzbefehl meldet iOS nach jedem Satz einen Fehler.
 - iOS wechselt dabei zur Kurzbefehle-App. Einen laufenden Timer kann die App nicht anhalten.
-- **Android und andere:** Countdown über der Tab-Leiste mit einem Balken, der abläuft, am Ende Vibration und Hinweis. Das klappt nur bei geöffneter App und eingeschaltetem Bildschirm.
+- **Android und andere:** Nach denselben Sätzen wie auf dem iPhone ein Countdown über der Tab-Leiste mit einem Balken, der abläuft, am Ende Vibration und Hinweis. Das klappt nur bei geöffneter App und eingeschaltetem Bildschirm.
 - Im Training bleibt der Bildschirm per Wake Lock an, soweit das System es unterstützt.
 
 ### Auswertung

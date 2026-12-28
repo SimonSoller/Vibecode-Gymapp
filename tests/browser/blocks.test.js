@@ -456,18 +456,25 @@ appTest('with reduced motion blocks change at once and end in the same place', a
   near(await belowHeader(app, KNEE), 8, 'the finished row');
 });
 
-appTest('iPhone: a folded block draws its tick when the app is seen again', { device: IPHONE }, async (app) => {
-  await start(app);
-  await app.check(KNEE, 'Satz 1');
-  await app.check(KNEE, 'Satz 2');
-  await still(app);
-  const played = await app.page.evaluate(() => {
-    document.dispatchEvent(new Event('visibilitychange'));
-    return document.getAnimations().filter((a) => ['tick', 'pop'].includes(a.id))
-      .map((a) => `${a.id} ${a.effect.target.closest('.mark') ? 'mark' : 'elsewhere'}`).sort();
+appTest('iPhone: a tick draws when the app is seen again, the last one of a block at once: no app switch there',
+  { device: IPHONE }, async (app) => {
+    await start(app);
+    await app.check(KNEE, 'Satz 1');
+    await still(app);
+    assert.deepEqual(await app.page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      return document.getAnimations().filter((a) => ['tick', 'pop'].includes(a.id))
+        .map((a) => `${a.id} ${a.effect.target.closest('.mark') ? 'mark' : 'row'}`).sort();
+    }), ['pop row', 'tick row']);
+    await still(app);
+    await app.tapsCount();
+    const played = await app.button('Satz 2 abhaken', app.exercise(KNEE)).evaluate((button) => {
+      button.click();
+      return document.getAnimations().filter((a) => ['tick', 'pop'].includes(a.id))
+        .map((a) => `${a.id} ${a.effect.target.closest('.mark') ? 'mark' : 'row'}`).sort();
+    });
+    assert.deepEqual(played, ['pop mark', 'tick mark']);
   });
-  assert.deepEqual(played, ['pop mark', 'tick mark']);
-});
 
 const remaining = async (app) => (await app.page.locator('#remaining').textContent()).replace(/\u00a0/g, ' ');
 

@@ -206,7 +206,7 @@ function showCheck(app, pos, set, delay) {
 function toggleDone(app, pos) {
   const { entry } = slotAt(app, pos);
   const set = entry.sets[pos.i];
-  const { active, ui } = app.state;
+  const { ui } = app.state;
   let rest = false;
   moveOn(app, () => {
     set.done = !set.done;
@@ -215,10 +215,9 @@ function toggleDone(app, pos) {
     ui.shown = null;
     ui.next = set.done ? nextAfter(app, pos) : pos;
     changed(app);
-    const { done, total } = countDoneSets(active.session);
-    // No rest after warmups or after the last set of the workout.
-    // Must run directly in the tap: iOS ignores app switches requested later, e.g. after saving.
-    rest = set.done && set.type === 'work' && entry.restSeconds > 0 && done < total;
+    // No rest after warm-ups, nor after the last set of an exercise or superset: the way to the next one is rest
+    // enough. Must run directly in the tap: iOS ignores app switches requested later, e.g. after saving.
+    rest = set.done && set.type === 'work' && entry.restSeconds > 0 && !!nextIn(blocksOf(app)[pos.b], pos.b);
     if (rest) startRest(entry.restSeconds);
     else stopRest();
   }, set.done ? null : '.set.next');
