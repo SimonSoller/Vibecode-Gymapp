@@ -26,6 +26,7 @@ const LOOK = { soon: 5000, later: 15000, until: 120000 }; // how often a running
 const AGAIN_AFTER = 30 * 60000; // before the app tries again by itself
 const AGAIN_TIMES = 2;
 const EARLY_AFTER = 10000; // after the last tick, unless the question for its RIR is dealt with before
+const EARLY_ASKING = 60000; // after the last tick at the latest, while that question is open
 const TEST_ID = 'test'; // the job of a test without a training
 const TEST = 'Das ist ein Test. Schreib in strong, watch und next jeweils nur „ok“.';
 
@@ -36,7 +37,7 @@ const live = new Map();
 const errors = new Map(); // session id -> { message, tried } of the last failure
 // The test in the settings: { id of the training used, busy, error, tried, model }.
 let test = null;
-// The last tick, waiting to be sent: { id, timer, models }.
+// The last tick, waiting to be sent: { id, at, timer, models }.
 let pending = null;
 
 export const canSummarize = ({ ai }) => ai.on && ai.key !== '';
@@ -79,8 +80,9 @@ function waiting(id) {
     return `${names} ${asked.length > 1 ? 'arbeiten' : 'arbeitet'} daran. Das kann ein paar Minuten dauern. ${stay}`;
   }
   const { requests } = entry.job;
-  if (!requests.length || requests.some(running)) return 'Wird an Google geschickt …';
-  return 'Google ist gerade überlastet. Die App fragt gleich noch einmal.';
+  if (!requests.length || requests.some(running) || requests.at(-1).next === 'again') return 'Wird an Google geschickt …';
+  const why = requests.some((r) => r.kind === 'overloaded') ? 'Google ist gerade überlastet.' : 'Keine Antwort von Google.';
+  return `${why} Die App fragt gleich noch einmal.`;
 }
 
 const shows = ({ state }, id) => state.tab === 'history' && state.ui.historyId === id;
@@ -203,21 +205,24 @@ async function advance(entry) {
   const { key } = app.state.ai;
   const options = { signal: entry.controller.signal };
   entry.offline = false;
+  // An answer that is waited for may arrive during any await: then nothing more is to be done.
+  const over = () => !current(entry) || !!job.answer;
   try {
     if (!job.models) {
       const models = await listModels(key, options);
-      if (!current(entry)) return;
+      if (over()) return;
       job.models = models;
       save();
     }
     for (const r of job.requests.filter(running)) {
       if (r.id) {
         const { points, failure } = await checkAnswer(key, r.id, options);
-        if (!current(entry)) return;
+        if (over()) return;
         if (points) return win(entry, r, points);
         if (failure) note(r, failure);
       } else if (!entry.pending.has(r)) {
-        note(r, LOST); // the app was closed while it waited for Google
+        // The app was closed while it waited for Google; without a fallback it may be asked again at once.
+        note(r, LOST, r.fallback ? undefined : 'again');
       }
     }
     // After a day Google has nothing left of it, and nobody waits any more.
@@ -226,34 +231,42 @@ async function advance(entry) {
     const stale = job.early && print(promptFor(entry.id)) !== job.print;
     for (const model of job.models) {
       if (stale || due(job, model) > Date.now()) continue;
+      // Asking at once again is only for a page that is there.
+      if (lastOf(job, model)?.next === 'again' && document.visibilityState !== 'visible') continue;
       await ask(entry, model);
-      if (!current(entry)) return;
+      if (over()) return;
     }
     if (!job.requests.some(running) && job.models.every((m) => due(job, m) === Infinity)) fail(entry);
   } catch (error) {
-    if (!current(entry)) return;
+    if (over()) return;
     if (error.kind === 'offline') entry.offline = true;
     else fail(entry, error);
   }
 }
 
+const lastOf = (job, model) => job.requests.filter((r) => r.model === model.id).at(-1);
+
 // When this model is to be asked next, or Infinity.
 function due(job, model) {
   const own = job.requests.filter((r) => r.model === model.id);
-  const last = own.at(-1);
+  const last = lastOf(job, model);
   if (!last) {
     const standard = job.models[0];
     if (model === standard) return 0;
-    const failed = job.requests.some((r) => r.model === standard.id && !running(r));
+    // A request lost while the page was away does not call for the stand-in, unless it was the last try.
+    const tries = job.requests.filter((r) => r.model === standard.id);
+    const failed = tries.some((r) => !running(r) && (r.next !== 'again' || tries.length >= MAX_REQUESTS));
     return failed ? 0 : job.at + STAND_IN_AFTER;
   }
   // Only what may pass is asked again.
   if (!['overloaded', 'lost'].includes(last.kind) || own.length >= MAX_REQUESTS) return Infinity;
-  return last.ended + RETRY_AFTER[own.length - 1];
+  return last.next === 'again' ? last.ended : last.ended + RETRY_AFTER[own.length - 1];
 }
 
-function note(r, { kind, result }) {
-  Object.assign(r, { kind, result, ended: Date.now() });
+// `next`: how to go on after a start without an answer, see ask().
+function note(r, { kind, result }, next) {
+  const said = r.why ? `ohne Hintergrund (${r.why}), ${result}` : result;
+  Object.assign(r, { kind, result: said, ended: Date.now(), ...(next && { next }) });
   save();
 }
 
@@ -261,6 +274,10 @@ async function ask(entry, model) {
   const { job } = entry;
   const { key } = app.state.ai;
   const prompt = promptFor(entry.id);
+  // A browser that cannot keep a request alive must still get the later ones through.
+  const keepalive = !!job.early && !job.requests.length;
+  // Once the background has not worked for this model, it is waited for.
+  const before = job.requests.find((r) => r.model === model.id && (r.why || r.next === 'wait'));
   // Written before it is sent, so that it counts even if the app is closed meanwhile.
   const request = { model: model.id, name: model.name, at: Date.now(), id: null };
   job.requests.push(request);
@@ -272,27 +289,48 @@ async function ask(entry, model) {
     job.requests.splice(job.requests.indexOf(request), 1);
     save();
   };
+  const fallBack = (why) => {
+    Object.assign(request, { fallback: true, why });
+    save();
+    show(entry);
+    waitFor(entry, request, key, prompt); // not awaited: it takes minutes
+  };
+  if (before) return fallBack(before.why ?? LOST.result);
+  let hidden = document.visibilityState !== 'visible';
+  const watch = () => { hidden ||= document.visibilityState !== 'visible'; };
+  document.addEventListener('visibilitychange', watch);
   let started;
   try {
     // No signal: a request that is cut off may be kept by Google, and then nobody could take it off.
-    started = await startAnswer(key, model.id, prompt, { keepalive: !!job.early });
+    started = await startAnswer(key, model.id, prompt, { keepalive });
   } catch (error) {
-    if (!current(entry)) return;
-    forget(); // no connection, or refused as a whole: it does not count
-    throw error;
+    if (!current(entry) || job.answer) return;
+    // Without a connection, or with only the answer lost? The list of models costs no quota and tells.
+    const offline = error.kind === 'offline' && await listModels(key, { signal: entry.controller.signal })
+      .then(() => false, (e) => ['offline', 'timeout', 'aborted'].includes(e.kind));
+    if (!current(entry) || job.answer) return;
+    if (error.kind !== 'offline' || offline) {
+      forget(); // never got there, or refused as a whole: it does not count
+      throw error;
+    }
+    started = { failure: LOST };
+  } finally {
+    document.removeEventListener('visibilitychange', watch);
   }
-  if (!current(entry)) {
+  if (!current(entry) || job.answer) {
     if (started.id) dropAnswer(key, started.id, true);
     return;
   }
-  if (started.fallback) {
-    request.fallback = true;
-    waitFor(entry, request, key, prompt); // not awaited: it takes minutes
-  } else {
-    entry.pending.delete(request);
-    if (started.failure) return note(request, started.failure);
-    request.id = started.id;
+  if (started.fallback) return fallBack(String(started.fallback));
+  entry.pending.delete(request);
+  if (started.failure === LOST) {
+    // It may have reached Google, so it counts. Gone while the page was away: once more at once. Otherwise the
+    // background does not work here.
+    if (hidden) entry.again = true;
+    return note(request, LOST, hidden ? 'again' : 'wait');
   }
+  if (started.failure) return note(request, started.failure);
+  request.id = started.id;
   save();
   show(entry);
 }
@@ -303,12 +341,12 @@ async function waitFor(entry, request, key, prompt) {
   try {
     outcome = await generateAnswer(key, request.model, prompt, { signal: entry.controller.signal });
   } catch (error) {
-    if (!current(entry)) return;
+    if (!current(entry) || entry.job.answer) return;
     entry.pending.delete(request);
     if (error.kind !== 'offline') return fail(entry, error);
     outcome = { failure: LOST };
   }
-  if (!current(entry)) return;
+  if (!current(entry) || entry.job.answer) return;
   entry.pending.delete(request);
   if (outcome.points) return win(entry, request, outcome.points);
   note(request, outcome.failure);
@@ -355,6 +393,8 @@ function fail(entry, error) {
   if (!(known instanceof GeminiError)) console.warn('Summary failed', known.name);
   const message = known instanceof GeminiError ? known.message : 'Die Zusammenfassung konnte nicht erstellt werden.';
   const tried = done.map(({ name, result }) => ({ name, result }));
+  // Without a request only the list of models can have said something.
+  if (!tried.length && known.result) tried.push({ name: 'Modellliste', result: known.result });
   end(entry);
   drop(app.state.ai.key, job.requests);
   if (id !== TEST_ID) {
@@ -411,12 +451,19 @@ export function watchWorkout() {
   if (!session) return cancelPending();
   if (pending?.id !== session.id) {
     cancelPending();
-    const waiting = { id: session.id, models: null, timer: setTimeout(sendEarly, EARLY_AFTER) };
+    const waiting = { id: session.id, at: Date.now(), models: null, timer: setTimeout(sendEarly, EARLY_AFTER) };
     pending = waiting;
     // Holds nothing of the training: with the list at hand, sending is one request, also as the screen locks.
     listModels(app.state.ai.key).then((models) => { waiting.models = models; }, () => {});
   }
   if (document.visibilityState !== 'visible') sendEarly();
+}
+
+/** The question for the RIR is open: its answer changes the text, so sending waits for it a while longer. */
+export function ratingAsked() {
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pending.timer = setTimeout(sendEarly, pending.at + EARLY_ASKING - Date.now());
 }
 
 /** The question for the RIR after a tick is answered or closed. */

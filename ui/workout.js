@@ -7,7 +7,7 @@ import { withExercise } from '../plan.js';
 import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
 import { DAY } from '../sessions.js';
 import { exerciseStats, recordFinder } from '../stats.js';
-import { ratingSettled } from './ai.js';
+import { ratingAsked, ratingSettled } from './ai.js';
 import { h, svg, dialog, dropToastAction, menu, toast } from './dom.js';
 import {
   animate, celebrate, glideBlocks, glideItems, glideName, glideRows, keepTexts, showBelowHead, wave,
@@ -315,6 +315,7 @@ function syncQuestion(app) {
     if (asked) ratingSettled();
     return;
   }
+  ratingAsked();
   const { set } = question;
   const { entry } = slotAt(app, place);
   const name = setName(entry, place.i);

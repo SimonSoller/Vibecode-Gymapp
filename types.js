@@ -113,9 +113,10 @@
 /**
  * One request to Google for a summary. `id`: of the interaction it runs as, to ask for its answer; null before
  * Google has taken it, and with `fallback`, a request that is waited for. Once it has ended: `ended` (ms),
- * `kind` of the failure and `result` in our own words.
- * @typedef {{ model: string, name: string, at: number, id: string | null, fallback?: boolean,
- *   ended?: number, kind?: string, result?: string }} AiRequest
+ * `kind` of the failure and `result` in our own words. `why`: what made it a fallback. `next`: after a start
+ * without an answer, ask `again` at once or `wait` for this model from then on.
+ * @typedef {{ model: string, name: string, at: number, id: string | null, fallback?: boolean, why?: string,
+ *   ended?: number, kind?: string, result?: string, next?: 'again' | 'wait' }} AiRequest
  */
 
 /**

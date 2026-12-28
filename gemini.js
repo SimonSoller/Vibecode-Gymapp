@@ -7,7 +7,8 @@
 // answer is therefore not fixed, and both known ones are read.
 
 export const BASE = 'https://generativelanguage.googleapis.com/v1beta';
-const TIMEOUT_MS = 30000; // for a request that only starts, asks or drops
+const TIMEOUT_MS = 30000; // for a request that only asks or drops
+const START_TIMEOUT_MS = 60000; // the free queue may already hold what is being started
 const GENERATE_TIMEOUT_MS = 170000; // for an answer that is waited for: Google takes that long
 const MAX_MODELS = 2; // the standard and one to stand in
 const MAX_POINT = 400;
@@ -37,16 +38,21 @@ export class GeminiError extends Error {
 }
 
 /**
- * Why one request to a model brought nothing: `kind` for what to do about it, `result` in our own words.
+ * Why one request to a model brought nothing: `kind` for what to do about it, `result` in our own words, with
+ * Google's status number or code word.
  * `lost`: it may have gone through, but its answer cannot be had.
  * @typedef {{ kind: 'overloaded' | 'quota' | 'lost' | 'busy', result: string }} Failure
  */
 
-const OVERLOADED = { kind: 'overloaded', result: 'überlastet' };
-const QUOTA = { kind: 'quota', result: 'Tageskontingent aufgebraucht' };
 export const LOST = { kind: 'lost', result: 'keine Antwort' };
-const UNUSABLE = { kind: 'busy', result: 'Antwort unbrauchbar' };
-const refused = (status) => ({ kind: 'busy', result: `abgelehnt (${status})` });
+const RESULTS = {
+  overloaded: 'überlastet', quota: 'Tageskontingent aufgebraucht', lost: LOST.result, busy: 'Antwort unbrauchbar',
+};
+// Of what Google says only a status number or a code word is passed on, never its messages.
+function failure(kind, code, result = RESULTS[kind]) {
+  const said = typeof code === 'number' || /^[a-z_]{1,40}$/i.test(code ?? '') ? ` (${String(code).toLowerCase()})` : '';
+  return { kind, result: result + said };
+}
 
 /** The one error to report for several failures: the one that helps most to say. @param {string[]} kinds */
 export function failureError(kinds) {
@@ -107,7 +113,7 @@ function tidy(value) {
 
 /** The three points in the text of an answer, with `change` still unchecked, or null without them. */
 export function parsePoints(text) {
-  const json = parseJson(text);
+  const json = parseJson(String(text).trim().replace(/^```(?:json)?|```$/gi, '')); // some put it in a fence
   const points = Object.fromEntries(POINTS.map((key) => [key, tidy(json?.[key])]));
   if (!POINTS.every((key) => points[key])) return null;
   return json.change?.kind && json.change.kind !== 'none' ? { ...points, change: json.change } : points;
@@ -170,8 +176,8 @@ function refusal({ status, body }) {
 
 // Of an HTTP status that is not fatal.
 const failureOf = (status) => {
-  if (status >= 500) return OVERLOADED;
-  return status === 429 ? QUOTA : refused(status);
+  if (status >= 500) return failure('overloaded', status);
+  return status === 429 ? failure('quota', status) : failure('busy', status, 'abgelehnt');
 };
 
 /**
@@ -180,7 +186,12 @@ const failureOf = (status) => {
  */
 export async function listModels(key, options) {
   const answer = await send(key, '/models?pageSize=1000', options);
-  if (!answer.ok) throw refusal(answer) ?? failureError([failureOf(answer.status).kind]);
+  if (!answer.ok) {
+    const fatal = refusal(answer);
+    if (fatal) throw fatal;
+    const { kind, result } = failureOf(answer.status);
+    throw Object.assign(failureError([kind]), { result });
+  }
   if (!Array.isArray(answer.body?.models)) throw new GeminiError('busy');
   const models = rankModels(answer.body.models).slice(0, MAX_MODELS);
   if (!models.length) throw new GeminiError('model');
@@ -206,14 +217,15 @@ const capitals = (schema) => ({
 });
 
 /**
- * Starts an answer in the background: {id} to ask for it later, {failure}, or {fallback: true} if this model
- * takes no such request and is to be asked by generateAnswer.
- * @returns {Promise<{ id?: string, failure?: Failure, fallback?: true }>}
+ * Starts an answer in the background: {id} to ask for it later, {failure} (LOST: no answer in time), or
+ * {fallback} with the status that says it cannot be done so and generateAnswer is to be asked.
+ * @returns {Promise<{ id?: string, failure?: Failure, fallback?: number }>}
  */
 export async function startAnswer(key, model, prompt, options) {
   let answer;
   try {
     answer = await send(key, '/interactions', {
+      timeout: START_TIMEOUT_MS,
       ...options,
       method: 'POST',
       body: {
@@ -231,10 +243,11 @@ export async function startAnswer(key, model, prompt, options) {
   if (!answer.ok) {
     const fatal = refusal(answer);
     if (fatal) throw fatal;
-    return answer.status === 400 || answer.status === 404 ? { fallback: true } : { failure: failureOf(answer.status) };
+    return [400, 404, 405, 501].includes(answer.status)
+      ? { fallback: answer.status } : { failure: failureOf(answer.status) };
   }
   const id = answer.body?.id;
-  return isId(id) ? { id } : { failure: UNUSABLE };
+  return isId(id) ? { id } : { fallback: answer.status };
 }
 
 // It goes into an address: nothing that could lead elsewhere.
@@ -244,11 +257,13 @@ const address = (id) => {
   return `/interactions/${id}`;
 };
 
-// Why an interaction failed, from its `errors`. Their words are Google's and are not passed on.
-function reason(errors) {
+// Why an interaction ended without an answer, from its `status` and `errors`.
+function reason(status, errors) {
   const said = list(errors).map((e) => `${e?.code} ${e?.message}`).join(' ').toLowerCase();
-  if (/resource_exhausted|quota|rate.?limit|too.many.requests|\b429\b/.test(said)) return QUOTA;
-  return /unavailable|deadline|internal|api_error|overloaded|\b50[0-9]\b/.test(said) ? OVERLOADED : UNUSABLE;
+  const code = list(errors).map((e) => e?.code).find((c) => /^[a-z_]{1,40}$/i.test(c ?? '')) ?? status;
+  if (/resource_exhausted|quota|rate.?limit|too.many.requests|\b429\b/.test(said)) return failure('quota', code);
+  const passing = /unavailable|deadline|internal|api_error|overloaded|\b50[0-9]\b/.test(said);
+  return failure(passing ? 'overloaded' : 'busy', code);
 }
 
 /**
@@ -266,14 +281,15 @@ export async function checkAnswer(key, id, options) {
   if (!answer.ok) {
     const fatal = refusal(answer);
     if (fatal) throw fatal;
-    if (answer.status === 404) return { failure: LOST };
-    return answer.status === 429 || answer.status >= 500 ? { waiting: true } : { failure: refused(answer.status) };
+    if (answer.status === 404) return { failure: failure('lost', 404) };
+    return answer.status === 429 || answer.status >= 500
+      ? { waiting: true } : { failure: failureOf(answer.status) };
   }
-  const status = answer.body?.status;
+  const status = String(answer.body?.status).toLowerCase();
   if (status === 'in_progress' || status === 'queued') return { waiting: true };
-  if (status !== 'completed') return { failure: reason(answer.body?.errors) };
+  if (status !== 'completed') return { failure: reason(status, answer.body?.errors) };
   const points = parsePoints(interactionText(answer.body));
-  return points ? { points } : { failure: UNUSABLE };
+  return points ? { points } : { failure: failure('busy', status) };
 }
 
 /** Takes an interaction off Google, cancelling it first if it still runs. As good as it goes: errors are ignored. */
@@ -314,6 +330,7 @@ export async function generateAnswer(key, model, prompt, options, thinking = tru
     if (answer.status === 400 && thinking) return generateAnswer(key, model, prompt, options, false);
     return { failure: failureOf(answer.status) };
   }
-  const points = parsePoints(texts(answer.body?.candidates?.[0]?.content?.parts));
-  return points ? { points } : { failure: UNUSABLE };
+  const candidate = answer.body?.candidates?.[0];
+  const points = parsePoints(texts(candidate?.content?.parts));
+  return points ? { points } : { failure: failure('busy', candidate?.finishReason) };
 }

@@ -119,12 +119,15 @@ test('startAnswer: a background interaction, asked for little thinking and a sch
 });
 
 test('startAnswer: refused, without a usable id, or not to be had', async () => {
-  for (const status of [400, 404]) assert.deepEqual(await start(google([status, {}]).fetch), { fallback: true });
-  assert.equal((await start(google([503, 'oops']).fetch)).failure.kind, 'overloaded');
-  assert.equal((await start(google([429, {}]).fetch)).failure.kind, 'quota');
-  for (const body of [{}, { id: '../models' }, { id: '..' }, { id: 'a/b' }, { id: 'a?key=1' }]) {
-    assert.equal((await start(google([200, body]).fetch)).failure.kind, 'busy', JSON.stringify(body));
+  for (const status of [400, 404, 405, 501]) {
+    assert.deepEqual(await start(google([status, {}]).fetch), { fallback: status });
   }
+  for (const body of [{}, { id: '../models' }, { id: '..' }, { id: 'a/b' }, { id: 'a?key=1' }, 'oops']) {
+    assert.deepEqual(await start(google([200, body]).fetch), { fallback: 200 }, JSON.stringify(body));
+  }
+  assert.deepEqual((await start(google([503, 'oops']).fetch)).failure, { kind: 'overloaded', result: 'überlastet (503)' });
+  assert.equal((await start(google([429, {}]).fetch)).failure.result, 'Tageskontingent aufgebraucht (429)');
+  assert.equal((await start(google([409, {}]).fetch)).failure.result, 'abgelehnt (409)');
   assert.equal((await start(google(hang).fetch, { timeout: 5 })).failure.kind, 'lost');
   await kind(start(google(lost).fetch), 'offline');
   await kind(start(google([403, {}]).fetch), 'key');
@@ -142,9 +145,13 @@ test('checkAnswer: waiting, done in both shapes, or failed', async () => {
     assert.equal(calls[0].url, `${BASE}/interactions/v1_abc`);
     clean(calls);
   }
-  for (const body of [{ status: 'completed' }, { status: 'incomplete', ...STEPS }, { status: 'cancelled' }, 'oops']) {
-    assert.equal((await check(google([200, body]).fetch)).failure.result, 'Antwort unbrauchbar');
-  }
+  assert.deepEqual(await check(google([200, { status: 'IN_PROGRESS' }]).fetch), { waiting: true });
+  const fenced = { status: 'COMPLETED', outputs: [{ type: 'text', text: '```json\n' + JSON_TEXT + '\n```' }] };
+  assert.deepEqual(await check(google([200, fenced]).fetch), { points });
+  for (const [body, said] of [
+    [{ status: 'completed' }, ' (completed)'], [{ status: 'incomplete', ...STEPS }, ' (incomplete)'],
+    [{ status: 'CANCELLED' }, ' (cancelled)'], ['oops', ' (undefined)'], [{ status: 'no, test-key' }, ''],
+  ]) assert.equal((await check(google([200, body]).fetch)).failure.result, `Antwort unbrauchbar${said}`);
   const errors = [
     ['RESOURCE_EXHAUSTED', 'quota'], ['quota_exceeded', 'quota'], ['rate_limit_exceeded', 'quota'], ['too_many_requests', 'quota'],
     ['UNAVAILABLE', 'overloaded'], ['DEADLINE_EXCEEDED', 'overloaded'], ['INTERNAL', 'overloaded'],
@@ -154,6 +161,7 @@ test('checkAnswer: waiting, done in both shapes, or failed', async () => {
     const body = { status: 'failed', errors: [{ code, message: 'test-key at https://example.invalid' }] };
     const { failure } = await check(google([200, body]).fetch);
     assert.equal(failure.kind, expected, code);
+    assert.ok(failure.result.endsWith(` (${code.toLowerCase()})`), failure.result);
     assert.doesNotMatch(failure.result, /test-key|https/);
   }
 });

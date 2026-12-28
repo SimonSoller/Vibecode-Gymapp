@@ -98,7 +98,7 @@ function testResult(app) {
   const test = testState();
   const session = test && !test.busy && app.state.sessions.find((s) => s.id === test.id);
   let content = null;
-  if (test?.busy) content = h('p', { class: 'muted' }, test.line);
+  if (test?.busy) content = h('p', { class: 'muted ai-progress' }, test.line);
   else if (test?.error) {
     content = [
       h('p', { class: 'field-error' }, test.error),

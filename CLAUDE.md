@@ -44,7 +44,8 @@ another view. Shared `ui/` modules never import views. Pure modules import only 
 A **plan** has exercises and routines (blocks of slots; several slots are a superset). A **session** has
 blocks of slots, each with one **entry** (exercise name, load type etc. copied from the plan) and its sets.
 The running workout is `{ session, askRir }` (the flag is in no file). A finished one may carry the AI summary
-(`session.ai`). `state.ai` (switch and key) and `state.aiJobs` (what is under way with Google) are of this device only. History hangs on the exercise id. Shapes: `types.js`.
+(`session.ai`). `state.ai` (switch and key) and `state.aiJobs` (what is under way with Google) are of this device only.
+History hangs on the exercise id. Shapes: `types.js`.
 
 ## Rules that are easy to break
 
@@ -88,9 +89,10 @@ The running workout is `{ session, askRir }` (the flag is in no file). A finishe
 - Every new file of the app goes into the precache list in `sw.js`.
 - Texts shown to the user are German.
 - The user's key for Google goes only into the `x-goog-api-key` header: never into a file, an address, an error text
-  or the console. The summary prompt holds no body weight and no notes. Switched off, nothing is asked any more; only what is still at Google is taken off it. Every request counts against
-  a free quota of 20 per model and day: keep the limits, look for an answer before asking anew, never Flash-Lite,
-  never the header `Api-Revision`.
+  or the console. The summary prompt holds no body weight and no notes. Switched off, nothing is
+  asked any more; only what is still at Google is taken off it. Every request counts against a free quota of 20
+  per model and day: keep the limits, look for an answer before asking anew, never Flash-Lite, never the header
+  `Api-Revision`.
   Whatever removes or replaces trainings calls `forgetAi()` first, or a late answer would bring them back.
 - Real plans and training data never enter the repository. Tests use invented numbers only.
 - Import formats stay backwards compatible: older plans (warm-ups as lists), backups and history files must

@@ -16,7 +16,9 @@ const HYDROGEN = 'gemini-4-hydrogen';
 /**
  * A fake Google on the app's context. `calls` are the requests made. `plan(n, model)` says what becomes of the
  * n-th request for an answer: {status} refuses it, {failed: code} ends it in an error, {pending: true} never ends
- * it; nothing answers it. `hold()` keeps every answer unfinished until released, `down` cuts the connection.
+ * it, {lose: true} takes it and cuts off the reply (after `before`), {silent: true} never replies, {noId: true}
+ * replies without an id; nothing answers it. `hold()` keeps every answer unfinished until released, `down` cuts
+ * the connection, `generateStatus` refuses the requests that are waited for.
  */
 async function google(app, { plan } = {}) {
   const fake = {
@@ -74,10 +76,15 @@ async function google(app, { plan } = {}) {
       fake.prompts.push(body.input);
       const outcome = fake.plan?.(made.length, body.model) ?? {};
       made.push(outcome);
+      await outcome.before?.();
+      if (outcome.lose) return route.abort('connectionreset').catch(() => {});
+      if (outcome.silent) return undefined;
+      if (outcome.noId) return answer(200, {});
       return outcome.status ? answer(outcome.status, {}) : answer(200, { id: `v1_${made.length}`, status: 'in_progress' });
     }
     fake.calls.push(`generate ${path.match(/models\/(.*):/)[1]}`);
     while (fake.held) await new Promise((done) => { setTimeout(done, 50); });
+    if (fake.generateStatus) return answer(fake.generateStatus, {});
     return answer(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(fake.points) }] } }] });
   });
   return fake;
@@ -345,9 +352,86 @@ appTest('without a connection it waits and goes on once back', async (app) => {
   fake.down = true;
   await train(app);
   await card(app).getByText('Keine Verbindung zu Google. Es geht weiter, sobald sie wieder da ist.').waitFor();
+  assert.deepEqual(Object.values((await stored(app)).jobs)[0].requests, [], 'what never left does not count');
   fake.down = false;
   await shown(app);
   assert.deepEqual(fake.posts(), [HELIUM]);
+  expectRefusals(app);
+});
+
+const requests = async (app) => Object.values((await stored(app)).jobs)[0]?.requests ?? [];
+
+appTest('a lost reply counts; on a page that stayed, the model is waited for from then on, also after a restart',
+  { clock: 'install' }, async (app) => {
+    const fake = await google(app, { plan: (n) => (n === 0 ? { lose: true } : { failed: 'safety' }) });
+    await app.seed();
+    await turnOn(app);
+    await train(app);
+    await eventually(() => fake.posts().length === 2, 'the stand-in');
+    await app.page.waitForTimeout(300);
+    await look(app);
+    await card(app).getByText('Keine Antwort von Google. Die App fragt gleich noch einmal.').waitFor();
+    assert.deepEqual(fake.posts(), [HELIUM, HYDROGEN], 'not again for free');
+    assert.equal((await requests(app))[0].next, 'wait');
+    await app.reload();
+    await app.page.clock.fastForward(61000);
+    await app.tab('Verlauf');
+    await app.trainings().first().click();
+    await shown(app);
+    assert.deepEqual(fake.posts(), [HELIUM, HYDROGEN]);
+    assert.equal(fake.calls.filter((c) => c === `generate ${HELIUM}`).length, 1);
+    expectRefusals(app);
+  });
+
+appTest('a reply lost while the page was away is asked for once more at once, without the stand-in', async (app) => {
+  const fake = await google(app, { plan: (n) => (n === 0 ? { lose: true, before: () => hide(app) } : null) });
+  await app.seed();
+  await turnOn(app);
+  await train(app);
+  await eventually(() => fake.calls.filter((c) => c === 'models').length === 2, 'is there a connection');
+  await app.page.waitForTimeout(200);
+  assert.deepEqual(fake.posts(), [HELIUM], 'not while away');
+  await appear(app);
+  await shown(app);
+  assert.deepEqual(fake.posts(), [HELIUM, HELIUM]);
+  expectRefusals(app);
+});
+
+appTest('closed before Google replied: asked once more at once; the first one counts', async (app) => {
+  const fake = await google(app, { plan: (n) => (n === 0 ? { silent: true } : { pending: true }) });
+  await app.seed();
+  await turnOn(app);
+  await train(app);
+  await eventually(() => fake.posts().length === 1, 'asked');
+  await app.reload();
+  await eventually(() => fake.posts().length === 2, 'asked again');
+  await app.page.waitForTimeout(300);
+  assert.deepEqual(fake.posts(), [HELIUM, HELIUM]);
+  assert.deepEqual((await requests(app)).map((r) => r.next ?? r.id), ['again', 'v1_2']);
+});
+
+appTest('a reply without an id: the model is waited for at once', async (app) => {
+  const fake = await google(app, { plan: () => ({ noId: true }) });
+  await app.seed();
+  await turnOn(app);
+  await train(app);
+  await shown(app);
+  assert.deepEqual(fake.calls, ['models', `ask ${HELIUM}`, `generate ${HELIUM}`]);
+});
+
+appTest('„Versucht“ says why it was without background, with Google’s status', async (app) => {
+  const fake = await google(app, { plan: (n, asked) => (asked === HELIUM ? { status: 400 } : { status: 503 }) });
+  fake.generateStatus = 503;
+  await app.seed({ sessions: [old(2)] });
+  await turnOn(app);
+  await app.tab('Einstellungen');
+  await testButton(app).click();
+  await eventually(() => fake.posts().length === 2, 'both asked');
+  await app.page.waitForTimeout(300);
+  await look(app);
+  await app.page.waitForTimeout(300);
+  const failed = (await requests(app)).map((r) => r.result).sort();
+  assert.deepEqual(failed, ['ohne Hintergrund (400), überlastet (503)', 'überlastet (503)']);
   expectRefusals(app);
 });
 
@@ -494,7 +578,8 @@ appTest('a failed test says what was tried, in the size of the error', async (ap
   await appears(app, result(app).getByText('Das kostenlose Kontingent ist gerade aufgebraucht.'), 'failed');
   const tried = result(app).getByText(/^Versucht:/);
   assert.equal(await tried.textContent(),
-    'Versucht: Gemini Helium: Tageskontingent aufgebraucht · Gemini 4 Hydrogen: Antwort unbrauchbar');
+    'Versucht: Gemini Helium: Tageskontingent aufgebraucht (resource_exhausted) · '
+    + 'Gemini 4 Hydrogen: Antwort unbrauchbar (safety)');
   const size = (locator) => locator.evaluate((el) => getComputedStyle(el).fontSize);
   assert.equal(await size(tried), await size(result(app).locator('.field-error')));
 });
@@ -686,10 +771,12 @@ const finish = async (app, ask = false) => {
   if (ask) await app.answer('Beenden');
   await app.heading('Solo').waitFor();
 };
-const hide = (app) => app.page.evaluate(() => {
-  Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true });
+const visibility = (app, state) => app.page.evaluate((value) => {
+  Object.defineProperty(document, 'visibilityState', { get: () => value, configurable: true });
   document.dispatchEvent(new Event('visibilitychange'));
-});
+}, state);
+const hide = (app) => visibility(app, 'hidden');
+const appear = (app) => visibility(app, 'visible');
 const asked = (fake) => fake.posts().length;
 const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
@@ -801,4 +888,88 @@ appTest('a discarded workout takes its request off Google; switched off nothing 
   await hide(app);
   await sleep(300);
   assert.equal(fake.calls.length, made);
+});
+
+/** The two first sets with a RIR, so that the last tick is followed by the question for it. */
+async function untilQuestion(app) {
+  for (const n of [1, 2]) {
+    await pause();
+    await app.show('Kniebeuge');
+    await app.set('Kniebeuge', `Satz ${n}`).click();
+    await app.exercise('Kniebeuge').getByRole('button', { name: 'RIR 1', exact: true }).click();
+    await app.check('Kniebeuge', `Satz ${n}`);
+  }
+  await tick(app, 3);
+  const question = app.page.getByRole('group', { name: /^RIR für / });
+  await question.waitFor();
+  return question;
+}
+
+appTest('the open question for the RIR holds the request back, for a minute at most', { clock: 'install' }, async (app) => {
+  const fake = await solo(app);
+  const question = await untilQuestion(app);
+  await app.page.clock.fastForward(30000);
+  await sleep(300);
+  assert.equal(asked(fake), 0);
+  await question.getByRole('button', { name: 'RIR 0', exact: true }).click();
+  await eventually(() => asked(fake) === 1, 'sent with the answer');
+  await finish(app);
+  await shown(app);
+  assert.equal(asked(fake), 1);
+});
+
+appTest('a question left open is given up on after a minute', { clock: 'install' }, async (app) => {
+  const fake = await solo(app);
+  await untilQuestion(app);
+  await app.page.clock.fastForward(50000);
+  await sleep(300);
+  assert.equal(asked(fake), 0);
+  await app.page.clock.fastForward(11000);
+  await eventually(() => asked(fake) === 1, 'sent');
+});
+
+appTest('only the first request of an early job is kept alive', async (app) => {
+  const fake = await solo(app, { plan: (n) => (n === 0 ? { failed: 'UNAVAILABLE' } : null) });
+  await app.page.evaluate(() => {
+    const real = window.fetch;
+    window.kept = [];
+    window.fetch = (url, init) => {
+      if (init.method === 'POST' && url.endsWith('/interactions')) window.kept.push(!!init.keepalive);
+      return real(url, init);
+    };
+  });
+  await all(app);
+  await hide(app);
+  await eventually(() => asked(fake) === 1, 'sent');
+  await appear(app);
+  await until(app, () => asked(fake) === 2, 'the stand-in');
+  assert.deepEqual(await app.page.evaluate(() => window.kept), [true, false]);
+});
+
+appTest('an answer that is waited for while another is looked at ends the early job', { clock: 'install' }, async (app) => {
+  const fake = await solo(app, { plan: (n) => (n === 0 ? { status: 400 } : { pending: true }) });
+  fake.generateStatus = 503; // overloaded at first: the stand-in is asked, and the model again after a minute
+  await all(app);
+  await app.page.clock.fastForward(11000);
+  await eventually(() => asked(fake) === 2, 'the stand-in');
+  await sleep(300);
+  delete fake.generateStatus;
+  const release = fake.hold();
+  await app.page.clock.fastForward(61000);
+  await eventually(() => fake.calls.filter((c) => c === `generate ${HELIUM}`).length === 2, 'waited for');
+  await sleep(200);
+  let open;
+  fake.gate = new Promise((done) => { open = done; });
+  await look(app);
+  await eventually(() => fake.asking === 1, 'looking');
+  release();
+  await sleep(500);
+  open();
+  await look(app);
+  await sleep(500);
+  assert.equal(asked(fake), 2, 'nothing is asked anew');
+  await finish(app);
+  await shown(app);
+  assert.equal(asked(fake), 2);
+  expectRefusals(app);
 });
