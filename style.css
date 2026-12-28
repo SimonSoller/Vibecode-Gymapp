@@ -63,7 +63,8 @@
   --tabs-height: 3.875rem;
   --rest-height: 3.375rem;
   --side: 12px;
-  --safe-top: env(safe-area-inset-top, 0px);
+  --inset-top: env(safe-area-inset-top, 0px);
+  --safe-top: var(--inset-top); /* where content may start; more on the iPhone, see below */
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -954,11 +955,14 @@ fieldset.group { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 .swatches span { display: block; width: 32px; height: 32px; margin: 6px; border-radius: 50%; background: var(--swatch); forced-color-adjust: none; pointer-events: none; }
 .swatches input:checked + span { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--swatch); }
 
-/* A light look and an installed iPhone app: iOS may keep the white text of its status bar, which then
-   needs something dark behind it. Where it follows theme.js, the inset is 0 and the strip is gone. */
+/* The installed iPhone app. iOS 26 blurs what lies just below the status bar it draws over the page, about
+   another 30 px: everything at the top starts that much lower. Nothing is added where the inset is 0.
+   A light look: iOS may keep the white text of its status bar, which then needs something dark behind it.
+   Where it follows theme.js, the inset is 0 and the strip is gone. */
 @supports (-webkit-touch-callout: none) {
   @media (display-mode: standalone) {
-    :root[data-look="light"] :is(body, dialog.picker)::before { content: ''; position: fixed; z-index: 6; top: 0; right: 0; left: 0; height: var(--safe-top); background: var(--status-strip); pointer-events: none; }
+    :root { --safe-top: calc(var(--inset-top) + min(var(--inset-top), 24px)); }
+    :root[data-look="light"] :is(body, dialog.picker)::before { content: ''; position: fixed; z-index: 6; top: 0; right: 0; left: 0; height: var(--inset-top); background: var(--status-strip); pointer-events: none; }
   }
 }
 
