@@ -185,7 +185,10 @@ export function menu({ title, note, actions }) {
 
 /** Shows a modal dialog, at the lower edge as a `sheet`. Once closed it leaves the page by itself. */
 export function present(el, sheet) {
-  if (sheet) el.classList.add('sheet');
+  if (sheet) {
+    el.classList.add('sheet');
+    swipeAway(el);
+  }
   el.close = () => {
     if (!el.open) return;
     HTMLDialogElement.prototype.close.call(el);
@@ -194,6 +197,97 @@ export function present(el, sheet) {
   el.addEventListener('close', () => leave(el)); // the Escape key closes without close()
   document.body.append(el);
   el.showModal();
+}
+
+/** What Escape does: a dialog with steps of its own cancels the event and goes back one step. */
+function dismiss(el) {
+  if (el.dispatchEvent(new Event('cancel', { cancelable: true }))) el.close();
+}
+
+const BESIDE_MS = 400; // the second tap of a double tap on the button that opened the sheet comes sooner
+const DRAG_SLOP = 8; // px before a finger drags
+const FLICK = 0.5; // px per ms
+
+/** A sheet goes like „Abbrechen“ when it is swiped down or when one taps beside it. */
+function swipeAway(el) {
+  let drag = null; // { x, y, scrolls, atTop, moved, offset, samples: [time, way down] }
+  let beside = false; // whether the finger came down beside the sheet
+  let armed = false;
+  setTimeout(() => { armed = true; }, BESIDE_MS);
+  // The backdrop belongs to the dialog: only the place tells them apart.
+  const outside = ({ clientX, clientY }) => {
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    return clientX < left || clientX > right || clientY < top || clientY > bottom;
+  };
+  el.addEventListener('pointerdown', (e) => { beside = armed && e.target === el && outside(e); });
+  el.addEventListener('click', (e) => {
+    if (beside && e.target === el && outside(e)) dismiss(el);
+    beside = false;
+  });
+
+  const springBack = () => {
+    const from = el.style.transform;
+    el.style.transform = '';
+    animate(el, [{ transform: from }, { transform: 'none' }], { duration: 260, id: 'sheet' });
+  };
+  const drop = () => {
+    if (drag?.moved && el.open) springBack();
+    drag = null;
+  };
+  el.addEventListener('touchstart', (e) => {
+    drop(); // a second finger
+    const [finger] = e.touches;
+    if (e.touches.length > 1 || outside(finger)) return;
+    drag = {
+      x: finger.clientX, y: finger.clientY, scrolls: el.scrollHeight > el.clientHeight, atTop: el.scrollTop <= 0,
+      moved: false, offset: 0, samples: [[e.timeStamp, 0]],
+    };
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (!drag || !el.open) return;
+    const [dx, dy] = [e.touches[0].clientX - drag.x, e.touches[0].clientY - drag.y];
+    const down = dy > 0 && dy >= Math.abs(dx);
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < DRAG_SLOP) {
+        // The browser must not start to scroll before it is known what this is.
+        if (e.cancelable && (!drag.scrolls || (drag.atTop && down))) e.preventDefault();
+        return;
+      }
+      if (!down || !drag.atTop || !e.cancelable) {
+        drag = null; // scrolling, or nothing
+        return;
+      }
+      drag.moved = true;
+      el.style.animation = 'none'; // still coming up
+      for (const animation of el.getAnimations?.() ?? []) if (animation.id === 'sheet') animation.cancel();
+    }
+    if (e.cancelable) e.preventDefault();
+    drag.offset = Math.max(0, dy - DRAG_SLOP);
+    drag.samples.push([e.timeStamp, dy]);
+    el.style.transform = `translateY(${drag.offset}px)`;
+  }, { passive: false });
+  el.addEventListener('touchend', (e) => {
+    if (!drag?.moved || !el.open) {
+      drag = null;
+      return;
+    }
+    if (e.cancelable) e.preventDefault(); // no click on the button under the finger
+    const { offset, samples } = drag;
+    drag = null;
+    const recent = samples.filter(([time]) => e.timeStamp - time <= 100);
+    const speed = recent.length > 1 ? (recent.at(-1)[1] - recent[0][1]) / Math.max(1, recent.at(-1)[0] - recent[0][0]) : 0;
+    const far = offset > Math.min(120, el.offsetHeight / 4);
+    if (speed > -0.1 && (far || speed > FLICK)) {
+      // On its way at about the speed of the finger.
+      const duration = Math.min(220, Math.max(100, (el.offsetHeight - offset) / Math.max(speed, 1)));
+      el.release = { duration, easing: 'cubic-bezier(.25, .5, .75, 1)' };
+      dismiss(el);
+      if (!el.open) return;
+      el.release = null;
+    }
+    springBack();
+  });
+  el.addEventListener('touchcancel', drop);
 }
 
 // The dialog is closed at once. For the animation it stays as a picture that nothing can find or touch.
@@ -214,9 +308,10 @@ function leave(el) {
   const shade = (color) => `0 0 0 100vmax ${color}`;
   const backdrop = getComputedStyle(el).getPropertyValue('--backdrop');
   const animation = animate(el, [
-    { transform: 'none', opacity: 1, boxShadow: shade(backdrop) },
+    // A sheet that was swiped down goes on from where the finger left it.
+    { transform: el.style.transform || 'none', opacity: 1, boxShadow: shade(backdrop) },
     { transform: low ? 'translateY(calc(100% + 8px))' : 'translateY(12px)', opacity: low ? 1 : 0, boxShadow: shade('transparent') },
-  ], { duration: 180, easing: 'ease-in', fill: 'forwards' });
+  ], { duration: 180, easing: 'ease-in', fill: 'forwards', ...el.release });
   const gone = () => el.remove();
   if (!animation) {
     gone();
@@ -283,7 +378,7 @@ export function holdSteps() {
 export function dismissDialog() {
   const open = [...document.querySelectorAll('dialog[open]')].at(-1);
   if (!open) return false;
-  if (open.dispatchEvent(new Event('cancel', { cancelable: true }))) open.close();
+  dismiss(open);
   return true;
 }
 

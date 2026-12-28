@@ -15,7 +15,7 @@ const tapAndSee = (locator) => locator.evaluate((el) => {
   return window.__test.navigations.slice(before);
 });
 
-appTest('iPhone: a work set starts the shortcut within the tap, warm-ups and the last set do not', { device: IPHONE }, async (app) => {
+appTest('iPhone: a work set starts the shortcut within the tap, warm-ups and the last set of an exercise do not', { device: IPHONE }, async (app) => {
   await app.seed();
   await app.start('Ganzkörper (kurz)');
   const knee = app.exercise('Kniebeuge');
@@ -25,11 +25,19 @@ appTest('iPhone: a work set starts the shortcut within the tap, warm-ups and the
   await app.check('Liegestütz', 'Satz 1'); // a real tap
   assert.deepEqual(await navigations(app), [shortcut(150), shortcut(90)]);
   assert.equal(await app.page.getByRole('timer').isVisible(), false);
-  for (const [exercise, set] of [['Kniebeuge', 'Satz 1'], ['Kniebeuge', 'Satz 2'], ['Liegestütz', 'Satz 2'],
-    ['Kabelrudern', 'Satz 1'], ['Kabelrudern', 'Satz 2']]) await app.check(exercise, set);
-  const before = (await navigations(app)).length;
-  assert.deepEqual(await tapAndSee(app.button('Satz 1 abhaken', app.exercise('Unterarmstütz'))), [], 'no rest after the last set');
-  assert.equal(before, 7);
+  await app.check('Kniebeuge', 'Satz 1');
+  await app.show('Kniebeuge');
+  assert.deepEqual(await tapAndSee(app.button('Satz 2 abhaken', app.exercise('Kniebeuge'))), [], 'the last of the exercise');
+  // In a superset the rest goes on between its exercises, until the last set of the whole.
+  await app.check('Liegestütz', 'Satz 2');
+  await app.check('Kabelrudern', 'Satz 1');
+  await app.show('Kabelrudern');
+  assert.deepEqual(await tapAndSee(app.button('Satz 2 abhaken', app.exercise('Kabelrudern'))), [], 'the last of the superset');
+  assert.deepEqual(await navigations(app), [150, 90, 150, 90, 120].map(shortcut));
+  // Opened again and ticked again: nothing is left after it.
+  await app.show('Kniebeuge');
+  await app.click('Satz 1 wieder öffnen', app.exercise('Kniebeuge'));
+  assert.deepEqual(await tapAndSee(app.button('Satz 1 abhaken', app.exercise('Kniebeuge'))), []);
 });
 
 appTest('iPhone: test button and set-up guide', { device: IPHONE }, async (app) => {
@@ -80,12 +88,25 @@ appTest('Android: the countdown runs, survives a reload, ends with a vibration a
   await shows('Pause 2:00');
   await app.click('Satz 1 wieder öffnen', app.exercise('Kabelrudern'));
   await timer.waitFor({ state: 'hidden' });
-  for (const [exercise, set] of [['Kniebeuge', 'Satz 2'], ['Liegestütz', 'Satz 2'], ['Kabelrudern', 'Satz 1'], ['Kabelrudern', 'Satz 2']]) {
-    await check(exercise, set);
-  }
+  await check('Kniebeuge', 'Satz 2');
+  await timer.waitFor({ state: 'hidden' }); // the last set of an exercise: no rest
+  // Between the exercises of a superset it goes on, the last set of the whole ends a running one.
+  await check('Liegestütz', 'Satz 2');
+  await shows('Pause 1:30');
+  await check('Kabelrudern', 'Satz 1');
   await shows('Pause 2:00');
+  await check('Kabelrudern', 'Satz 2');
+  await timer.waitFor({ state: 'hidden' });
+  // A finished exercise, opened and ticked again, starts none.
+  await page.clock.runFor(400);
+  await app.show('Kniebeuge');
+  await page.clock.runFor(400);
+  await app.click('Satz 1 wieder öffnen', app.exercise('Kniebeuge'));
+  await page.clock.runFor(400);
+  await app.click('Satz 1 abhaken', app.exercise('Kniebeuge'));
+  await page.getByText('6/7 Sätze').waitFor();
+  assert.equal(await timer.isVisible(), false);
   await check('Unterarmstütz', 'Satz 1');
-  await timer.waitFor({ state: 'hidden' }); // the last set ends the rest
 
   await app.tab('Einstellungen');
   await page.clock.runFor(400);

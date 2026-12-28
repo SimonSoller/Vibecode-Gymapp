@@ -1,7 +1,7 @@
 // The active workout.
 import {
-  MAX_WARMUPS, appendExercise, changeWarmup, countDoneSets, createEntry, finishSession, followWarmup, formatClock,
-  formatSet, isTouched, removeWorkoutSlot,
+  MAX_WARMUPS, appendExercise, asksRir, changeWarmup, countDoneSets, createEntry, entrySeconds, finishSession,
+  followWarmup, formatClock, formatSet, isTouched, removeWorkoutSlot, workoutSecondsLeft,
 } from '../logic.js';
 import { withExercise } from '../plan.js';
 import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
@@ -9,10 +9,10 @@ import { DAY } from '../sessions.js';
 import { exerciseStats, recordFinder } from '../stats.js';
 import { h, svg, dialog, dropToastAction, menu, toast } from './dom.js';
 import {
-  celebrate, glideBlocks, glideItems, glideName, glideRows, keepTexts, showBelowHead, wave,
+  animate, celebrate, glideBlocks, glideItems, glideName, glideRows, keepTexts, showBelowHead, wave,
 } from './motion.js';
 import { pickExercise } from './picker.js';
-import { METRIC_NAMES, figures, formatValue, rirChips, segmented, setFields, setName, growingTextarea } from './parts.js';
+import { METRIC_NAMES, figures, formatValue, rirButtons, rirChips, segmented, setFields, setName, growingTextarea } from './parts.js';
 import { isIos, startRest, stopRest } from './timer.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -206,25 +206,143 @@ function showCheck(app, pos, set, delay) {
 function toggleDone(app, pos) {
   const { entry } = slotAt(app, pos);
   const set = entry.sets[pos.i];
-  const { active, ui } = app.state;
+  const { ui, active } = app.state;
   let rest = false;
   moveOn(app, () => {
     set.done = !set.done;
+    // Before the render: on the iPhone the question has to be there before the app is left for the timer.
+    if (set.done) {
+      const asks = set.type === 'work' && asksRir(active, set);
+      if (asks) active.askRir = true;
+      question = asks && set.rir === null ? { set, session: active.session } : null;
+      if (question) app.nav.moved(); // the second tap of a double tap must not tick what moves into view
+    }
     if (set.type === 'work') suggestAgain(app, entry);
     if (samePos(ui.open, pos)) ui.open = null;
     ui.shown = null;
     ui.next = set.done ? nextAfter(app, pos) : pos;
     changed(app);
-    const { done, total } = countDoneSets(active.session);
-    // No rest after warmups or after the last set of the workout.
-    // Must run directly in the tap: iOS ignores app switches requested later, e.g. after saving.
-    rest = set.done && set.type === 'work' && entry.restSeconds > 0 && done < total;
+    // No rest after warm-ups, nor after the last set of an exercise or superset: the way to the next one is rest
+    // enough. Must run directly in the tap: iOS ignores app switches requested later, e.g. after saving.
+    rest = set.done && set.type === 'work' && entry.restSeconds > 0 && !!nextIn(blocksOf(app)[pos.b], pos.b);
     if (rest) startRest(entry.restSeconds);
     else stopRest();
-  }, set.done ? null : '.set.next');
+  }, set.done && !question ? null : '.set.next'); // the next set stays above the question
   unseen = null;
   if (rest && isIos) unseen = () => showCheck(app, pos, set, 200);
   else showCheck(app, pos, set);
+}
+
+// ---------- The RIR, asked for after a tick ----------
+
+let question = null; // { set, session }: held by the set, as exercises can move
+let capsule = null; // above the bars, built when first needed
+let shownFor = null; // the set it shows
+
+function placeOf(session, set) {
+  for (const [b, block] of session.blocks.entries()) {
+    for (const [s, { entry }] of block.slots.entries()) {
+      const i = entry.sets.indexOf(set);
+      if (i >= 0) return { b, s, i };
+    }
+  }
+  return null;
+}
+
+// The room for the capsule is given up at once, unless that would move what is on screen: then with the next
+// scroll that allows it.
+function giveUpRoom() {
+  const main = document.getElementById('main');
+  const release = () => {
+    if (shownFor) return;
+    const room = capsule.dataset.room;
+    if (main.scrollTop > 0 && main.scrollHeight - main.clientHeight - room < main.scrollTop) return;
+    document.body.classList.remove('asking');
+    main.removeEventListener('scroll', release);
+  };
+  main.addEventListener('scroll', release, { passive: true });
+  release();
+}
+
+const AWAY = { opacity: 0, transform: 'translateY(16px)' };
+
+// `answered`: the chosen chip stays lit for a moment on the way out. `atOnce`: the screen is left.
+function hideQuestion({ answered = false, atOnce = false } = {}) {
+  if (atOnce) {
+    for (const animation of capsule?.getAnimations?.() ?? []) animation.cancel();
+    capsule?.classList.remove('leaving');
+    document.body.classList.remove('asking');
+  }
+  if (!shownFor) return;
+  shownFor = null;
+  const bottom = capsule.parentElement;
+  capsule.style.setProperty('--from', `${bottom.offsetHeight - capsule.offsetTop - capsule.offsetHeight}px`);
+  capsule.dataset.room = String(capsule.offsetHeight + parseFloat(getComputedStyle(capsule).marginBottom));
+  capsule.hidden = true;
+  if (atOnce) return;
+  capsule.classList.add('leaving'); // a picture where it was, while the page has the room already
+  capsule.setAttribute('aria-hidden', 'true');
+  capsule.setAttribute('inert', '');
+  const out = animate(capsule, [{ opacity: 1, transform: 'none' }, AWAY],
+    { duration: 180, delay: answered ? 140 : 0, easing: 'ease-in', fill: 'forwards', id: 'ask' });
+  const settle = () => capsule.classList.remove('leaving');
+  if (out) out.onfinish = settle;
+  else settle();
+  giveUpRoom();
+}
+
+function answer(app, value, event) {
+  // Too soon after the tick to be meant for this.
+  if (!question || (event.isTrusted && app.nav.justMoved(event.timeStamp))) return;
+  const { set, session } = question;
+  event.currentTarget.setAttribute('aria-pressed', 'true');
+  set.rir = value;
+  setChanged(app, placeOf(session, set));
+  app.nav.moved(); // nor may the next tap fall through to a check behind it
+}
+
+// Shows the question that is still open, after every change. A set unticked, removed or answered elsewhere
+// has none.
+function syncQuestion(app) {
+  const { session } = app.state.active;
+  const place = question?.session === session ? placeOf(session, question.set) : null;
+  if (!place || !question.set.done || question.set.rir !== null) {
+    const answered = !!place && question.set.rir !== null;
+    question = null;
+    hideQuestion({ answered });
+    return;
+  }
+  const { set } = question;
+  const { entry } = slotAt(app, place);
+  const name = setName(entry, place.i);
+  if (!capsule) {
+    capsule = h('div', { id: 'ask', role: 'group', hidden: true });
+    document.getElementById('rest').before(capsule);
+  }
+  capsule.setAttribute('aria-label', `RIR für ${name}, ${entry.exerciseName}`);
+  if (shownFor === set) return;
+  const appears = !shownFor;
+  shownFor = set;
+  capsule.replaceChildren(
+    h('span', { 'aria-hidden': 'true' }, `RIR ${name}`),
+    h('div', { class: 'rir-chips' }, rirButtons(set, (value, e) => answer(app, value, e))),
+    h('button', {
+      type: 'button', class: 'btn quiet ask-close', 'aria-label': 'Ohne RIR weiter',
+      onclick: (e) => {
+        if (e.isTrusted && app.nav.justMoved(e.timeStamp)) return;
+        question = null;
+        hideQuestion();
+      },
+    }, '×'));
+  if (!appears) return;
+  for (const animation of capsule.getAnimations?.() ?? []) animation.cancel();
+  capsule.classList.remove('leaving');
+  capsule.removeAttribute('aria-hidden');
+  capsule.removeAttribute('inert');
+  capsule.hidden = false;
+  document.body.classList.add('asking'); // style.css keeps room for it below main
+  // A moment after the tap, when the blocks have begun to settle.
+  animate(capsule, [AWAY, { opacity: 1, transform: 'none' }], { duration: 220, delay: 160, fill: 'backwards', id: 'ask' });
 }
 
 // What the work sets done so far say about the open ones.
@@ -606,6 +724,7 @@ let noteFields = new WeakSet();
 export function leaveWorkout() {
   noteFields = new WeakSet();
   dropToastAction();
+  hideQuestion({ atOnce: true }); // it is there again on return
 }
 
 function renderNote(app, entry, id) {
@@ -639,9 +758,11 @@ function foldedText(entry) {
   const done = work.filter((set) => set.done);
   const text = (set) => formatSet(entry, { ...set, rir: null });
   if (done.length === work.length) return done.map(text).join(' · ');
-  if (done.length) return `${done.length} von ${work.length} Sätzen · ${text(done.at(-1))}`;
+  // Early in the line, so that a narrow phone does not cut it off.
+  const time = `ca.\u00a0${Math.max(1, Math.round(entrySeconds(entry) / 60))}\u00a0Min.`;
+  if (done.length) return `${done.length} von ${work.length} Sätzen · ${time} · ${text(done.at(-1))}`;
   // Without a weight to go by, the range says more than the first set.
-  return `${sets(work.length)} · ${work[0].weight ? text(work[0]) : rangeText(entry)}`;
+  return `${sets(work.length)} · ${time} · ${work[0].weight ? text(work[0]) : rangeText(entry)}`;
 }
 
 const recordTag = () => h('span', { class: 'record-tag' }, '★ Bestwert', h('i', { class: 'shine', 'aria-hidden': 'true' }));
@@ -659,9 +780,9 @@ function renderFolded(app, b, s) {
     h('div', { class: 'fold', 'data-key': 'fold' },
       h('span', { class: `mark${open ? '' : ' done'}`, 'aria-hidden': 'true' }, open || tick()),
       h('div', { class: 'fold-text' },
-        h('h2', null, entry.exerciseName),
+        // The record sits beside the name, so that the line below has the whole width.
+        h('div', { class: 'fold-title' }, h('h2', null, entry.exerciseName), record && recordTag()),
         h('small', { 'aria-hidden': 'true' }, text)),
-      record && recordTag(),
       h('button', {
         type: 'button',
         class: 'fold-button',
@@ -752,6 +873,47 @@ async function finish(app) {
 
 export const elapsedText = (session) => formatClock(Math.max(0, Math.floor((Date.now() - Date.parse(session.startedAt)) / 1000)));
 
+// For the remaining time: when the last set was ticked or reopened, and the set to do next. Only in memory.
+let pace = { session: null, done: 0, at: 0, next: null };
+
+function keepPace(session, next) {
+  const done = session.blocks.flatMap((b) => b.slots).flatMap((s) => s.entry.sets).filter((s) => s.done).length;
+  // Without a tick in memory, as after a reload, it counts from now; with nothing done, from the start.
+  if (pace.session !== session) pace = { session, done, at: done ? Date.now() : Date.parse(session.startedAt) };
+  else if (pace.done !== done) Object.assign(pace, { done, at: Date.now() });
+  pace.next = next;
+}
+
+/** What follows the elapsed time in the header, in minutes; 0 once every work set is done. */
+function remainingMinutes(session) {
+  const { done, total } = countDoneSets(session);
+  if (done === total) return 0;
+  return Math.max(1, Math.ceil(workoutSecondsLeft(session, (Date.now() - pace.at) / 1000, pace.next) / 60));
+}
+
+const remainingText = (minutes) => (minutes ? ` · noch ca.\u00a0${minutes}\u00a0Min.` : '');
+const remainingLabel = (minutes) => (minutes ? `Geschätzte Restzeit: ca. ${minutes} Min.` : '');
+// „ca.“ on its own: it goes if the line is too narrow.
+const remainingParts = (minutes) => (minutes
+  ? [' · noch ', h('span', { class: 'circa' }, 'ca.\u00a0'), `${minutes}\u00a0Min.`] : []);
+
+function fitHead() {
+  const line = document.getElementById('remaining')?.parentElement;
+  if (line && line.scrollWidth > line.clientWidth) line.classList.add('tight');
+}
+
+/** Brings the remaining time up to date without a render; it is only written when it changes. */
+export function showRemaining(session) {
+  const element = document.getElementById('remaining');
+  const minutes = remainingMinutes(session);
+  if (element.textContent !== remainingText(minutes)) {
+    element.replaceChildren(...remainingParts(minutes));
+    element.setAttribute('aria-label', remainingLabel(minutes));
+    element.parentElement.classList.remove('tight');
+  }
+  fitHead();
+}
+
 /** @param {App} app */
 export function renderWorkout(app) {
   const { session } = app.state.active;
@@ -760,13 +922,19 @@ export function renderWorkout(app) {
   const open = openIndex(app, next);
   // A set does not stay open in a folded block.
   if (app.state.ui.open && app.state.ui.open.b !== open) app.state.ui.open = null;
+  keepPace(session, next);
+  const left = remainingMinutes(session);
+  queueMicrotask(fitHead); // once the header is in the page
+  syncQuestion(app);
   return [
     h('header', { class: 'workout-head', 'data-key': 'head' },
       h('div', null,
-        h('h1', null, session.routineName),
+        h('div', { class: 'workout-title' },
+          h('h1', null, session.routineName),
+          h('span', { class: 'workout-sets' }, `${done}/${total} Sätze`)),
         h('p', null,
           h('span', { id: 'elapsed', 'aria-label': 'Trainingsdauer' }, elapsedText(session)),
-          h('span', null, ` · ${done}/${total} Sätze`))),
+          h('span', { id: 'remaining', 'aria-label': remainingLabel(left) }, remainingParts(left)))),
       // The accent calls for it only once nothing is left to do.
       h('button', { type: 'button', class: `btn${done === total ? ' primary' : ''}`, onclick: () => finish(app) }, 'Beenden'),
       h('div', { class: 'progress', 'aria-hidden': 'true' }, h('i', { vars: { '--share': total ? done / total : 0 } }))),

@@ -63,7 +63,8 @@
   --tabs-height: 3.875rem;
   --rest-height: 3.375rem;
   --side: 12px;
-  --safe-top: env(safe-area-inset-top, 0px);
+  --inset-top: env(safe-area-inset-top, 0px);
+  --safe-top: var(--inset-top); /* where content may start; more on the iPhone, see below */
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -128,6 +129,10 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
+/* No zooming, neither by two fingers nor by a double tap; iOS does not take this from the viewport tag. On
+   everything, not only the page: what scrolls by itself may start over. Without specificity, see .chart. */
+* { touch-action: pan-x pan-y; }
+
 /* The page itself never scrolls, only <main>. The bottom bar is part of the layout instead of
    position: fixed, because iOS misplaces fixed bars in installed apps depending on page length. */
 html, body { height: 100vh; height: 100dvh; overflow: hidden; }
@@ -139,7 +144,8 @@ html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 
 body {
   /* What the floating bars take of the lower edge, see #bottom. */
   --below: max(var(--safe-bottom), 10px);
-  --bar-space: calc(var(--tabs-height) + var(--below) + 16px);
+  --ask: 0px; /* the question for the RIR, see ui/workout.js */
+  --bar-space: calc(var(--tabs-height) + var(--ask) + var(--below) + 16px);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -150,7 +156,8 @@ body {
   background: var(--bg);
   overflow-wrap: anywhere;
 }
-body.resting { --bar-space: calc(var(--tabs-height) + var(--rest-height) + var(--below) + 24px); }
+body.resting { --bar-space: calc(var(--tabs-height) + var(--rest-height) + var(--ask) + var(--below) + 24px); }
+body.asking { --ask: calc(var(--rest-height) + 8px); }
 
 main {
   flex: 1;
@@ -188,7 +195,7 @@ small { font-size: .9375rem; }
 }
 
 button, input, textarea { font: inherit; color: inherit; font-variant-numeric: tabular-nums; }
-button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:disabled { opacity: .35; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -283,7 +290,12 @@ main > .workout-head {
 /* Two lines at most, also with a large font: the name is cut, the line below shrinks. */
 .workout-head h1 { margin: 0; overflow: hidden; font-size: 1.25rem; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
 .workout-head p { margin: 0; overflow: hidden; color: var(--muted); font-size: min(1.0625rem, 4.6vw); white-space: nowrap; text-overflow: ellipsis; }
+/* The name is cut, the number of sets after it never. */
+.workout-title { display: flex; align-items: baseline; gap: 8px; }
+.workout-title h1 { min-width: 0; }
+.workout-sets { flex: none; color: var(--muted); font-size: min(1.0625rem, 4.6vw); white-space: nowrap; }
 .workout-head > div:first-child { min-width: 0; }
+.workout-head .tight .circa { display: none; }
 .workout-head .btn { flex: none; }
 .workout-head .btn:not(.primary) { background: var(--card); border-color: var(--glass-line); }
 @media (max-width: 359px) { .workout-head h1 { font-size: 1.0625rem; } }
@@ -312,19 +324,26 @@ main > .workout-head {
 
 /* A folded block: a row per exercise. */
 .block.folded { padding-block: 12px; }
-.folded > .superset-label { margin: 0; }
-.folded > .exercise + .exercise { margin-top: 4px; padding-top: 4px; }
+.folded > .superset-label, .ghost.row .superset-label { margin: 0; }
+.folded > .exercise + .exercise, .ghost.row .exercise + .exercise { margin-top: 4px; padding-top: 4px; }
 .fold { position: relative; display: flex; align-items: center; gap: 10px; min-height: 48px; border-radius: var(--r); }
 .fold:active { background: var(--faint); }
 .fold-text { flex: 1; min-width: 0; }
 .fold h2 { margin: 0; font-size: 1.0625rem; overflow-wrap: break-word; }
-.fold small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Shrinks a little on a narrow phone with large text, so that the estimated time is not cut off. */
+.fold small { display: block; overflow: hidden; font-size: min(.9375rem, 5vw); white-space: nowrap; text-overflow: ellipsis; }
+.fold-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fold-title h2 { min-width: 0; }
 .fold .record-tag { position: relative; top: 0; right: 0; flex: none; }
 .mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--raised); font-size: .875rem; font-weight: 700; }
 .mark.done { background: var(--done); color: var(--on-done); }
 .mark .tick { width: 16px; height: 16px; }
-/* The content of an open block, fading out while it folds, see ui/motion.js. */
-.ghost { position: absolute; top: 0; right: 0; left: 0; padding: var(--block-pad); pointer-events: none; }
+/* Pictures of a block as it was, see ui/motion.js: the open card under the row it folds to, and the folded
+   rows over the card that opens from them. */
+.ghost { position: absolute; top: 0; right: 0; left: 0; pointer-events: none; }
+.ghost.card { z-index: -1; padding: var(--block-pad); border-radius: var(--r-card); background: var(--card); }
+.ghost.row { padding: 12px var(--block-pad); }
+.ghost.row .superset-label, .ghost.row .exercise:first-of-type h2 { visibility: hidden; }
 /* Lies over what it folds or opens. */
 .fold-button { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; padding: 0; border: 0; border-radius: var(--r); background: none; }
 
@@ -612,7 +631,7 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 .muscle-choice small { flex: none; }
 
 .figure { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 12px; text-align: center; color: var(--muted); font-size: .8125rem; }
-.figure.tappable { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.figure.tappable { cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 .figure.small { max-width: 14rem; margin: 8px auto 4px; }
 .figure svg { display: block; width: 100%; height: auto; }
 .figure .outline { fill: none; stroke: var(--figure-line); stroke-width: 3; }
@@ -657,15 +676,15 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 }
 /* Beside and below the capsules the page fades out. */
 #bottom::before { content: ''; position: absolute; top: -12px; right: 0; bottom: 0; left: 0; background: linear-gradient(to top, var(--bg) calc(var(--below) + 6px), transparent); }
-#rest, #tabs, #toast.visible, .btn.back { background: var(--glass-solid); box-shadow: inset 0 0 0 1px var(--glass-line), var(--shadow); }
+#ask, #rest, #tabs, #toast.visible, .btn.back { background: var(--glass-solid); box-shadow: inset 0 0 0 1px var(--glass-line), var(--shadow); }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  #rest, #tabs, #toast.visible, .btn.back { background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+  #ask, #rest, #tabs, #toast.visible, .btn.back { background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  #rest, #tabs, #toast.visible, .btn.back { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  #ask, #rest, #tabs, #toast.visible, .btn.back { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 /* Forced colours drop shadows and tints; the capsules keep an edge. */
-@media (forced-colors: active) { #rest, #tabs, #toast.visible, .btn.back { outline: 1px solid; outline-offset: -1px; } }
+@media (forced-colors: active) { #ask, #rest, #tabs, #toast.visible, .btn.back { outline: 1px solid; outline-offset: -1px; } }
 #rest {
   position: relative;
   display: flex;
@@ -689,6 +708,30 @@ summary { min-height: 48px; padding: 12px 0; font-size: 1.125rem; font-weight: 7
 #rest.over .rest-bar { display: none; }
 /* On its way out: the page already has the room, the capsule slides away behind the tabs. */
 #rest.leaving[hidden] { position: absolute; right: max(var(--side), var(--safe-right)); bottom: 100%; left: max(var(--side), var(--safe-left)); display: flex !important; pointer-events: none; }
+/* The question for the RIR, above the rest timer. */
+#ask {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--rest-height);
+  margin-bottom: 8px;
+  padding: 0 5px 0 16px;
+  border-radius: calc(var(--rest-height) / 2);
+  font-weight: 600;
+  pointer-events: auto;
+}
+#ask[hidden] { display: none; }
+/* The label shrinks before it is cut: the number of the set has to stay. */
+#ask > span { flex: 1; min-width: 0; overflow: hidden; font-size: min(1em, 4.4vw); white-space: nowrap; text-overflow: ellipsis; }
+#ask .rir-chips .btn { width: 52px; min-width: 0; min-height: 48px; padding: 0; }
+#ask .ask-close { flex: none; width: 44px; min-width: 44px; padding: 0; border: 0; color: var(--muted); font-size: 1.5rem; }
+/* On its way out, where it was; the rest timer leaves from below it. */
+#ask.leaving[hidden] { position: absolute; right: max(var(--side), var(--safe-right)); bottom: var(--from); left: max(var(--side), var(--safe-left)); display: flex !important; pointer-events: none; }
+body.asking #rest.leaving[hidden] { bottom: calc(var(--below) + var(--tabs-height)); }
+@media (max-width: 359px) {
+  #ask { gap: 4px; padding-left: 12px; font-size: .9375rem; }
+  #ask .rir-chips .btn { width: 48px; }
+}
 #tabs {
   position: relative;
   z-index: 1;
@@ -818,6 +861,7 @@ dialog.sheet {
   border: 1px solid var(--glass-line);
   border-radius: 34px;
   box-shadow: var(--shadow);
+  overscroll-behavior: contain;
 }
 dialog.sheet h2 { text-align: center; }
 dialog.sheet::before { content: ""; display: block; width: 36px; height: 5px; margin: -6px auto 12px; border-radius: 3px; background: var(--line); }
@@ -949,11 +993,14 @@ fieldset.group { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 .swatches span { display: block; width: 32px; height: 32px; margin: 6px; border-radius: 50%; background: var(--swatch); forced-color-adjust: none; pointer-events: none; }
 .swatches input:checked + span { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--swatch); }
 
-/* A light look and an installed iPhone app: iOS may keep the white text of its status bar, which then
-   needs something dark behind it. Where it follows theme.js, the inset is 0 and the strip is gone. */
+/* The installed iPhone app. iOS 26 blurs what lies just below the status bar it draws over the page, about
+   another 30 px: everything at the top starts that much lower. Nothing is added where the inset is 0.
+   A light look: iOS may keep the white text of its status bar, which then needs something dark behind it.
+   Where it follows theme.js, the inset is 0 and the strip is gone. */
 @supports (-webkit-touch-callout: none) {
   @media (display-mode: standalone) {
-    :root[data-look="light"] :is(body, dialog.picker)::before { content: ''; position: fixed; z-index: 6; top: 0; right: 0; left: 0; height: var(--safe-top); background: var(--status-strip); pointer-events: none; }
+    :root { --safe-top: calc(var(--inset-top) + min(var(--inset-top), 24px)); }
+    :root[data-look="light"] :is(body, dialog.picker)::before { content: ''; position: fixed; z-index: 6; top: 0; right: 0; left: 0; height: var(--inset-top); background: var(--status-strip); pointer-events: none; }
   }
 }
 

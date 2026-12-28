@@ -96,7 +96,7 @@ onBoth('a whole workout: previous values, suggestions, superset order, best mark
   await open(app, KNEE, 'Satz 2');
   await app.field('Wiederholungen').fill('8');
   await app.check(KNEE, 'Satz 2');
-  await page.locator('.ghost').waitFor({ state: 'detached' }); // the folding block fades out
+  await page.waitForFunction(() => !document.querySelector('.ghost')); // the pictures of the old cards are gone
   assert.equal(await page.getByText('★ Bestwert').count(), 1, 'only the strongest set is marked');
 
   // In the superset the next set alternates between the two exercises.

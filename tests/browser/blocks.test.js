@@ -21,7 +21,8 @@ async function start(app, sessions = [lastWeek()]) {
 }
 
 const folded = (app, name) => app.button(new RegExp(`^${name} aufklappen:`));
-const label = async (app, name) => (await folded(app, name).getAttribute('aria-label')).replace(`${name} aufklappen: `, '');
+// The times are held together by spaces that do not break.
+const label = async (app, name) => (await folded(app, name).getAttribute('aria-label')).replace(`${name} aufklappen: `, '').replace(/\u00a0/g, ' ');
 /** The names of the exercises whose block is open. */
 const open = async (app) => {
   const names = [];
@@ -48,9 +49,9 @@ const finishSquats = async (app) => {
 onBoth('only the block with the next set is open; a folded row says what it holds', async (app) => {
   await start(app);
   assert.deepEqual(await open(app), [KNEE]);
-  assert.equal(await label(app, PUSH), '2 Sätze offen, 2 Sätze · 8–15 Wdh', 'no weight: the range');
-  assert.equal(await label(app, ROW), '2 Sätze offen, 2 Sätze · 15 kg × 12');
-  assert.equal(await label(app, PLANK), '1 Satz offen, 1 Satz · 30–60 s');
+  assert.equal(await label(app, PUSH), '2 Sätze offen, 2 Sätze · ca. 5 Min. · 8–15 Wdh', 'no weight: the range');
+  assert.equal(await label(app, ROW), '2 Sätze offen, 2 Sätze · ca. 6 Min. · 15 kg × 12');
+  assert.equal(await label(app, PLANK), '1 Satz offen, 1 Satz · ca. 2 Min. · 30–60 s');
   assert.equal(await app.page.getByText('Supersatz · im Wechsel').count(), 1);
   for (const name of [PUSH, ROW, PLANK]) {
     assert.equal(await app.heading(name, 2).count(), 1, name);
@@ -62,7 +63,7 @@ onBoth('only the block with the next set is open; a folded row says what it hold
   assert.equal(await label(app, KNEE), 'fertig, 30 kg × 9 · 30 kg × 8');
   await app.check(ROW, 'Satz 1');
   await folded(app, PLANK).click();
-  assert.equal(await label(app, ROW), '1 Satz offen, 1 von 2 Sätzen · 15 kg × 12');
+  assert.equal(await label(app, ROW), '1 Satz offen, 1 von 2 Sätzen · ca. 3 Min. · 15 kg × 12');
 });
 
 appTest('another order: a tapped block holds the next set, then the workout goes on as usual', async (app) => {
@@ -132,13 +133,96 @@ onBoth('the last set of a block folds it and brings the next one below the heade
     const all = document.getAnimations().filter((a) => a.id === 'block');
     return { longest: Math.round(Math.max(...all.map((a) => a.effect.getComputedTiming().endTime))), ghosts: document.querySelectorAll('.ghost').length };
   });
-  assert.deepEqual(moving, { longest: 300, ghosts: 1 });
+  assert.deepEqual(moving, { longest: 490, ghosts: 2 }, 'the old card under the row, the old rows over the next card');
   await still(app);
   near(await belowHeader(app, KNEE), 8, 'the finished row stays in view');
   const row = await app.heading(KNEE, 2).evaluate((el) => el.closest('article').getBoundingClientRect().bottom);
   const next = await app.heading(PUSH, 2).evaluate((el) => el.closest('article').getBoundingClientRect().top);
   near(next - row, 12, 'the next block right below it');
   assert.equal(await app.page.locator('.ghost, [style]:not(.progress i)').count(), 0);
+});
+
+// What is seen of the blocks and buttons, and of the names in them: clipped as their surfaces are.
+const PLACES = () => [...document.querySelectorAll('.workout-head, main > .block, main > .btn, main .block > .exercise:first-of-type h2')]
+  .filter((el) => !el.closest('.ghost'))
+  .map((el) => {
+    const { top, bottom, left } = el.getBoundingClientRect();
+    const cut = Number(getComputedStyle(el).clipPath.match(/^inset\([-\d.]+px [-\d.]+px ([\d.]+)px/)?.[1] ?? 0);
+    const card = el.querySelector(':scope > .ghost.card');
+    const clip = card && Number(getComputedStyle(card).clipPath.match(/^inset\([-\d.]+px [-\d.]+px ([\d.]+)px/)?.[1] ?? 0);
+    const name = el.matches('.block') ? el.querySelector('h2').textContent : el.textContent;
+    // A folding card is as high as what is left of its old surface.
+    return [`${el.tagName} ${name}`, Math.round(top), Math.round(card ? top + card.offsetHeight - clip : bottom - cut), Math.round(left)];
+  });
+// Ticks and holds every movement in its first frame.
+const tickAndHold = (button) => {
+  button.click();
+  window.__held = document.getAnimations().filter((a) => !a.effect.target.matches('.rest-bar'));
+  for (const animation of window.__held) animation.pause();
+  for (const animation of window.__held) animation.currentTime = 0;
+};
+
+onBoth('the page is laid out and scrolled once; what moves then does so from where it was', async (app) => {
+  await start(app);
+  await app.check(KNEE, 'Satz 1');
+  await still(app);
+  const button = app.button('Satz 2 abhaken', app.exercise(KNEE));
+  await button.scrollIntoViewIfNeeded();
+  const before = await app.page.evaluate(PLACES);
+  await app.tapsCount();
+  await button.evaluate(tickAndHold);
+  const first = await app.page.evaluate(PLACES);
+  for (const [name, top, bottom, left] of first) {
+    const was = before.find(([n]) => n === name);
+    if (!was || was[1] > 900) continue; // out of view
+    near(top, was[1], `${name}: top`);
+    // The rows of the folded superset are one card before and after; an open card ends where it did.
+    if (!name.startsWith('H2') && bottom < 900) near(bottom, was[2], `${name}: bottom`);
+    if (name.startsWith('H2') && name !== `H2 ${KNEE}`) near(left, was[3], `${name}: left`);
+  }
+  const animated = await app.page.evaluate(() => [...new Set(window.__held
+    .flatMap((a) => a.effect.getKeyframes().flatMap((frame) => Object.keys(frame))))]
+    .filter((key) => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)));
+  assert.ok(!animated.includes('height'), `animated: ${animated}`);
+  const scrolled = await app.scrollTop();
+  await app.page.evaluate(() => {
+    window.__scrolls = 0;
+    document.getElementById('main').addEventListener('scroll', () => { window.__scrolls += 1; });
+  });
+  await app.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await app.page.evaluate(() => { window.__scrolls = 0; for (const a of window.__held) a.play(); });
+  await still(app);
+  assert.equal(await app.scrollTop(), scrolled, 'the scroll is where it ends from the first frame on');
+  assert.equal(await app.page.evaluate(() => window.__scrolls), 0);
+  assert.equal(await app.page.locator('.ghost, main [style]:not(.progress i)').count(), 0);
+  assert.deepEqual(await app.page.evaluate(() => [...document.querySelectorAll('.workout-head, main > *, main h2')]
+    .filter((el) => getComputedStyle(el).transform !== 'none' || getComputedStyle(el).clipPath !== 'none').map((el) => el.tagName)), []);
+});
+
+appTest('a change during a change goes on from what is seen', async (app) => {
+  await start(app);
+  await app.check(KNEE, 'Satz 1');
+  await still(app);
+  const button = app.button('Satz 2 abhaken', app.exercise(KNEE));
+  await button.scrollIntoViewIfNeeded();
+  await app.tapsCount();
+  await button.evaluate(tickAndHold);
+  // Held while the finished card folds and before the next one starts to open.
+  await app.page.evaluate(() => { for (const a of window.__held) a.currentTime = 120; });
+  const before = await app.page.evaluate(PLACES);
+  await app.tapsCount();
+  await folded(app, KNEE).evaluate(tickAndHold);
+  const first = await app.page.evaluate(PLACES);
+  for (const [name, top, bottom] of first) {
+    const was = before.find(([n]) => n === name);
+    if (!was || was[1] > 900 || name.startsWith('H2')) continue;
+    near(top, was[1], `${name}: top`);
+    if (bottom < 900) near(bottom, was[2], `${name}: bottom`);
+  }
+  await app.page.evaluate(() => { for (const a of window.__held) a.play(); });
+  await still(app);
+  assert.equal(await app.page.locator('.ghost, main [style]:not(.progress i)').count(), 0);
+  assert.deepEqual(await open(app), [KNEE]);
 });
 
 /** The squats with all but one set done, and the superset with three exercises behind five warm-ups each. */
@@ -262,9 +346,8 @@ appTest('a double tap on the last check of a block hits nothing that moved under
   await page.getByText('2/7 Sätze').waitFor();
   const checks = app.main().getByRole('button', { name: / abhaken$/ });
   const before = await checks.count();
-  // The blocks move in real time, the scroll along with them by frames of the page's clock.
-  await new Promise((done) => setTimeout(done, 500));
-  await page.clock.runFor(50);
+  // The blocks move in real time.
+  await new Promise((done) => setTimeout(done, 600));
   // Where a check of the next block has come to lie.
   const next = await checks.first().boundingBox();
   const there = [next.x + next.width / 2, next.y + next.height / 2];
@@ -373,15 +456,108 @@ appTest('with reduced motion blocks change at once and end in the same place', a
   near(await belowHeader(app, KNEE), 8, 'the finished row');
 });
 
-appTest('iPhone: a folded block draws its tick when the app is seen again', { device: IPHONE }, async (app) => {
-  await start(app);
-  await app.check(KNEE, 'Satz 1');
-  await app.check(KNEE, 'Satz 2');
-  await still(app);
-  const played = await app.page.evaluate(() => {
-    document.dispatchEvent(new Event('visibilitychange'));
-    return document.getAnimations().filter((a) => ['tick', 'pop'].includes(a.id))
-      .map((a) => `${a.id} ${a.effect.target.closest('.mark') ? 'mark' : 'elsewhere'}`).sort();
+appTest('iPhone: a tick draws when the app is seen again, the last one of a block at once: no app switch there',
+  { device: IPHONE }, async (app) => {
+    await start(app);
+    await app.check(KNEE, 'Satz 1');
+    await still(app);
+    assert.deepEqual(await app.page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      return document.getAnimations().filter((a) => ['tick', 'pop'].includes(a.id))
+        .map((a) => `${a.id} ${a.effect.target.closest('.mark') ? 'mark' : 'row'}`).sort();
+    }), ['pop row', 'tick row']);
+    await still(app);
+    await app.tapsCount();
+    const played = await app.button('Satz 2 abhaken', app.exercise(KNEE)).evaluate((button) => {
+      button.click();
+      return document.getAnimations().filter((a) => ['tick', 'pop'].includes(a.id))
+        .map((a) => `${a.id} ${a.effect.target.closest('.mark') ? 'mark' : 'row'}`).sort();
+    });
+    assert.deepEqual(played, ['pop mark', 'tick mark']);
   });
-  assert.deepEqual(played, ['pop mark', 'tick mark']);
+
+const remaining = async (app) => (await app.page.locator('#remaining').textContent()).replace(/\u00a0/g, ' ');
+
+appTest('the header says what is left: it counts down, at most by the next set, and starts over at a tick', { clock: 'install' }, async (app) => {
+  const { page } = app;
+  await app.seed({ sessions: [lastWeek()] });
+  await page.clock.pauseAt(new Date(Date.parse(NOW) + 60000));
+  await app.start('Ganzkörper (kurz)');
+  // 3 min of general warmup and 1230 s of sets; the routine says „ca. 25 Min.“.
+  assert.equal(await remaining(app), ' · noch ca. 24 Min.');
+  assert.equal(await page.getByLabel('Geschätzte Restzeit').count(), 1);
+  assert.equal(await page.locator('.workout-head [aria-live]').count(), 0);
+  await page.clock.runFor(60000);
+  assert.equal(await remaining(app), ' · noch ca. 23 Min.');
+  await page.clock.runFor(600000);
+  assert.equal(await remaining(app), ' · noch ca. 20 Min.', 'no more than the warmup and the first set');
+  await app.check(KNEE, 'Aufwärmsatz');
+  assert.equal(await remaining(app), ' · noch ca. 20 Min.', 'the general warmup is over');
+  await app.check(KNEE, 'Satz 1');
+  assert.equal(await remaining(app), ' · noch ca. 17 Min.');
+  await page.clock.runFor(600000);
+  assert.equal(await remaining(app), ' · noch ca. 16 Min.');
+  // Not stored: after a reload it counts from then.
+  await app.reload();
+  assert.equal(await remaining(app), ' · noch ca. 17 Min.');
+  for (const [name, set] of [[KNEE, 'Satz 2'], [PUSH, 'Satz 1'], [ROW, 'Satz 1'], [PUSH, 'Satz 2'], [ROW, 'Satz 2'], [PLANK, 'Satz 1']]) {
+    await page.clock.runFor(400);
+    await app.check(name, set);
+  }
+  assert.equal(await remaining(app), '');
+  assert.equal(await page.getByLabel('Geschätzte Restzeit').and(page.locator('[aria-label=""]')).count(), 0);
+  assert.match(await page.getByLabel('Trainingsdauer').textContent(), /^\d+:\d\d$/);
+});
+
+onBoth('at 320 px and with large text the header stays two lines, and no time is cut off', async (app) => {
+  const { page } = app;
+  const plan = demoPlan();
+  const long = 'Ganzkörper mit einem wirklich sehr langen Namen';
+  plan.routines.find((r) => r.id === 'demo-kurz').name = long;
+  await app.seed({ plan, sessions: [lastWeek()] });
+  await app.start(long);
+  await app.check(ROW, 'Satz 1');
+  await app.show(KNEE);
+  await still(app); // while the block opens, a picture of its old row lies in it
+  for (const [width, size] of [[390, '100%'], [390, '130%'], [320, '100%'], [320, '130%']]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.evaluate((fontSize) => { document.documentElement.style.fontSize = fontSize; }, size);
+    const at = `${width} px, ${size}`;
+    const head = await page.locator('.workout-head').evaluate((header) => {
+      const lines = (el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '1'));
+      const cut = (el) => el.scrollWidth > el.clientWidth;
+      const [name, count, line] = ['h1', '.workout-sets', 'p'].map((s) => header.querySelector(s));
+      return {
+        oneLine: [name, count, line].every((el) => el.getClientRects().length === 1 && !(lines(el) > 1)),
+        name: cut(name), count: cut(count), line: cut(line),
+        beside: count.getBoundingClientRect().right <= header.querySelector('button').getBoundingClientRect().left,
+      };
+    });
+    assert.deepEqual(head, { oneLine: true, name: true, count: false, line: false, beside: true }, at);
+    assert.equal(await page.locator('.circa').isVisible(), true, at);
+    // Where the time ends within each folded line, and how far the line reaches.
+    const rows = await page.locator('.fold small').evaluateAll((list) => list.map((small) => {
+      const range = document.createRange();
+      range.setStart(small.firstChild, 0);
+      range.setEnd(small.firstChild, small.textContent.indexOf('Min.') + 4);
+      return { text: small.textContent, spare: small.getBoundingClientRect().right - range.getBoundingClientRect().right };
+    }));
+    assert.equal(rows.length, 3, at);
+    for (const { text, spare } of rows) assert.ok(spare >= 14, `${at}: ${text} ${spare}`);
+  }
+});
+
+appTest('a line too narrow for the remaining time does without „ca.“', { clock: 'install' }, async (app) => {
+  const { page } = app;
+  await app.seed({ sessions: [lastWeek()] });
+  await app.start('Ganzkörper (kurz)');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+  await page.clock.fastForward('01:00:00'); // hours make the elapsed time longer
+  await page.clock.runFor(2000);
+  const circa = page.locator('.circa');
+  await circa.waitFor({ state: 'hidden' });
+  assert.ok(await page.locator('.workout-head p').evaluate((line) => line.scrollWidth <= line.clientWidth));
+  await app.check(KNEE, 'Satz 1'); // a render keeps it that way
+  assert.equal(await circa.isVisible(), false);
 });

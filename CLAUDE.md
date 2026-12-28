@@ -40,7 +40,7 @@ another view. Shared `ui/` modules never import views. Pure modules import only 
 
 A **plan** has exercises and routines (blocks of slots; several slots are a superset). A **session** has
 blocks of slots, each with one **entry** (exercise name, load type etc. copied from the plan) and its sets.
-The running workout is `{ session }`. History hangs on the exercise id. Shapes: `types.js`.
+The running workout is `{ session, askRir }` (the flag is in no file). History hangs on the exercise id. Shapes: `types.js`.
 
 ## Rules that are easy to break
 
@@ -61,7 +61,8 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
   `tests/colors.test.js` checks their contrasts. `color-mix` only inside `@supports`: with `var()` in it, a
   fallback in the same rule does not work.
 - Animations only follow what has already happened. Scripted ones go through `animate()` in `ui/motion.js`,
-  which respects reduced motion, and leave nothing behind. `patch()` keeps elements, so CSS transitions work
+  which respects reduced motion, and leave nothing behind. `glideBlocks()` lays out and scrolls once, then
+  moves only transforms, clip-paths and opacity: a height or `scrollTop` animated by script stutters on iOS. `patch()` keeps elements, so CSS transitions work
   across renders and `@keyframes` run only for new elements.
 - Views return new nodes on every render and `patch()` morphs them into the page. Keep `data-key` stable,
   and keep state outside of closures that must survive a render (focus and caret do).
@@ -70,6 +71,8 @@ The running workout is `{ session }`. History hangs on the exercise id. Shapes: 
 - `#bottom` (rest timer, toast, tab bar) floats over `main`; `--bar-space` in `style.css` is what it covers. Never
   `position: fixed` there. `main` keeps that as padding and scroll padding; code that compares positions with
   main's lower edge subtracts it (`viewBottom()` in `ui/motion.js`).
+- Dialogs go through `present()` in `ui/dom.js`. A sheet also goes by a swipe down or a tap beside it; like the
+  back gesture, both ask by the `cancel` event and mean „Abbrechen“.
 - Lists are groups: `group()` of `ui/parts.js`, or `.rows` with `.nav-row` buttons; `chevron()` where a row leads on,
   `fieldRow()` for one short value. Lists that fill in parts round their own rows (`.months`).
 - One of a few side by side is `segmented()` of `ui/parts.js`, or radios in `.segmented`.
