@@ -135,6 +135,45 @@ onBoth('the switch brings the key field, a training gets three points that are k
   }
 });
 
+appTest('an overloaded Google is asked again, at once and at the next opening', async (app) => {
+  const fake = await google(app, { generate: () => ({ status: 503, body: {} }) });
+  await app.seed();
+  await turnOn(app);
+  await train(app);
+  await card(app).getByText('Google ist gerade überlastet.').waitFor();
+  assert.equal(fake.calls.length, 5, 'the list, both models, both once more');
+  assert.equal(await card(app).getByText(/Versucht:/).count(), 0, 'only in the settings');
+  fake.generate = null;
+  await app.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await shown(app);
+  assert.equal(fake.calls.length, 7);
+  expectRefusals(app);
+});
+
+appTest('the test says that it takes long, and what was tried if it fails', async (app) => {
+  const fake = await google(app, {
+    generate: (n) => [
+      { status: 400, body: {} }, // with the thinking level
+      { status: 200, body: { candidates: [{ finishReason: 'MAX_TOKENS', content: {} }] } },
+      { status: 503, body: {} },
+    ][n] ?? { status: 503, body: {} },
+  });
+  await app.seed({ sessions: [old(2)] });
+  await turnOn(app);
+  await app.tab('Einstellungen');
+  const release = fake.hold();
+  await testButton(app).click();
+  const status = app.page.locator('.test-result');
+  await status.getByText('Das kann bis zu zwei Minuten dauern.').waitFor();
+  release();
+  await status.getByText('Google ist gerade überlastet.').waitFor();
+  assert.equal(await status.getByText(/^Versucht:/).textContent(), 'Versucht: Gemini 9 Flash: abgelehnt (400) · '
+    + 'Gemini 9 Flash: Antwort unvollständig · Gemini 8 Flash: überlastet (503) · Gemini 8 Flash: überlastet (503)');
+  assert.ok(!(await status.textContent()).includes(KEY));
+  assert.equal(await status.getByText(/zwei Minuten/).count(), 0);
+  expectRefusals(app);
+});
+
 appTest('a model without quota is passed over', async (app) => {
   const fake = await google(app, { generate: (n) => (n === 0 ? { status: 429, body: {} } : null) });
   await app.seed();

@@ -9,17 +9,17 @@ import { animate } from './motion.js';
 /** @typedef {import('../types.js').Session} Session */
 
 const AUTOMATIC_TRIES = 3; // per training and run of the app
-const RETRY = ['offline', 'timeout']; // failures that may pass by themselves
+const RETRY = ['offline', 'timeout', 'overloaded']; // failures that may pass by themselves
 const TEST = 'Das ist ein Test. Schreib in strong, watch und next jeweils nur „ok“.';
 
 const running = new Map(); // session id -> { session, controller, again, done }
-const errors = new Map(); // session id -> message of the last failure
+const errors = new Map(); // session id -> { message, tried } of the last failure
 const tries = new Map(); // session id -> automatic tries, Infinity after a failure that would only repeat
-// The test in the settings: { id of the training used, busy, error, model, controller }.
+// The test in the settings: { id of the training used, busy, error, tried, model, controller }.
 let test = null;
 
 export const canSummarize = ({ ai }) => ai.on && ai.key !== '';
-export const summaryState = (id) => ({ busy: running.has(id), error: errors.get(id) ?? null });
+export const summaryState = (id) => ({ busy: running.has(id), error: errors.get(id)?.message ?? null });
 export const testState = () => test;
 
 /** Drops what is under way for one training, or for all and the test, when that no longer counts. */
@@ -60,12 +60,13 @@ export function summarize(app, session, { automatic = false } = {}) {
   const { id } = session;
   if (running.has(id)) return running.get(id).done;
   if (!canSummarize(app.state) || !hasDoneWork(session)) return;
+  const count = tries.get(id) ?? 0;
   if (automatic) {
-    const count = tries.get(id) ?? 0;
     if (count >= AUTOMATIC_TRIES) return;
     tries.set(id, count + 1);
   }
-  const job = { session, controller: new AbortController(), again: false };
+  // Only a tap or the first try asks overloaded models twice: every request counts towards the free quota.
+  const job = { session, controller: new AbortController(), again: false, insist: !automatic || count === 0 };
   running.set(id, job);
   errors.delete(id);
   redraw(app, id);
@@ -80,10 +81,11 @@ async function run(app, job) {
   const wanted = () => running.get(id) === job && app.state.sessions.includes(session);
   let arrived = false;
   let retry = false;
+  let overloaded = false;
   try {
     await new Promise((done) => setTimeout(done)); // the change of screen comes first
     if (!wanted()) return;
-    const result = await askGemini(app.state.ai.key, summaryPrompt(app.state, id), { signal: controller.signal });
+    const result = await askGemini(app.state.ai.key, summaryPrompt(app.state, id), { signal: controller.signal, again: job.insist });
     if (!wanted()) return;
     const { change: advised, ...summary } = result;
     const change = checkChange(advised, app.state, id);
@@ -94,7 +96,9 @@ async function run(app, job) {
     if (!wanted()) return;
     const known = error instanceof GeminiError;
     if (!known) console.warn('Summary failed', error.name);
-    errors.set(id, known ? error.message : 'Die Zusammenfassung konnte nicht erstellt werden.');
+    errors.set(id, known ? { message: error.message, tried: error.tried }
+      : { message: 'Die Zusammenfassung konnte nicht erstellt werden.' });
+    overloaded = error.kind === 'overloaded';
     retry = known && RETRY.includes(error.kind);
     if (!retry) tries.set(id, Infinity);
   } finally {
@@ -104,7 +108,8 @@ async function run(app, job) {
     }
   }
   // The app came back while this request, cut off meanwhile, had not failed yet.
-  if (retry && job.again) summarize(app, session, { automatic: true });
+  // Not for overloaded models: they need time, so the next opening is soon enough.
+  if (retry && !overloaded && job.again) summarize(app, session, { automatic: true });
 }
 
 /**
@@ -135,14 +140,16 @@ export async function testKey(app) {
     const done = summarize(app, session);
     app.render();
     await done;
-    result = { error: errors.get(session.id), model: session.ai?.model };
+    const failure = errors.get(session.id);
+    result = { error: failure?.message, tried: failure?.tried, model: session.ai?.model };
   } else {
     app.render();
     try {
       const { model } = await askGemini(app.state.ai.key, TEST, { signal: job.controller.signal });
       result = { model };
     } catch (error) {
-      result = { error: error instanceof GeminiError ? error.message : 'Der Test ist fehlgeschlagen.' };
+      result = error instanceof GeminiError ? { error: error.message, tried: error.tried }
+        : { error: 'Der Test ist fehlgeschlagen.' };
     }
   }
   if (test !== job) return;
