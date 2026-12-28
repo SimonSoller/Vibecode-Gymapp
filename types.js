@@ -111,6 +111,26 @@
  */
 
 /**
+ * One request to Google for a summary. `id`: of the interaction it runs as, to ask for its answer; null before
+ * Google has taken it, and with `fallback`, a request that is waited for. Once it has ended: `ended` (ms),
+ * `kind` of the failure and `result` in our own words.
+ * @typedef {{ model: string, name: string, at: number, id: string | null, fallback?: boolean,
+ *   ended?: number, kind?: string, result?: string }} AiRequest
+ */
+
+/**
+ * The summary of one training on its way (see ui/ai.js). `at`: its start, ms; `models`: those to ask, once known.
+ * @typedef {{ at: number, models: { id: string, name: string }[] | null, requests: AiRequest[] }} AiJob
+ */
+
+/**
+ * What is under way with Google, by session id; in no file. `failed`: the last failure of a training, so that the
+ * app does not ask again by itself too soon or too often.
+ * @typedef {{ jobs: Record<string, AiJob>,
+ *   failed: Record<string, { at: number, again: number, final: boolean }> }} AiJobs
+ */
+
+/**
  * The running workout. `askRir`: it has started to ask for the RIR at each tick; not part of any file.
  * @typedef {{ session: Session, askRir?: boolean }} Active
  */
@@ -216,6 +236,7 @@
  * @property {string | null} lastBackup ISO time
  * @property {string | null} backupSnoozedUntil ISO time
  * @property {Ai} ai
+ * @property {AiJobs} aiJobs
  * @property {View['tab']} tab
  * @property {ServiceWorker | null} updateWaiting
  * @property {Ui} ui
@@ -240,6 +261,7 @@
  * @property {() => void} backedUp
  * @property {() => void} snoozeBackup
  * @property {(ai: Ai) => void} saveAi
+ * @property {() => void} saveAiJobs writes state.aiJobs
  * @property {(data: { plan: Plan | null, sessions: Session[], active: Active | null, muscles?: Muscles }) => Promise<boolean>} replaceAll
  * @property {() => void} installUpdate
  */

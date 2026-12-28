@@ -1,15 +1,19 @@
-// Requests to Google's Gemini API with the user's own key: the free models, one answer of three points and at
-// most one change of the plan. The key goes only into its header, never into the address or an error text. No DOM; `fetch` can be passed in.
+// Requests to Google's Gemini API with the user's own key: which free models, one answer of three points and at
+// most one change of the plan. The key goes only into its header, never into the address or an error text.
+// Google queues free requests for minutes, so an answer is asked for in the background (Interactions API) and
+// fetched later. When to ask is in ui/ai.js. No DOM; `fetch` can be passed in.
+//
+// Never send the header Api-Revision of Google's examples: its CORS preflight refuses it (403). The shape of an
+// answer is therefore not fixed, and both known ones are read.
 
 export const BASE = 'https://generativelanguage.googleapis.com/v1beta';
-const TIMEOUT_MS = 45000; // for one request
-const TOTAL_MS = 100000; // for all of them: nobody waits for minutes
-const PAUSE_MS = 3000; // before the overloaded models are asked once more
-const MAX_MODELS = 4; // to try for one answer
+const TIMEOUT_MS = 30000; // for a request that only starts, asks or drops
+const GENERATE_TIMEOUT_MS = 170000; // for an answer that is waited for: Google takes that long
+const MAX_MODELS = 2; // the standard and one to stand in
 const MAX_POINT = 400;
 export const POINTS = ['strong', 'watch', 'next'];
 // Free models whose names follow no rule, best first. Google does not say which models are free: this list
-// is to be updated by hand (as of December 2026).
+// is to be updated by hand (as of December 2026). Flash-Lite is never used: its texts are too poor.
 const KNOWN = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-flash-latest'];
 
 const TEXTS = {
@@ -24,17 +28,31 @@ const TEXTS = {
   aborted: 'Abgebrochen.',
 };
 
-// Of several failures, the one that helps most to say.
-const TELLING = ['overloaded', 'timeout', 'quota', 'busy'];
-
 export class GeminiError extends Error {
   /** @param {keyof typeof TEXTS} kind */
   constructor(kind) {
     super(TEXTS[kind]);
     this.kind = kind;
-    /** @type {{ name: string, result: string }[]} what became of each request to a model, in our own words */
-    this.tried = [];
   }
+}
+
+/**
+ * Why one request to a model brought nothing: `kind` for what to do about it, `result` in our own words.
+ * `lost`: it may have gone through, but its answer cannot be had.
+ * @typedef {{ kind: 'overloaded' | 'quota' | 'lost' | 'busy', result: string }} Failure
+ */
+
+const OVERLOADED = { kind: 'overloaded', result: 'überlastet' };
+const QUOTA = { kind: 'quota', result: 'Tageskontingent aufgebraucht' };
+export const LOST = { kind: 'lost', result: 'keine Antwort' };
+const UNUSABLE = { kind: 'busy', result: 'Antwort unbrauchbar' };
+const refused = (status) => ({ kind: 'busy', result: `abgelehnt (${status})` });
+
+/** The one error to report for several failures: the one that helps most to say. @param {string[]} kinds */
+export function failureError(kinds) {
+  const kind = [['overloaded', 'overloaded'], ['lost', 'timeout'], ['quota', 'quota']]
+    .find(([failure]) => kinds.includes(failure))?.[1];
+  return new GeminiError(kind ?? 'busy');
 }
 
 /** Anything else would make fetch throw, with the key in its message. */
@@ -46,16 +64,13 @@ function newer(a, b) {
   return y[0] - x[0] || (y[1] ?? 0) - (x[1] ?? 0);
 }
 
-// [group, version] of a model worth trying, else null. Exact names only: previews and the variants for images,
-// speech and so on are not meant, and paid models never.
+// [group, version] of a model worth trying, else null. Exact names only: previews, Flash-Lite and the variants
+// for images, speech and so on are not meant, and paid models never.
 function rank(id) {
   const flash = id.match(/^gemini-(\d+(?:\.\d+)?)-flash$/)?.[1];
   // The Flash line has always been free.
   if (flash) return [newer(flash, '4') < 0 ? 0 : 2, flash];
-  if (KNOWN.includes(id)) return [1, String(KNOWN.length - KNOWN.indexOf(id))];
-  if (id === 'gemini-flash-lite-latest') return [3, '0'];
-  const lite = id.match(/^gemini-(\d+(?:\.\d+)?)-flash-lite$/)?.[1];
-  return lite ? [4, lite] : null;
+  return KNOWN.includes(id) ? [1, String(KNOWN.length - KNOWN.indexOf(id))] : null;
 }
 
 /**
@@ -90,18 +105,23 @@ function tidy(value) {
   return `${cut.slice(0, end > 0 ? end : MAX_POINT - 1)}…`;
 }
 
-/** The three points of an answer of generateContent, with `change` still unchecked, or null without them. */
-export function parseSummary(answer) {
-  try {
-    const text = answer.candidates[0].content.parts
-      .filter((part) => !part.thought && typeof part.text === 'string').map((part) => part.text).join('');
-    const json = JSON.parse(text);
-    const points = Object.fromEntries(POINTS.map((key) => [key, tidy(json[key])]));
-    if (!POINTS.every((key) => points[key])) return null;
-    return json.change?.kind && json.change.kind !== 'none' ? { ...points, change: json.change } : points;
-  } catch {
-    return null;
-  }
+/** The three points in the text of an answer, with `change` still unchecked, or null without them. */
+export function parsePoints(text) {
+  const json = parseJson(text);
+  const points = Object.fromEntries(POINTS.map((key) => [key, tidy(json?.[key])]));
+  if (!POINTS.every((key) => points[key])) return null;
+  return json.change?.kind && json.change.kind !== 'none' ? { ...points, change: json.change } : points;
+}
+
+const list = (value) => (Array.isArray(value) ? value : []);
+const texts = (parts) => list(parts).filter((part) => !part?.thought && typeof part?.text === 'string')
+  .map((part) => part.text).join('');
+
+/** The text of a finished interaction, as `steps` of the model's output or in the older `outputs`. */
+export function interactionText(interaction) {
+  const steps = list(interaction?.steps).filter((step) => step?.type === 'model_output');
+  const parts = steps.length ? steps.flatMap((step) => list(step.content)) : list(interaction?.outputs);
+  return texts(parts.filter((part) => part?.type === 'text'));
 }
 
 function parseJson(text) {
@@ -113,15 +133,19 @@ function parseJson(text) {
 }
 
 // One request. Throws if nothing came back; AbortSignal.timeout is newer than the oldest iOS of the app.
-async function send(path, init, { fetch, timeout, signal }) {
+async function send(key, path, { fetch = (...args) => globalThis.fetch(...args), signal, timeout = TIMEOUT_MS,
+  method = 'GET', body } = {}) {
+  if (!isKey(key)) throw new GeminiError('key');
   if (signal?.aborted) throw new GeminiError('aborted');
   const controller = new AbortController();
   let late = false;
   const timer = setTimeout(() => { late = true; controller.abort(); }, timeout);
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort);
+  const headers = { 'x-goog-api-key': key, ...(body && { 'content-type': 'application/json' }) };
   try {
-    const response = await fetch(BASE + path, { ...init, signal: controller.signal });
+    const response = await fetch(BASE + path,
+      { method, headers, body: body && JSON.stringify(body), signal: controller.signal });
     return { ok: response.ok, status: response.status, body: parseJson(await response.text()) };
   } catch {
     // The message of fetch is dropped: it could quote what was sent.
@@ -135,134 +159,160 @@ async function send(path, init, { fetch, timeout, signal }) {
 // What no other model can help with.
 function refusal({ status, body }) {
   const details = body?.error?.details;
-  if (status === 401 || status === 403
+  if (status === 401 || status === 403 || body?.error?.code === 'authentication'
     || (Array.isArray(details) && details.some((d) => d?.reason === 'API_KEY_INVALID'))) return new GeminiError('key');
-  if (status === 400 && body?.error?.status === 'FAILED_PRECONDITION') return new GeminiError('region');
+  if (status === 400 && (body?.error?.status === 'FAILED_PRECONDITION' || body?.error?.code === 'failed_precondition')) {
+    return new GeminiError('region');
+  }
   return null;
 }
 
-const STRING = { type: 'STRING' };
-const INTEGER = { type: 'INTEGER' };
-const CHANGE = {
-  type: 'OBJECT',
-  properties: { kind: { type: 'STRING', enum: ['none', 'sets', 'rest', 'range'] }, exercise: INTEGER, value: INTEGER, to: INTEGER },
-  required: ['kind'],
+// Of an HTTP status that is not fatal.
+const failureOf = (status) => {
+  if (status >= 500) return OVERLOADED;
+  return status === 429 ? QUOTA : refused(status);
 };
+
+/**
+ * The models to ask, the standard first, as {id, name}.
+ * @returns {Promise<{ id: string, name: string }[]>}
+ */
+export async function listModels(key, options) {
+  const answer = await send(key, '/models?pageSize=1000', options);
+  if (!answer.ok) throw refusal(answer) ?? failureError([failureOf(answer.status).kind]);
+  if (!Array.isArray(answer.body?.models)) throw new GeminiError('busy');
+  const models = rankModels(answer.body.models).slice(0, MAX_MODELS);
+  if (!models.length) throw new GeminiError('model');
+  return models;
+}
+
+const object = (properties, required) => ({ type: 'object', properties, required });
+const STRING = { type: 'string' };
+const INTEGER = { type: 'integer' };
+const CHANGE = object(
+  { kind: { type: 'string', enum: ['none', 'sets', 'rest', 'range'] }, exercise: INTEGER, value: INTEGER, to: INTEGER },
+  ['kind'],
+);
+const SCHEMA = object({ strong: STRING, watch: STRING, next: STRING, change: CHANGE }, [...POINTS, 'change']);
+
+// generateContent wants the same schema with its type names in capitals.
+const capitals = (schema) => ({
+  ...schema,
+  type: schema.type.toUpperCase(),
+  ...(schema.properties && {
+    properties: Object.fromEntries(Object.entries(schema.properties).map(([name, value]) => [name, capitals(value)])),
+  }),
+});
+
+/**
+ * Starts an answer in the background: {id} to ask for it later, {failure}, or {fallback: true} if this model
+ * takes no such request and is to be asked by generateAnswer.
+ * @returns {Promise<{ id?: string, failure?: Failure, fallback?: true }>}
+ */
+export async function startAnswer(key, model, prompt, options) {
+  let answer;
+  try {
+    answer = await send(key, '/interactions', {
+      ...options,
+      method: 'POST',
+      body: {
+        model,
+        input: prompt,
+        background: true,
+        response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA },
+        generation_config: { thinking_level: 'low', max_output_tokens: 32768 },
+      },
+    });
+  } catch (error) {
+    if (error.kind === 'timeout') return { failure: LOST };
+    throw error;
+  }
+  if (!answer.ok) {
+    const fatal = refusal(answer);
+    if (fatal) throw fatal;
+    return answer.status === 400 || answer.status === 404 ? { fallback: true } : { failure: failureOf(answer.status) };
+  }
+  const id = answer.body?.id;
+  return isId(id) ? { id } : { failure: UNUSABLE };
+}
+
+// It goes into an address: nothing that could lead elsewhere.
+const isId = (id) => typeof id === 'string' && /^(?!\.+$)[\w.=-]{1,1000}$/.test(id);
+const address = (id) => {
+  if (!isId(id)) throw new GeminiError('busy');
+  return `/interactions/${id}`;
+};
+
+// Why an interaction failed, from its `errors`. Their words are Google's and are not passed on.
+function reason(errors) {
+  const said = list(errors).map((e) => `${e?.code} ${e?.message}`).join(' ').toLowerCase();
+  if (/resource_exhausted|quota|rate.?limit|too.many.requests|\b429\b/.test(said)) return QUOTA;
+  return /unavailable|deadline|internal|api_error|overloaded|\b50[0-9]\b/.test(said) ? OVERLOADED : UNUSABLE;
+}
+
+/**
+ * Where an answer started by startAnswer stands. A status that cannot be had now counts as waiting.
+ * @returns {Promise<{ waiting?: true, points?: object, failure?: Failure }>}
+ */
+export async function checkAnswer(key, id, options) {
+  let answer;
+  try {
+    answer = await send(key, address(id), options);
+  } catch (error) {
+    if (error.kind === 'timeout') return { waiting: true };
+    throw error;
+  }
+  if (!answer.ok) {
+    const fatal = refusal(answer);
+    if (fatal) throw fatal;
+    if (answer.status === 404) return { failure: LOST };
+    return answer.status === 429 || answer.status >= 500 ? { waiting: true } : { failure: refused(answer.status) };
+  }
+  const status = answer.body?.status;
+  if (status === 'in_progress' || status === 'queued') return { waiting: true };
+  if (status !== 'completed') return { failure: reason(answer.body?.errors) };
+  const points = parsePoints(interactionText(answer.body));
+  return points ? { points } : { failure: UNUSABLE };
+}
+
+/** Takes an interaction off Google, cancelling it first if it still runs. As good as it goes: errors are ignored. */
+export async function dropAnswer(key, id, running, options) {
+  const quietly = (path, method) => send(key, path, { ...options, method }).catch(() => {});
+  if (!isId(id)) return;
+  if (running) await quietly(`${address(id)}/cancel`, 'POST');
+  await quietly(address(id), 'DELETE');
+}
+
 const request = (prompt, thinking) => ({
   contents: [{ role: 'user', parts: [{ text: prompt }] }],
   generationConfig: {
     responseMimeType: 'application/json',
-    responseSchema: {
-      type: 'OBJECT',
-      properties: { strong: STRING, watch: STRING, next: STRING, change: CHANGE },
-      required: [...POINTS, 'change'],
-    },
+    responseSchema: capitals(SCHEMA),
     // Left to themselves these models think far longer than anyone waits. Older ones refuse the field.
     ...(thinking && { thinkingConfig: { thinkingLevel: 'LOW' } }),
     maxOutputTokens: 32768, // only a safety limit: thinking counts towards it
   },
 });
 
-// Ends at once with the signal.
-const wait = (ms, signal) => new Promise((done, fail) => {
-  const stop = () => {
-    clearTimeout(timer);
-    fail(new GeminiError('aborted'));
-  };
-  const timer = setTimeout(() => {
-    signal?.removeEventListener('abort', stop);
-    done();
-  }, ms);
-  if (signal?.aborted) stop();
-  else signal?.addEventListener('abort', stop, { once: true });
-});
-
 /**
- * Asks the best free model, and the next ones if it fails; once more the overloaded ones if all fail. Throws a
- * GeminiError with a German message and what was tried.
- * @param {string} key
- * @param {string} prompt
- * @param {object} [options] `again`: whether to ask overloaded models a second time. `pause` before that, `timeout`
- *   of one request and `total` for all of them, in ms; `now` is the clock for `total`.
- * @returns {Promise<{ strong: string, watch: string, next: string, model: string, change?: object }>}
+ * Asks and waits, for a model that takes no background request: {points} or {failure}.
+ * @returns {Promise<{ points?: object, failure?: Failure }>}
  */
-export async function askGemini(key, prompt, {
-  fetch = (...args) => globalThis.fetch(...args), signal, again = true,
-  timeout = TIMEOUT_MS, total = TOTAL_MS, pause = PAUSE_MS, now = Date.now,
-} = {}) {
-  if (!isKey(key)) throw new GeminiError('key');
-  const end = now() + total;
-  const options = () => ({ fetch, signal, timeout: Math.min(timeout, end - now()) });
-  const headers = { 'x-goog-api-key': key };
-  const list = await send('/models?pageSize=1000', { headers }, options());
-  if (!list.ok) {
-    throw refusal(list)
-      ?? new GeminiError(list.status === 429 ? 'quota' : list.status >= 500 ? 'overloaded' : 'busy');
+export async function generateAnswer(key, model, prompt, options, thinking = true) {
+  let answer;
+  try {
+    answer = await send(key, `/models/${model}:generateContent`,
+      { timeout: GENERATE_TIMEOUT_MS, ...options, method: 'POST', body: request(prompt, thinking) });
+  } catch (error) {
+    if (error.kind === 'timeout') return { failure: LOST };
+    throw error;
   }
-  if (!Array.isArray(list.body?.models)) throw new GeminiError('busy');
-  const models = rankModels(list.body.models).slice(0, MAX_MODELS);
-  if (!models.length) throw new GeminiError('model');
-
-  const tried = [];
-  const failures = [];
-  const failed = (error) => Object.assign(error, { tried });
-
-  // One request to a model: its points, or null after noting why there are none.
-  async function ask(model) {
-    const { id, name } = model;
-    const note = (result, kind) => {
-      tried.push({ name, result });
-      model.kind = kind;
-      if (kind) failures.push(kind);
-    };
-    const limit = options();
-    if (limit.timeout <= 0) return null;
-    let answer;
-    try {
-      answer = await send(`/models/${id}:generateContent`, {
-        method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
-        body: JSON.stringify(request(prompt, !model.plain)),
-      }, limit);
-    } catch (error) {
-      if (error.kind === 'timeout') {
-        note(`keine Antwort nach ${Math.max(1, Math.round(limit.timeout / 1000))} s`, 'timeout');
-        return null;
-      }
-      if (error.kind === 'offline') note('keine Verbindung');
-      throw failed(error);
-    }
-    const { status } = answer;
-    if (answer.ok) {
-      const points = parseSummary(answer.body);
-      if (points) return { ...points, model: name };
-      const cut = answer.body?.candidates?.[0]?.finishReason === 'MAX_TOKENS';
-      note(cut ? 'Antwort unvollständig' : 'Antwort unbrauchbar', 'busy');
-      return null;
-    }
+  if (!answer.ok) {
     const fatal = refusal(answer);
-    if (status >= 500) note(`überlastet (${status})`, 'overloaded');
-    // 429 without any free quota („limit: 0“) is how a model that is only paid shows itself.
-    else if (status === 429) note('kein freies Kontingent (429)', 'quota');
-    else note(`abgelehnt (${status})`, fatal ? undefined : 'busy');
-    if (fatal) throw failed(fatal);
-    if (status !== 400 || model.plain) return null;
-    model.plain = true; // a model that does not know how to think less
-    failures.pop();
-    return ask(model);
+    if (fatal) throw fatal;
+    if (answer.status === 400 && thinking) return generateAnswer(key, model, prompt, options, false);
+    return { failure: failureOf(answer.status) };
   }
-
-  for (const model of models) {
-    const result = await ask(model);
-    if (result) return result;
-  }
-  const overloaded = models.filter((model) => model.kind === 'overloaded');
-  if (again && overloaded.length && end - now() > pause) {
-    await wait(pause, signal).catch((error) => { throw failed(error); });
-    for (const model of overloaded) {
-      const result = await ask(model);
-      if (result) return result;
-    }
-  }
-  // All of one kind, or else the most telling one.
-  throw failed(new GeminiError(TELLING.find((kind) => failures.includes(kind)) ?? 'timeout'));
+  const points = parsePoints(texts(answer.body?.candidates?.[0]?.content?.parts));
+  return points ? { points } : { failure: UNUSABLE };
 }

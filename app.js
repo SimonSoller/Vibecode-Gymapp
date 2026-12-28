@@ -12,7 +12,7 @@ import { renderHistory } from './ui/history.js';
 import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
 import { renderEditor } from './ui/plan.js';
-import { forgetAi, summarize, summarizeNewest } from './ui/ai.js';
+import { forgetAi, initAi, summarize, wakeAi } from './ui/ai.js';
 import { showBarTitle } from './ui/parts.js';
 import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
 
@@ -63,6 +63,7 @@ const state = {
   lastBackup: null, // ISO time
   backupSnoozedUntil: null,
   ai: { on: false, key: '' }, // the AI summary, of this device only
+  aiJobs: { jobs: {}, failed: {} }, // what is asked of Google for it, of this device only
   tab: 'training',
   updateWaiting: null,
   ui: freshUi(),
@@ -93,12 +94,14 @@ async function writeEnd(promise) {
 }
 
 async function load() {
-  const [plan, sessions, active, muscles, lastBackup, backupSnoozedUntil, ai] = await Promise.all([
+  const [plan, sessions, active, muscles, lastBackup, backupSnoozedUntil, ai, aiJobs] = await Promise.all([
     db.getPlan(), db.getSessions(), db.getActive(), db.getMuscles(), db.getLastBackup(), db.getBackupSnooze(), db.getAi(),
+    db.getAiJobs(),
   ]);
   Object.assign(state, {
     plan, sessions, active: active || null, muscles: muscles || {}, lastBackup, backupSnoozedUntil,
     ai: { on: ai?.on === true, key: typeof ai?.key === 'string' ? ai.key : '' },
+    aiJobs: { jobs: aiJobs?.jobs ?? {}, failed: aiJobs?.failed ?? {} },
   });
 }
 
@@ -236,7 +239,7 @@ const app = {
     state.sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)]
       .sort(newestFirst);
     afterWorkout();
-    summarize(app, session, { automatic: true }); // does not wait: the screen changes at once
+    summarize(session, { automatic: true }); // does not wait: the screen changes at once
     nav.finish(session.id);
   },
 
@@ -334,6 +337,10 @@ const app = {
     state.ai = ai;
     write(db.saveAi(ai));
     app.render();
+  },
+
+  saveAiJobs() {
+    write(db.saveAiJobs(state.aiJobs));
   },
 
   /** Returns false if saving failed. */
@@ -451,16 +458,16 @@ async function start() {
     // The rest timer switches apps right after a change: save again in case that write was cut off.
     app.persist();
     syncWakeLock(!!state.active);
-    if (document.visibilityState === 'visible') summarizeNewest(app);
+    if (document.visibilityState === 'visible') wakeAi();
   });
-  window.addEventListener('online', () => summarizeNewest(app));
+  window.addEventListener('online', wakeAi);
   // iOS may leave the page shifted after the keyboard closes.
   document.addEventListener('focusout', () => setTimeout(() => {
     if (!document.activeElement?.matches('input, textarea')) window.scrollTo(0, 0);
   }, 100));
   syncWakeLock(!!state.active);
   registerServiceWorker();
-  summarizeNewest(app);
+  initAi(app);
 }
 
 start();

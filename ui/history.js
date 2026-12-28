@@ -78,18 +78,17 @@ function advice(app, session) {
 function aiCard(app, session) {
   if (!hasDoneWork(session)) return null;
   const can = canSummarize(app.state);
-  const { busy, error } = summaryState(session.id);
+  const { busy, line, error } = summaryState(session.id);
   const { ai } = session;
   if (!ai && !can) return null;
-  const ask = () => summarize(app, session);
+  const ask = () => summarize(session);
   const button = (label, props) => h('button', { type: 'button', class: 'btn quiet', onclick: ask, ...props }, label);
   if (!ai && !busy && !error) return button('KI-Zusammenfassung erstellen', { class: 'btn quiet wide ai-ask', 'data-key': 'ai' });
   return h('section', { class: 'card ai', 'data-key': 'ai', 'aria-busy': busy && 'true' },
     h('h2', null, 'KI-Zusammenfassung'),
     (ai || busy) && summaryPoints(ai, ai && advice(app, session)),
     // One element for both, so that screen readers hear what appears in it.
-    h('p', { role: 'status', class: busy ? 'sr-only' : 'field-error' },
-      busy ? 'KI-Zusammenfassung wird erstellt' : can && error),
+    h('p', { role: 'status', class: busy ? 'muted ai-progress' : 'field-error' }, busy ? line : can && error),
     ai && h('div', { class: 'ai-foot' },
       h('span', { class: 'muted' }, `${ai.model} · KI kann sich irren`),
       can && button(busy ? 'Wird erstellt …' : 'Neu erstellen', { disabled: busy })),

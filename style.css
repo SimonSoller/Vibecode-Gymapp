@@ -997,6 +997,7 @@ fieldset.group { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 .rows > .test-result:empty { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .test-result p:last-child { margin-bottom: 0; }
 .test-result .field-error { margin-top: 0; }
+.test-result .tried { font-size: .875rem; } /* as the error above it */
 .test-result .ai-points p { margin: 0; }
 .rows > div { padding-block: 10px; }
 /* Hairlines between rows, from where the text starts. */
