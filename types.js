@@ -120,14 +120,17 @@
 
 /**
  * The summary of one training on its way (see ui/ai.js). `at`: its start, ms; `models`: those to ask, once known.
- * @typedef {{ at: number, models: { id: string, name: string }[] | null, requests: AiRequest[] }} AiJob
+ * `early`: sent with the last tick, while the workout runs; `print` then tells its text from a later one, and
+ * `answer` is what came before „Beenden“.
+ * @typedef {{ at: number, models: { id: string, name: string }[] | null, requests: AiRequest[], early?: boolean,
+ *   print?: string, answer?: { points: any, model: string } }} AiJob
  */
 
 /**
  * What is under way with Google, by session id; in no file. `failed`: the last failure of a training, so that the
- * app does not ask again by itself too soon or too often.
+ * app does not ask again by itself too soon or too often. `early`: the running workout that was sent early.
  * @typedef {{ jobs: Record<string, AiJob>,
- *   failed: Record<string, { at: number, again: number, final: boolean }> }} AiJobs
+ *   failed: Record<string, { at: number, again: number, final: boolean }>, early?: string }} AiJobs
  */
 
 /**

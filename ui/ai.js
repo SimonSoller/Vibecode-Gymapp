@@ -1,12 +1,16 @@
 // The summaries of trainings and the test of the key: when to ask which model, and what is known of it. Google
 // takes minutes, so every training asked for has a job in state.aiJobs, stored on this device: it goes on after
 // the app was closed, and an answer that is there is fetched before anything new is asked.
+//
+// With the last tick of a workout the job already starts („early“), from the text the finished training would
+// give. Its answer waits in the job; „Beenden“ takes it over if the text is still the same.
 import { checkChange } from '../advice.js';
 import { summaryPrompt } from '../aireport.js';
 import {
   checkAnswer, dropAnswer, failureError, GeminiError, generateAnswer, listModels, LOST, startAnswer,
 } from '../gemini.js';
-import { DAY, hasDoneWork } from '../sessions.js';
+import { finishSession } from '../logic.js';
+import { DAY, hasDoneWork, newestFirst } from '../sessions.js';
 import { animate } from './motion.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -21,6 +25,7 @@ const STAND_IN_AFTER = 180000; // without an answer of the standard model this l
 const LOOK = { soon: 5000, later: 15000, until: 120000 }; // how often a running request is looked at
 const AGAIN_AFTER = 30 * 60000; // before the app tries again by itself
 const AGAIN_TIMES = 2;
+const EARLY_AFTER = 10000; // after the last tick, unless the question for its RIR is dealt with before
 const TEST_ID = 'test'; // the job of a test without a training
 const TEST = 'Das ist ein Test. Schreib in strong, watch und next jeweils nur „ok“.';
 
@@ -31,6 +36,8 @@ const live = new Map();
 const errors = new Map(); // session id -> { message, tried } of the last failure
 // The test in the settings: { id of the training used, busy, error, tried, model }.
 let test = null;
+// The last tick, waiting to be sent: { id, timer, models }.
+let pending = null;
 
 export const canSummarize = ({ ai }) => ai.on && ai.key !== '';
 export const summaryState = (id) => ({ busy: live.has(id), line: waiting(id), error: errors.get(id)?.message ?? null });
@@ -39,9 +46,25 @@ export const testState = () => test && { ...test, line: test.busy ? waiting(test
 const save = () => app.saveAiJobs();
 const sessionOf = (id) => app.state.sessions.find((s) => s.id === id);
 const running = (r) => !r.result;
+const isRunning = (id) => app.state.active?.session.id === id;
 // Also false once the job was dropped, or its training is gone.
 const current = (entry) => live.get(entry.id) === entry && canSummarize(app.state)
-  && (entry.id === TEST_ID || !!sessionOf(entry.id));
+  && (entry.id === TEST_ID || isRunning(entry.id) || !!sessionOf(entry.id));
+
+// The text for a training, for the running one as if it were finished now.
+function promptFor(id) {
+  if (id === TEST_ID) return TEST;
+  if (!isRunning(id)) return summaryPrompt(app.state, id);
+  const finished = finishSession(app.state.active.session, new Date().toISOString());
+  return summaryPrompt({ ...app.state, sessions: [finished, ...app.state.sessions].sort(newestFirst) }, id);
+}
+
+// Tells a changed text from the one sent, without keeping it.
+function print(text) {
+  let hash = 0;
+  for (let i = 0; i < text.length; i += 1) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0;
+  return `${text.length}.${hash}`;
+}
 
 /** What one reads while the answer is on its way. */
 function waiting(id) {
@@ -99,9 +122,14 @@ function end(entry) {
  * @param {string} [id]
  */
 export function forgetAi(id) {
-  const { jobs, failed } = app.state.aiJobs;
+  const { jobs, failed, early } = app.state.aiJobs;
   const ids = id === undefined ? [...new Set([...Object.keys(jobs), ...Object.keys(failed)])] : [id];
   let changed = false;
+  if (id === undefined || pending?.id === id) cancelPending();
+  if (early && (id === undefined || early === id)) {
+    delete app.state.aiJobs.early;
+    changed = true;
+  }
   for (const each of ids) {
     changed ||= each in jobs || each in failed;
     if (jobs[each]) drop(app.state.ai.key, jobs[each].requests);
@@ -167,9 +195,11 @@ async function step(entry) {
 
 // Looks at what was asked, then asks what is due, and ends the job once nothing is left.
 async function advance(entry) {
-  await new Promise((done) => setTimeout(done)); // a change of screen comes first
+  // A change of screen comes first; a page that goes away has no time for that.
+  if (document.visibilityState === 'visible') await new Promise((done) => setTimeout(done));
   if (!current(entry)) return;
   const { job } = entry;
+  if (job.answer) return; // waits for „Beenden“
   const { key } = app.state.ai;
   const options = { signal: entry.controller.signal };
   entry.offline = false;
@@ -192,8 +222,10 @@ async function advance(entry) {
     }
     // After a day Google has nothing left of it, and nobody waits any more.
     if (Date.now() - job.at > DAY) return fail(entry);
+    // A workout changed since it was sent is asked about again only once it is finished.
+    const stale = job.early && print(promptFor(entry.id)) !== job.print;
     for (const model of job.models) {
-      if (due(job, model) > Date.now()) continue;
+      if (stale || due(job, model) > Date.now()) continue;
       await ask(entry, model);
       if (!current(entry)) return;
     }
@@ -228,7 +260,7 @@ function note(r, { kind, result }) {
 async function ask(entry, model) {
   const { job } = entry;
   const { key } = app.state.ai;
-  const prompt = entry.id === TEST_ID ? TEST : summaryPrompt(app.state, entry.id);
+  const prompt = promptFor(entry.id);
   // Written before it is sent, so that it counts even if the app is closed meanwhile.
   const request = { model: model.id, name: model.name, at: Date.now(), id: null };
   job.requests.push(request);
@@ -243,7 +275,7 @@ async function ask(entry, model) {
   let started;
   try {
     // No signal: a request that is cut off may be kept by Google, and then nobody could take it off.
-    started = await startAnswer(key, model.id, prompt);
+    started = await startAnswer(key, model.id, prompt, { keepalive: !!job.early });
   } catch (error) {
     if (!current(entry)) return;
     forget(); // no connection, or refused as a whole: it does not count
@@ -255,7 +287,7 @@ async function ask(entry, model) {
   }
   if (started.fallback) {
     request.fallback = true;
-    wait(entry, request, key, prompt); // not awaited: it takes minutes
+    waitFor(entry, request, key, prompt); // not awaited: it takes minutes
   } else {
     entry.pending.delete(request);
     if (started.failure) return note(request, started.failure);
@@ -266,7 +298,7 @@ async function ask(entry, model) {
 }
 
 // The model takes no background request: its answer is waited for.
-async function wait(entry, request, key, prompt) {
+async function waitFor(entry, request, key, prompt) {
   let outcome;
   try {
     outcome = await generateAnswer(key, request.model, prompt, { signal: entry.controller.signal });
@@ -284,25 +316,40 @@ async function wait(entry, request, key, prompt) {
 }
 
 function win(entry, request, points) {
-  const { id, job } = entry;
+  const { job } = entry;
+  request.result = 'ok'; // no longer runs, so there is nothing to cancel
+  drop(app.state.ai.key, job.requests);
+  if (job.early && !sessionOf(entry.id)) {
+    // The workout still runs: kept until it is finished.
+    job.answer = { points, model: request.name };
+    job.requests = [];
+    clearTimeout(entry.timer);
+    save();
+    return;
+  }
+  deliver(entry, { points, model: request.name });
+}
+
+// Puts an answer into its training, if there is one.
+function deliver(entry, { points, model }) {
+  const { id } = entry;
   const { change: advised, ...summary } = points;
   end(entry);
-  request.result = 'ok'; // no longer runs, so there is nothing to cancel
   delete app.state.aiJobs.failed[id];
-  drop(app.state.ai.key, job.requests);
   const session = sessionOf(id);
   if (session) {
     const change = checkChange(advised, app.state, id);
-    session.ai = { ...summary, model: request.name, ...(change && { change }) };
+    session.ai = { ...summary, model, ...(change && { change }) };
     app.saveSession(session);
   }
   save();
-  if (test?.id === id) test = { id, busy: false, model: request.name };
+  if (test?.id === id) test = { id, busy: false, model };
   redraw(id, true);
 }
 
 function fail(entry, error) {
   const { id, job } = entry;
+  if (job.early && !sessionOf(id)) return; // said once the workout is finished
   const done = job.requests.filter((r) => !running(r));
   const known = error === undefined ? failureError(done.map((r) => r.kind)) : error;
   if (!(known instanceof GeminiError)) console.warn('Summary failed', known.name);
@@ -339,6 +386,83 @@ function schedule(entry) {
   }, Math.max(500, Math.min(...times)));
 }
 
+// Whether every work set of the workout is ticked off.
+function allTicked(session) {
+  const sets = session.blocks.flatMap((b) => b.slots).flatMap((s) => s.entry.sets).filter((s) => s.type === 'work');
+  return sets.length > 0 && sets.every((s) => s.done);
+}
+
+// The running workout, if it is to be sent now that all is ticked: once per workout.
+function ready() {
+  const session = app.state.active?.session;
+  return session && canSummarize(app.state) && allTicked(session)
+    && app.state.aiJobs.early !== session.id && !live.has(session.id) ? session : null;
+}
+
+function cancelPending() {
+  clearTimeout(pending?.timer);
+  pending = null;
+}
+
+/** Call after every change of the running workout, and when the page is hidden. */
+export function watchWorkout() {
+  if (!app) return;
+  const session = ready();
+  if (!session) return cancelPending();
+  if (pending?.id !== session.id) {
+    cancelPending();
+    const waiting = { id: session.id, models: null, timer: setTimeout(sendEarly, EARLY_AFTER) };
+    pending = waiting;
+    // Holds nothing of the training: with the list at hand, sending is one request, also as the screen locks.
+    listModels(app.state.ai.key).then((models) => { waiting.models = models; }, () => {});
+  }
+  if (document.visibilityState !== 'visible') sendEarly();
+}
+
+/** The question for the RIR after a tick is answered or closed. */
+export function ratingSettled() {
+  if (pending) sendEarly();
+}
+
+function sendEarly() {
+  const waiting = pending;
+  cancelPending();
+  const session = ready();
+  if (!session || session.id !== waiting?.id) return;
+  const { id } = session;
+  const job = { at: Date.now(), early: true, print: print(promptFor(id)), models: waiting.models, requests: [] };
+  app.state.aiJobs.jobs[id] = job;
+  app.state.aiJobs.early = id;
+  const entry = open(id, job);
+  save();
+  step(entry);
+}
+
+/**
+ * After „Beenden“: what was sent early belongs to the finished training if it still says the same; otherwise it is
+ * dropped and asked anew.
+ * @param {Session} session
+ */
+export function summarizeFinished(session) {
+  const { id } = session;
+  const job = app.state.aiJobs.jobs[id];
+  cancelPending();
+  delete app.state.aiJobs.early;
+  if (job?.early) {
+    if (canSummarize(app.state) && print(promptFor(id)) === job.print) {
+      delete job.early;
+      delete job.print;
+      save();
+      const entry = live.get(id);
+      if (job.answer) deliver(entry, job.answer);
+      else step(entry);
+      return;
+    }
+    forgetAi(id);
+  }
+  summarize(session, { automatic: true });
+}
+
 /**
  * For the start of the app, its return to the screen and the network: looks at every job, and asks anew for the
  * newest training if it has no summary yet.
@@ -361,10 +485,11 @@ export function initAi(started) {
   app = started;
   for (const [id, job] of Object.entries(app.state.aiJobs.jobs)) {
     // A test without a training has nobody waiting for it any more.
-    if (canSummarize(app.state) && id !== TEST_ID && sessionOf(id)) open(id, job);
+    if (canSummarize(app.state) && id !== TEST_ID && (sessionOf(id) || isRunning(id))) open(id, job);
     else forgetAi(id);
   }
   wakeAi();
+  watchWorkout(); // closed right after the last tick
 }
 
 /**

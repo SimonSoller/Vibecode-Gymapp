@@ -51,6 +51,7 @@ The running workout is `{ session, askRir }` (the flag is in no file). A finishe
 - Every change to a finished session replaces the `state.sessions` array. Statistics, records and lists are
   cached by its identity and results are shared: do not change them.
 - Every write goes through `write()` in `app.js`, so that a failure is shown.
+- Every change to the running workout goes through `app.persist()`, which also lets `ui/ai.js` see the last tick.
 - Every change to the running workout goes through `changed()` in `ui/workout.js` (or calls `dropToastAction()`),
   or an older „Rückgängig“ would overwrite it.
 - Which block of the running workout is open is derived (`openIndex`: `ui.shown`, a finished block opened by

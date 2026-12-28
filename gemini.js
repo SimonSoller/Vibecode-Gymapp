@@ -134,7 +134,7 @@ function parseJson(text) {
 
 // One request. Throws if nothing came back; AbortSignal.timeout is newer than the oldest iOS of the app.
 async function send(key, path, { fetch = (...args) => globalThis.fetch(...args), signal, timeout = TIMEOUT_MS,
-  method = 'GET', body } = {}) {
+  method = 'GET', body, keepalive = false } = {}) {
   if (!isKey(key)) throw new GeminiError('key');
   if (signal?.aborted) throw new GeminiError('aborted');
   const controller = new AbortController();
@@ -144,8 +144,9 @@ async function send(key, path, { fetch = (...args) => globalThis.fetch(...args),
   signal?.addEventListener('abort', abort);
   const headers = { 'x-goog-api-key': key, ...(body && { 'content-type': 'application/json' }) };
   try {
-    const response = await fetch(BASE + path,
-      { method, headers, body: body && JSON.stringify(body), signal: controller.signal });
+    const response = await fetch(BASE + path, {
+      method, headers, body: body && JSON.stringify(body), signal: controller.signal, ...(keepalive && { keepalive }),
+    });
     return { ok: response.ok, status: response.status, body: parseJson(await response.text()) };
   } catch {
     // The message of fetch is dropped: it could quote what was sent.

@@ -7,6 +7,7 @@ import { withExercise } from '../plan.js';
 import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
 import { DAY } from '../sessions.js';
 import { exerciseStats, recordFinder } from '../stats.js';
+import { ratingSettled } from './ai.js';
 import { h, svg, dialog, dropToastAction, menu, toast } from './dom.js';
 import {
   animate, celebrate, glideBlocks, glideItems, glideName, glideRows, keepTexts, showBelowHead, wave,
@@ -308,8 +309,10 @@ function syncQuestion(app) {
   const place = question?.session === session ? placeOf(session, question.set) : null;
   if (!place || !question.set.done || question.set.rir !== null) {
     const answered = !!place && question.set.rir !== null;
+    const asked = !!question;
     question = null;
     hideQuestion({ answered });
+    if (asked) ratingSettled();
     return;
   }
   const { set } = question;
@@ -332,6 +335,7 @@ function syncQuestion(app) {
         if (e.isTrusted && app.nav.justMoved(e.timeStamp)) return;
         question = null;
         hideQuestion();
+        ratingSettled();
       },
     }, '×'));
   if (!appears) return;

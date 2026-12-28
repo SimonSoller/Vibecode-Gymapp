@@ -12,7 +12,7 @@ import { renderHistory } from './ui/history.js';
 import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
 import { renderEditor } from './ui/plan.js';
-import { forgetAi, initAi, summarize, wakeAi } from './ui/ai.js';
+import { forgetAi, initAi, summarizeFinished, wakeAi, watchWorkout } from './ui/ai.js';
 import { showBarTitle } from './ui/parts.js';
 import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
 
@@ -101,7 +101,7 @@ async function load() {
   Object.assign(state, {
     plan, sessions, active: active || null, muscles: muscles || {}, lastBackup, backupSnoozedUntil,
     ai: { on: ai?.on === true, key: typeof ai?.key === 'string' ? ai.key : '' },
-    aiJobs: { jobs: aiJobs?.jobs ?? {}, failed: aiJobs?.failed ?? {} },
+    aiJobs: { jobs: aiJobs?.jobs ?? {}, failed: aiJobs?.failed ?? {}, early: aiJobs?.early },
   });
 }
 
@@ -218,6 +218,7 @@ const app = {
 
   persist() {
     if (state.active && !ending) write(db.saveActive(state.active));
+    watchWorkout(); // the last tick already asks for the summary
   },
 
   async startWorkout(session) {
@@ -239,13 +240,14 @@ const app = {
     state.sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)]
       .sort(newestFirst);
     afterWorkout();
-    summarize(session, { automatic: true }); // does not wait: the screen changes at once
+    summarizeFinished(session); // does not wait: the screen changes at once
     nav.finish(session.id);
   },
 
   async discardWorkout() {
     await lastWrite;
     if (!await writeEnd(db.clearActive())) return;
+    forgetAi(state.active.session.id);
     state.active = null;
     afterWorkout();
     app.render({ top: true, move: 'new' });
