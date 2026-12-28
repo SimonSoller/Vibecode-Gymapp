@@ -92,11 +92,14 @@ export const saveActive = (active) => writeKey('active', active);
 export const getMuscles = () => readKey('muscles');
 export const saveMuscles = (muscles) => writeKey('muscles', muscles);
 
-// About this device only, so neither is part of a backup.
+// About this device only, so none of these is part of a backup.
 export const getLastBackup = () => readKey('lastBackup');
 export const saveLastBackup = (iso) => writeKey('lastBackup', iso);
 export const getBackupSnooze = () => readKey('backupSnoozedUntil');
 export const saveBackupSnooze = (iso) => writeKey('backupSnoozedUntil', iso);
+// The switch of the AI summary and the user's key for it.
+export const getAi = () => readKey('ai');
+export const saveAi = (ai) => writeKey('ai', ai);
 
 export async function clearActive() {
   await run('kv', 'readwrite', (tx) => { tx.objectStore('kv').delete('active'); });
@@ -140,11 +143,13 @@ export async function replaceAll(data) {
   await run(['kv', 'sessions'], 'readwrite', (tx) => {
     const kv = tx.objectStore('kv');
     const store = tx.objectStore('sessions');
+    const keep = (key) => {
+      const kept = kv.get(key);
+      kept.onsuccess = () => { if (kept.result) kv.put(kept.result, key); };
+    };
     // Data without a muscle choice (an older backup) keeps the current one despite the clear.
-    if (!muscles) {
-      const kept = kv.get('muscles');
-      kept.onsuccess = () => { if (kept.result) kv.put(kept.result, 'muscles'); };
-    }
+    if (!muscles) keep('muscles');
+    keep('ai'); // belongs to this device, no file has it
     kv.clear();
     store.clear();
     if (muscles) kv.put(muscles, 'muscles');

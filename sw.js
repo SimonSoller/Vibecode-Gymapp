@@ -18,6 +18,7 @@ const PRECACHE = [
   'ui/motion.js',
   'ui/parts.js',
   'ui/actions.js',
+  'ui/ai.js',
   'ui/picker.js',
   'ui/plan.js',
   'ui/home.js',

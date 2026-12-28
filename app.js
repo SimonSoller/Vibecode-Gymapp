@@ -12,6 +12,7 @@ import { renderHistory } from './ui/history.js';
 import { renderStats } from './ui/stats.js';
 import { renderData } from './ui/data.js';
 import { renderEditor } from './ui/plan.js';
+import { forgetAi, summarize, summarizeNewest } from './ui/ai.js';
 import { showBarTitle } from './ui/parts.js';
 import { stopRest, syncWakeLock, updateRest } from './ui/timer.js';
 
@@ -61,6 +62,7 @@ const state = {
   muscles: {}, // own muscle choice per exercise id
   lastBackup: null, // ISO time
   backupSnoozedUntil: null,
+  ai: { on: false, key: '' }, // the AI summary, of this device only
   tab: 'training',
   updateWaiting: null,
   ui: freshUi(),
@@ -91,10 +93,13 @@ async function writeEnd(promise) {
 }
 
 async function load() {
-  const [plan, sessions, active, muscles, lastBackup, backupSnoozedUntil] = await Promise.all([
-    db.getPlan(), db.getSessions(), db.getActive(), db.getMuscles(), db.getLastBackup(), db.getBackupSnooze(),
+  const [plan, sessions, active, muscles, lastBackup, backupSnoozedUntil, ai] = await Promise.all([
+    db.getPlan(), db.getSessions(), db.getActive(), db.getMuscles(), db.getLastBackup(), db.getBackupSnooze(), db.getAi(),
   ]);
-  Object.assign(state, { plan, sessions, active: active || null, muscles: muscles || {}, lastBackup, backupSnoozedUntil });
+  Object.assign(state, {
+    plan, sessions, active: active || null, muscles: muscles || {}, lastBackup, backupSnoozedUntil,
+    ai: { on: ai?.on === true, key: typeof ai?.key === 'string' ? ai.key : '' },
+  });
 }
 
 const currentView = () => compact({ tab: state.tab, ...pick(state.ui) });
@@ -231,6 +236,7 @@ const app = {
     state.sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)]
       .sort(newestFirst);
     afterWorkout();
+    summarize(app, session, { automatic: true }); // does not wait: the screen changes at once
     nav.finish(session.id);
   },
 
@@ -261,6 +267,7 @@ const app = {
 
   async deleteSession(id) {
     await lastWrite;
+    forgetAi(id); // an answer saved after this would bring the training back
     if (!await write(db.deleteSession(id))) return;
     state.sessions = state.sessions.filter((s) => s.id !== id);
     state.ui.editing = null;
@@ -276,6 +283,7 @@ const app = {
   /** Returns false if saving failed. The plan and a running workout stay. */
   async deleteAllSessions() {
     await lastWrite;
+    forgetAi();
     if (!await write(db.clearSessions())) return false;
     state.sessions = [];
     Object.assign(state.ui, { historyId: null, editing: null, statsId: null, statsPoint: null });
@@ -320,9 +328,18 @@ const app = {
     app.render();
   },
 
+  saveAi(ai) {
+    if (ai.on === state.ai.on && ai.key === state.ai.key) return;
+    forgetAi(); // switched off or another key: nothing under way counts any more
+    state.ai = ai;
+    write(db.saveAi(ai));
+    app.render();
+  },
+
   /** Returns false if saving failed. */
   async replaceAll(data) {
     await lastWrite;
+    forgetAi();
     if (!await writeEnd(db.replaceAll(data))) return false;
     ending = true; // until the restored workout has taken the place of the old one
     try {
@@ -433,13 +450,16 @@ async function start() {
     // The rest timer switches apps right after a change: save again in case that write was cut off.
     app.persist();
     syncWakeLock(!!state.active);
+    if (document.visibilityState === 'visible') summarizeNewest(app);
   });
+  window.addEventListener('online', () => summarizeNewest(app));
   // iOS may leave the page shifted after the keyboard closes.
   document.addEventListener('focusout', () => setTimeout(() => {
     if (!document.activeElement?.matches('input, textarea')) window.scrollTo(0, 0);
   }, 100));
   syncWakeLock(!!state.active);
   registerServiceWorker();
+  summarizeNewest(app);
 }
 
 start();

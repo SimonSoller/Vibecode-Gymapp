@@ -29,6 +29,8 @@ Wird das Symbol gelöscht, sind auch die Daten weg. Unter **Einstellungen → Si
 
 Für Tipps zum Training lässt sich unter **Einstellungen → Für KI teilen** eine Textdatei mit Plan und Trainings an eine KI der Wahl schicken.
 
+Wer will, schaltet unter **Einstellungen → KI-Zusammenfassung** ein, dass Google Gemini jedes Training in drei Punkten zusammenfasst: kostenlos mit eigenem Schlüssel, gesendet werden dabei nur die Trainingsdaten ohne Körpergewicht und Notizen.
+
 ## Entwicklung
 
 Kein Build-Schritt, keine Abhängigkeiten (Node.js nur für Tests).

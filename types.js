@@ -94,6 +94,14 @@
  * @property {string} routineName
  * @property {number | null} bodyweight in kg, as entered that day
  * @property {{ slots: SessionSlot[] }[]} blocks
+ * @property {Summary} [ai] the AI summary of a finished training
+ */
+
+/** @typedef {{ strong: string, watch: string, next: string, model: string }} Summary `model`: its display name. */
+
+/**
+ * The AI summary on this device; in no file.
+ * @typedef {{ on: boolean, key: string }} Ai
  */
 
 /**
@@ -201,6 +209,7 @@
  * @property {Muscles} muscles
  * @property {string | null} lastBackup ISO time
  * @property {string | null} backupSnoozedUntil ISO time
+ * @property {Ai} ai
  * @property {View['tab']} tab
  * @property {ServiceWorker | null} updateWaiting
  * @property {Ui} ui
@@ -224,6 +233,7 @@
  * @property {(exerciseId: string, choice: MuscleChoice | null) => void} saveMuscles
  * @property {() => void} backedUp
  * @property {() => void} snoozeBackup
+ * @property {(ai: Ai) => void} saveAi
  * @property {(data: { plan: Plan | null, sessions: Session[], active: Active | null, muscles?: Muscles }) => Promise<boolean>} replaceAll
  * @property {() => void} installUpdate
  */

@@ -1,14 +1,15 @@
 // Finished sessions: list, detail and corrections.
 import { countDoneSets, formatNumber, formatSet, parseBodyweight } from '../logic.js';
 import { roleLevels } from '../muscles.js';
-import { entriesOf, perSessions } from '../sessions.js';
+import { entriesOf, hasDoneWork, perSessions } from '../sessions.js';
 import { exerciseStats, sessionSummary } from '../stats.js';
+import { canSummarize, summarize, summaryState } from './ai.js';
 import { h, dialog, longList } from './dom.js';
 import { roleFigure } from './figure.js';
 import { glideItems, glideName, glideRows } from './motion.js';
 import {
-  METRIC_NAMES, backBar, chevron, fieldRow, figures, formatValue, group, rirChips, setFields, setName, signed, tile,
-  unbroken,
+  METRIC_NAMES, backBar, chevron, fieldRow, figures, formatValue, group, rirChips, setFields, setName, signed,
+  summaryPoints, tile, unbroken,
 } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -41,6 +42,28 @@ function changeText({ first, percent }) {
 }
 
 const openExercise = (app, id) => app.nav.open({ tab: 'stats', statsId: id });
+
+// The three points of the AI, the wait for them or why there are none.
+function aiCard(app, session) {
+  if (!hasDoneWork(session)) return null;
+  const can = canSummarize(app.state);
+  const { busy, error } = summaryState(session.id);
+  const { ai } = session;
+  if (!ai && !can) return null;
+  const ask = () => summarize(app, session);
+  const button = (label, props) => h('button', { type: 'button', class: 'btn quiet', onclick: ask, ...props }, label);
+  if (!ai && !busy && !error) return button('KI-Zusammenfassung erstellen', { class: 'btn quiet wide ai-ask', 'data-key': 'ai' });
+  return h('section', { class: 'card ai', 'data-key': 'ai', 'aria-busy': busy && 'true' },
+    h('h2', null, 'KI-Zusammenfassung'),
+    (ai || busy) && summaryPoints(ai),
+    // One element for both, so that screen readers hear what appears in it.
+    h('p', { role: 'status', class: busy ? 'sr-only' : 'field-error' },
+      busy ? 'KI-Zusammenfassung wird erstellt' : can && error),
+    ai && h('div', { class: 'ai-foot' },
+      h('span', { class: 'muted' }, `${ai.model} · KI kann sich irren`),
+      can && button(busy ? 'Wird erstellt …' : 'Neu erstellen', { disabled: busy })),
+    !ai && !busy && button('Erneut versuchen'));
+}
 
 function summaryCard(app, id) {
   const { sessions, muscles } = app.state;
@@ -117,6 +140,7 @@ function renderDetail(app, session) {
     h('h1', { 'data-key': 'title' }, session.routineName),
     h('p', { class: 'muted', 'data-key': 'meta' },
       unbroken(`${dateFormat.format(new Date(session.startedAt))} · ${summary(session)}`)),
+    aiCard(app, session),
     summaryCard(app, session.id),
     h('div', { class: 'rows', 'data-key': 'bodyweight', 'data-glide': 'bodyweight' },
       fieldRow('Körpergewicht', 'Körpergewicht an diesem Tag (kg)', 'kg', {

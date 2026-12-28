@@ -65,7 +65,8 @@ function morph(prev, next) {
   }
   if (prev.hasAttribute('style') || next.hasAttribute('style')) morphStyle(prev.style, next.style);
   for (const ev of EVENTS) prev[`on${ev}`] = next[`on${ev}`];
-  if (prev.type === 'radio') prev.checked = next.hasAttribute('checked'); // once tapped, the attribute says nothing
+  // Once tapped, the attribute says nothing.
+  if (prev.type === 'radio' || prev.type === 'checkbox') prev.checked = next.hasAttribute('checked');
   if (prev.tagName === 'TEXTAREA' || prev.tagName === 'INPUT') {
     if (next._value !== undefined) syncValue(prev, next);
   } else {
@@ -126,9 +127,10 @@ export function longList(data, attrs, items, row) {
 }
 
 /**
- * `content` are further nodes, `actions` buttons that keep the dialog open. `ok: null` leaves only `cancel`.
+ * `content` are further nodes, `actions` buttons that keep the dialog open, with `href` a link to a page outside.
+ * `ok: null` leaves only `cancel`.
  * @param {{ title: string, text?: string, items?: string[], content?: Node | Node[],
- *   actions?: { label: string, primary?: boolean, onclick: () => void }[], ok?: string | null,
+ *   actions?: { label: string, primary?: boolean, onclick?: () => void, href?: string }[], ok?: string | null,
  *   cancel?: string | null, danger?: boolean }} options
  * @returns {Promise<boolean>} whether `ok` was tapped
  */
@@ -148,8 +150,11 @@ export function dialog({ title, text, items, content, actions = [], ok = 'OK', c
       items && h('ul', null, items.map((item) => h('li', null, item))),
       content,
       h('div', { class: 'dialog-actions' },
-        actions.map(({ label, primary, onclick }) =>
-          h('button', { type: 'button', class: `btn${primary ? ' primary' : ''}`, onclick }, label)),
+        actions.map(({ label, primary, onclick, href }) => h(href ? 'a' : 'button', {
+          ...(href ? { href, target: '_blank', rel: 'noopener noreferrer' } : { type: 'button' }),
+          class: `btn${primary ? ' primary' : ''}`,
+          onclick,
+        }, label)),
         cancel && h('button', { type: 'button', class: 'btn cancel', onclick: () => el.close() }, cancel),
         confirm));
     el.addEventListener('close', () => resolve(result));
