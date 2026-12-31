@@ -156,4 +156,3 @@ export function shortenSheet(app, { pace, shown }) {
     present(el, true);
   });
 }
-
