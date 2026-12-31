@@ -248,3 +248,13 @@ test('recordFinder agrees with the summary of the finished workout', () => {
   }
   assert.ok(stars > 50, String(stars));
 });
+
+test('session summary: a shortened training says nothing about the volume of the whole', () => {
+  const of = (n, weight, minutes) => ({ ...session(n, [[weight, 10]]), routineId: 'a', routineName: 'A', ...(minutes && { minutes }) });
+  const list = [of(1, 50), of(2, 30, 30), of(3, 60)];
+  assert.equal(S.sessionSummary(list, 's2').percent, null);
+  assert.equal(S.sessionSummary(list, 's3').percent, 20, 'compared with the last full one');
+  assert.equal(S.sessionSummary([of(1, 50, 30), of(2, 60)], 's2').percent, null);
+  // Each exercise is still compared with its last time.
+  assert.equal(S.sessionSummary(list, 's2').exercises[0].percent, -40);
+});

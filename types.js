@@ -37,6 +37,12 @@
 /** @typedef {{ schemaVersion: number, name: string, exercises: Exercise[], routines: Routine[] }} Plan */
 
 /**
+ * A routine shortened to a time (see shorten.js). `sets`: work sets today per slot, in the order of the
+ * routine, 0: left out; `seconds`: of the whole workout; `fits`: whether that is within the time.
+ * @typedef {{ sets: number[], seconds: number, fits: boolean }} Shortened
+ */
+
+/**
  * @typedef {object} LibraryItem An exercise from the plan or rebuilt from the history (see library in plan.js).
  * @property {Exercise} exercise
  * @property {boolean} inPlan
@@ -93,14 +99,16 @@
  * @property {string} routineId
  * @property {string} routineName
  * @property {number | null} bodyweight in kg, as entered that day
+ * @property {number} [minutes] the time the training was cut to (15 to 180); not there if nothing was cut
  * @property {{ slots: SessionSlot[] }[]} blocks
  * @property {Summary} [ai] the AI summary of a finished training
  */
 
 /**
  * The one change of the plan advised with a summary (see advice.js).
- * @typedef {{ exerciseId: string, kind: 'sets' | 'rest' | 'range', value: number, to?: number }} Change
- * `value`: number of sets, seconds of rest or lower end of the range, then `to` is the upper one.
+ * @typedef {{ exerciseId: string, kind: 'sets' | 'rest' | 'range', value: number, to?: number, from?: number }} Change
+ * `value`: number of sets, seconds of rest or lower end of the range, then `to` is the upper one. `from`: the
+ * planned sets, kept for a shortened training, whose entries say fewer.
  */
 
 /** @typedef {{ strong: string, watch: string, next: string, model: string, change?: Change }} Summary `model`: its display name. */
@@ -137,7 +145,8 @@
 /**
  * The running workout. `askRir`: it has started to ask for the RIR at each tick. `steps`: weight steps chosen
  * for exercises the plan does not have. Neither is part of any file.
- * @typedef {{ session: Session, askRir?: boolean, steps?: Record<string, number> }} Active
+ * `pace`: the factor of its estimates, kept from its start (see paceOf in logic.js).
+ * @typedef {{ session: Session, askRir?: boolean, steps?: Record<string, number>, pace?: number }} Active
  */
 
 /**
@@ -209,6 +218,8 @@
  * @typedef {object} Ui What is shown, never saved. See freshUi in app.js.
  * @property {string | null} routineId
  * @property {string | null} bodyweight text typed on the start page
+ * @property {string | null} minutes time for today on the start page, as typed; null or empty: no limit
+ * @property {Record<string, boolean>} force exercises put in or left out by hand today, by id
  * @property {SetPosition | null} open
  * @property {SetPosition | null} next
  * @property {Session['blocks'][number] | null} shown finished block of the workout opened by hand

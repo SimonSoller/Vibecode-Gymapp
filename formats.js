@@ -267,6 +267,7 @@ function readChange(raw) {
   if (!isObject(raw) || !['sets', 'rest', 'range'].includes(raw.kind)) return null;
   const { exerciseId, kind, value, to } = raw;
   if (!isText(exerciseId, LIMITS.id, 1) || !isInt(value, 0, LIMITS.range)) return null;
+  if (kind === 'sets' && isInt(raw.from, 1, LIMITS.sets)) return { exerciseId, kind, value, from: raw.from };
   if (kind !== 'range') return { exerciseId, kind, value };
   return isInt(to, 0, LIMITS.range) ? { exerciseId, kind, value, to } : null;
 }
@@ -284,6 +285,8 @@ function readSession(raw, at) {
     routineId: text(s.routineId, `${at}.routineId`),
     routineName: text(s.routineName, `${at}.routineName`),
     bodyweight: nullable(s.bodyweight, `${at}.bodyweight`, number),
+    // Only says that something was cut: without a sound value the training is taken as a full one.
+    ...(isInt(s.minutes, 15, 180) && { minutes: s.minutes }),
     blocks: readList(s.blocks, `${at}.blocks`, (b, w) => ({ slots: readList(readObject(b, w).slots, `${w}.slots`, readSlot) })),
     ...readAi(s.ai),
   };

@@ -1,5 +1,5 @@
 // The plan editor on the data tab: plan, routine and exercise. Every valid change is saved at once.
-import { formatNumber, readNumber } from '../logic.js';
+import { formatNumber, paceOf, readNumber } from '../logic.js';
 import * as P from '../plan.js';
 import { sharePlan } from './actions.js';
 import { h, dialog, menu, showError, toast } from './dom.js';
@@ -189,7 +189,7 @@ function planView(app) {
     h('h2', { class: 'group-title', 'data-key': 'edit-routines-title' }, 'Routinen'),
     h('ul', { class: 'rows', 'data-key': 'edit-routines' },
       plan.routines.map((routine) => h('li', { 'data-key': routine.id },
-        openRow(routine.name, unbroken(P.routineText(plan, routine.id)), () => app.nav.open({ editRoutine: routine.id })))),
+        openRow(routine.name, unbroken(P.routineText(plan, routine.id, paceOf(app.state.sessions))), () => app.nav.open({ editRoutine: routine.id })))),
       h('li', { 'data-key': 'add' }, button('Routine hinzufügen', () => addRoutine(app), { disabled: plan.routines.length >= P.LIMITS.routines }))),
     h('details', { class: 'all-exercises', 'data-key': 'edit-all', open: ui.editorAll, ontoggle: (e) => { ui.editorAll = e.currentTarget.open; } },
       h('summary', null, `Alle Übungen im Plan (${plan.exercises.length})`),

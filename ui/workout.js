@@ -1,8 +1,8 @@
 // The active workout.
 import {
   MAX_WARMUPS, appendExercise, asksRir, changeWarmup, countDoneSets, createEntry, entrySeconds, finishSession,
-  followWarmup, formatClock, formatNumber, formatSet, isTouched, readNumber, removeWorkoutSlot, resuggest,
-  workoutSecondsLeft,
+  followWarmup, formatClock, formatNumber, formatSet, isTouched, paceOf, readNumber, removeWorkoutSlot, resuggest,
+  shownMinutes, workoutSecondsLeft,
 } from '../logic.js';
 import { LIMITS, MIN_STEP, stepChoices, updateExercise, withExercise } from '../plan.js';
 import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
@@ -15,6 +15,7 @@ import {
 } from './motion.js';
 import { pickExercise } from './picker.js';
 import { METRIC_NAMES, figures, formatValue, rirButtons, rirChips, segmented, setFields, setName, growingTextarea } from './parts.js';
+import { shortenSheet } from './shorten.js';
 import { isIos, startRest, stopRest } from './timer.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -829,6 +830,106 @@ function exerciseMenu(app, slot) {
   });
 }
 
+// ---------- Less time than planned ----------
+
+// The factor of the estimates, the same from the start of this workout to its end.
+const paceFor = (app) => {
+  app.state.active.pace ??= paceOf(app.state.sessions);
+  return app.state.active.pace;
+};
+
+// Without the last open work sets beyond the first `keep`; done ones stay, and so do the warmups.
+function cutWork(sets, keep) {
+  let drop = sets.filter((s) => s.type === 'work').length - keep;
+  return sets.reduceRight((kept, set) => {
+    if (drop > 0 && set.type === 'work' && !set.done) drop -= 1;
+    else kept.unshift(set);
+    return kept;
+  }, []);
+}
+
+// Takes the workout down to `counts` work sets per slot. Returns what puts back exactly what was there.
+function cutWorkout(app, counts) {
+  const { session } = app.state.active;
+  const { ui } = app.state;
+  const { open, next, shown } = ui;
+  const { blocks, minutes } = session;
+  const before = blocks.map((block) => ({
+    block,
+    slots: block.slots,
+    each: block.slots.map((slot) => ({
+      slot, setCount: slot.setCount, entry: slot.entry, sets: slot.entry.sets, cache: ui.entries.get(slot),
+    })),
+  }));
+  let i = 0;
+  for (const { block, each } of before) {
+    for (const { slot, entry, sets, cache } of each) {
+      const count = counts[i++];
+      if (count === sets.filter((s) => s.type === 'work').length) continue;
+      if (!count) {
+        block.slots = block.slots.filter((s) => s !== slot);
+        ui.entries.delete(slot);
+        continue;
+      }
+      entry.sets = cutWork(sets, count);
+      if (sets.some((s) => s.done)) continue;
+      // An alternative, also one switched away from, gets as many.
+      slot.setCount = count;
+      if (cache) {
+        ui.entries.set(slot, new Map([...cache].map(([id, other]) => [id, { ...other, sets: cutWork(other.sets, count) }])));
+      }
+    }
+  }
+  session.blocks = blocks.filter((block) => block.slots.length);
+  return () => {
+    for (const { block, slots, each } of before) {
+      block.slots = slots;
+      for (const { slot, setCount, entry, sets, cache } of each) {
+        slot.setCount = setCount;
+        entry.sets = sets;
+        if (cache) ui.entries.set(slot, cache);
+      }
+    }
+    session.blocks = blocks;
+    if (minutes === undefined) delete session.minutes;
+    else session.minutes = minutes;
+    Object.assign(ui, { open, next, shown });
+  };
+}
+
+// The blocks move to their new places; what was open stays so if it has a set left.
+function changeBlocks(app, change) {
+  const glide = glideBlocks();
+  change();
+  changed(app);
+  const b = openIndex(app);
+  glide(blockSelector(b < 0 ? blocksOf(app).length - 1 : b), b < 0 ? 'keep' : 'head');
+  app.nav.moved();
+}
+
+async function shorten(app) {
+  const { session } = app.state.active;
+  const choice = await shortenSheet(app, { pace: paceFor(app), shown: () => remainingMinutes(app.state.active.session, paceFor(app)) });
+  if (!choice || app.state.active?.session !== session) return;
+  const { ui } = app.state;
+  let restore;
+  changeBlocks(app, () => {
+    const current = session.blocks[openIndex(app)];
+    restore = cutWorkout(app, choice.sets);
+    forgetPositions(app);
+    ui.shown = null;
+    if (current && session.blocks.includes(current) && nextIn(current, 0)) openBlock(app, current);
+    const passed = (Date.now() - Date.parse(session.startedAt)) / 60000;
+    session.minutes = Math.min(180, Math.max(15, Math.round((passed + choice.minutes) / 5) * 5));
+  });
+  toast(`Gekürzt auf ca. ${Math.ceil(choice.seconds / 60)} Min.`, {
+    label: 'Rückgängig',
+    run: () => {
+      if (app.state.active?.session === session) changeBlocks(app, restore);
+    },
+  });
+}
+
 // Says why the suggestion after a break may show nothing new: it is what is filled in.
 function breakText(app, entry) {
   const waiting = (action) => entry.sets.some((s) => s.type === 'work' && !s.done && s.action === action);
@@ -876,13 +977,13 @@ function renderNote(app, entry, id) {
 const sets = (n) => `${n} ${n === 1 ? 'Satz' : 'Sätze'}`;
 
 // What a folded exercise says about its work sets.
-function foldedText(entry) {
+function foldedText(entry, pace) {
   const work = entry.sets.filter((set) => set.type === 'work');
   const done = work.filter((set) => set.done);
   const text = (set) => formatSet(entry, { ...set, rir: null });
   if (done.length === work.length) return done.map(text).join(' · ');
   // Early in the line, so that a narrow phone does not cut it off.
-  const time = `ca.\u00a0${Math.max(1, Math.round(entrySeconds(entry) / 60))}\u00a0Min.`;
+  const time = `ca.\u00a0${Math.max(1, Math.round(entrySeconds(entry, pace) / 60))}\u00a0Min.`;
   if (done.length) return `${done.length} von ${work.length} Sätzen · ${time} · ${text(done.at(-1))}`;
   // Without a weight to go by, the range says more than the first set.
   return `${sets(work.length)} · ${time} · ${work[0].weight ? text(work[0]) : rangeText(entry)}`;
@@ -896,7 +997,7 @@ function renderFolded(app, b, s) {
   const block = blocksOf(app)[b];
   const { entry } = block.slots[s];
   const open = openWork(entry);
-  const text = foldedText(entry);
+  const text = foldedText(entry, paceFor(app));
   const best = bestOf(app, entry.exerciseId);
   const record = !!best && entry.sets.includes(best.set);
   return h('section', { class: 'exercise', 'data-key': `slot-${s}`, 'data-glide': glideName(block.slots[s]) },
@@ -997,42 +1098,48 @@ async function finish(app) {
 export const elapsedText = (session) => formatClock(Math.max(0, Math.floor((Date.now() - Date.parse(session.startedAt)) / 1000)));
 
 // For the remaining time: when the last set was ticked or reopened, and the set to do next. Only in memory.
-let pace = { session: null, done: 0, at: 0, next: null };
+let latest = { session: null, done: 0, at: 0, next: null };
 
 function keepPace(session, next) {
   const done = session.blocks.flatMap((b) => b.slots).flatMap((s) => s.entry.sets).filter((s) => s.done).length;
   // Without a tick in memory, as after a reload, it counts from now; with nothing done, from the start.
-  if (pace.session !== session) pace = { session, done, at: done ? Date.now() : Date.parse(session.startedAt) };
-  else if (pace.done !== done) Object.assign(pace, { done, at: Date.now() });
-  pace.next = next;
+  if (latest.session !== session) latest = { session, done, at: done ? Date.now() : Date.parse(session.startedAt) };
+  else if (latest.done !== done) Object.assign(latest, { done, at: Date.now() });
+  latest.next = next;
 }
 
 /** What follows the elapsed time in the header, in minutes; 0 once every work set is done. */
-function remainingMinutes(session) {
+function remainingMinutes(session, pace) {
   const { done, total } = countDoneSets(session);
   if (done === total) return 0;
-  return Math.max(1, Math.ceil(workoutSecondsLeft(session, (Date.now() - pace.at) / 1000, pace.next) / 60));
+  return shownMinutes(workoutSecondsLeft(session, (Date.now() - latest.at) / 1000, latest.next, pace));
 }
 
 const remainingText = (minutes) => (minutes ? ` · noch ca.\u00a0${minutes}\u00a0Min.` : '');
-const remainingLabel = (minutes) => (minutes ? `Geschätzte Restzeit: ca. ${minutes} Min.` : '');
+const remainingLabel = (minutes) => `Restzeit ca. ${minutes} Min., Training kürzen`;
 // „ca.“ on its own: it goes if the line is too narrow.
 const remainingParts = (minutes) => (minutes
   ? [' · noch ', h('span', { class: 'circa' }, 'ca.\u00a0'), `${minutes}\u00a0Min.`] : []);
 
+// A narrow line first loses the chevron of the remaining time, then its „ca.“.
 function fitHead() {
   const line = document.getElementById('remaining')?.parentElement;
-  if (line && line.scrollWidth > line.clientWidth) line.classList.add('tight');
+  if (!line) return;
+  for (const level of ['tight', 'tighter']) if (line.scrollWidth > line.clientWidth) line.classList.add(level);
 }
 
 /** Brings the remaining time up to date without a render; it is only written when it changes. */
-export function showRemaining(session) {
+export function showRemaining({ session, pace }) {
   const element = document.getElementById('remaining');
-  const minutes = remainingMinutes(session);
+  const minutes = remainingMinutes(session, pace);
   if (element.textContent !== remainingText(minutes)) {
     element.replaceChildren(...remainingParts(minutes));
-    element.setAttribute('aria-label', remainingLabel(minutes));
-    element.parentElement.classList.remove('tight');
+    const line = element.parentElement;
+    const button = line.nextElementSibling;
+    button.setAttribute('aria-label', remainingLabel(minutes));
+    button.hidden = !minutes;
+    element.nextElementSibling.hidden = !minutes;
+    line.classList.remove('tight', 'tighter');
   }
   fitHead();
 }
@@ -1046,18 +1153,24 @@ export function renderWorkout(app) {
   // A set does not stay open in a folded block.
   if (app.state.ui.open && app.state.ui.open.b !== open) app.state.ui.open = null;
   keepPace(session, next);
-  const left = remainingMinutes(session);
+  const left = remainingMinutes(session, paceFor(app));
   queueMicrotask(fitHead); // once the header is in the page
   syncQuestion(app);
   return [
     h('header', { class: 'workout-head', 'data-key': 'head' },
-      h('div', null,
+      h('div', { class: 'workout-info' },
         h('div', { class: 'workout-title' },
           h('h1', null, session.routineName),
           h('span', { class: 'workout-sets' }, `${done}/${total} Sätze`)),
         h('p', null,
           h('span', { id: 'elapsed', 'aria-label': 'Trainingsdauer' }, elapsedText(session)),
-          h('span', { id: 'remaining', 'aria-label': remainingLabel(left) }, remainingParts(left)))),
+          h('span', { id: 'remaining' }, remainingParts(left)),
+          h('span', { class: 'chevron', hidden: !left, 'aria-hidden': 'true' }, '›')),
+        // Unseen over the second line, 44 px high: a tap on the time opens the sheet.
+        h('button', {
+          type: 'button', class: 'remaining-tap', hidden: !left, 'aria-label': remainingLabel(left),
+          'aria-haspopup': 'dialog', onclick: () => shorten(app),
+        })),
       // The accent calls for it only once nothing is left to do.
       h('button', { type: 'button', class: `btn${done === total ? ' primary' : ''}`, onclick: () => finish(app) }, 'Beenden'),
       h('div', { class: 'progress', 'aria-hidden': 'true' }, h('i', { vars: { '--share': total ? done / total : 0 } }))),
@@ -1074,6 +1187,10 @@ export function renderWorkout(app) {
     }),
     h('button', { type: 'button', class: 'btn quiet wide add-exercise', 'data-key': 'add', 'data-glide': 'add', onclick: () => addExercise(app) },
       'Übung hinzufügen'),
+    done < total && h('button', {
+      type: 'button', class: 'btn quiet wide shorten-now', 'data-key': 'shorten', 'data-glide': 'shorten',
+      'aria-haspopup': 'dialog', onclick: () => shorten(app),
+    }, 'Zeit wird knapp'),
     h('button', { type: 'button', class: 'btn danger-quiet wide discard', 'data-key': 'discard', 'data-glide': 'discard', onclick: () => discard(app) },
       'Training verwerfen'),
   ];

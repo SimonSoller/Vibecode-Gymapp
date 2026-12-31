@@ -485,7 +485,7 @@ appTest('the header says what is left: it counts down, at most by the next set, 
   await app.start('Ganzkörper (kurz)');
   // 3 min of general warmup and 1230 s of sets; the routine says „ca. 25 Min.“.
   assert.equal(await remaining(app), ' · noch ca. 24 Min.');
-  assert.equal(await page.getByLabel('Geschätzte Restzeit').count(), 1);
+  assert.equal(await app.button('Restzeit ca. 24 Min., Training kürzen').count(), 1);
   assert.equal(await page.locator('.workout-head [aria-live]').count(), 0);
   await page.clock.runFor(60000);
   assert.equal(await remaining(app), ' · noch ca. 23 Min.');
@@ -505,7 +505,7 @@ appTest('the header says what is left: it counts down, at most by the next set, 
     await app.check(name, set);
   }
   assert.equal(await remaining(app), '');
-  assert.equal(await page.getByLabel('Geschätzte Restzeit').and(page.locator('[aria-label=""]')).count(), 0);
+  assert.equal(await app.button(/^Restzeit/).count(), 0);
   assert.match(await page.getByLabel('Trainingsdauer').textContent(), /^\d+:\d\d$/);
 });
 
@@ -530,7 +530,7 @@ onBoth('at 320 px and with large text the header stays two lines, and no time is
       return {
         oneLine: [name, count, line].every((el) => el.getClientRects().length === 1 && !(lines(el) > 1)),
         name: cut(name), count: cut(count), line: cut(line),
-        beside: count.getBoundingClientRect().right <= header.querySelector('button').getBoundingClientRect().left,
+        beside: count.getBoundingClientRect().right <= header.querySelector('.btn').getBoundingClientRect().left,
       };
     });
     assert.deepEqual(head, { oneLine: true, name: true, count: false, line: false, beside: true }, at);

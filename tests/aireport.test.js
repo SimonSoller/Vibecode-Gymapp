@@ -227,3 +227,12 @@ test('summaryPrompt: as many suggested sets as the routine gives the next workou
   assert.equal(suggested(prompt(sessions, 'id-0', p)), 2);
   assert.equal(suggested(prompt(sessions.map((s) => ({ ...s, routineId: 'weg' })), 'id-0', p)), 3, 'no place in the plan');
 });
+
+test('a shortened training is said to be so on purpose, in both texts', () => {
+  const full = [done(0, [set(30, 10)]), done(3, [set(30, 10)])];
+  assert.doesNotMatch(report(full) + prompt(full), /gekürzt/i);
+  const cut = [{ ...full[0], minutes: 40 }, full[1]];
+  assert.ok(prompt(cut).includes('## Training: Ganzkörper\nAbsichtlich auf 40 Minuten gekürzt: Fehlende Übungen und Sätze sind keine Schwäche.\n'));
+  assert.match(report(cut), /· absichtlich auf 40 min gekürzt\n/);
+  assert.match(report(cut), /Fehlende Übungen und Sätze sind keine Schwäche\./);
+});

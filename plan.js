@@ -439,8 +439,8 @@ export function slotText(exercise, setCount) {
  * „7 Übungen · ca. 60 Min.“
  * @param {Plan} plan @param {string} routineId @returns {string}
  */
-export function routineText(plan, routineId) {
+export function routineText(plan, routineId, pace = 1) {
   const routine = plan.routines.find((r) => r.id === routineId);
   const count = routine.blocks.reduce((n, b) => n + b.slots.length, 0);
-  return `${counted(count, 'Übung', 'Übungen')} · ca. ${estimateMinutes(plan, routineId)} Min.`;
+  return `${counted(count, 'Übung', 'Übungen')} · ca. ${estimateMinutes(plan, routineId, pace)} Min.`;
 }

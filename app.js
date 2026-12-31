@@ -1,6 +1,7 @@
 // State, persistence, navigation and service worker updates.
 import * as db from './db.js';
 import { library } from './plan.js';
+import { paceOf } from './logic.js';
 import { compact, createNav, knownEditor, sameView } from './nav.js';
 import { DAY, newestFirst } from './sessions.js';
 import { exerciseStats } from './stats.js';
@@ -31,6 +32,8 @@ function enter(kind) {
 const freshUi = () => ({
   routineId: null,
   bodyweight: null,
+  minutes: null, // time for today on the start page, null: no limit
+  force: {}, // exercises put in or left out by hand for today, by id
   open: null, // set of the active workout whose fields are shown
   next: null, // set to do next after the last one checked
   shown: null, // finished block of the workout opened by hand
@@ -229,11 +232,13 @@ const app = {
   },
 
   async startWorkout(session) {
-    state.active = { session };
+    state.active = { session, pace: paceOf(state.sessions) };
     state.ui.open = null;
     state.ui.next = null;
     state.ui.entries.clear();
     state.ui.bodyweight = null;
+    state.ui.minutes = null;
+    state.ui.force = {};
     app.persist();
     app.render({ top: true, move: 'new' });
     syncWakeLock(true);
@@ -457,7 +462,7 @@ async function start() {
     const clock = document.getElementById('elapsed');
     if (!clock || !state.active) return;
     clock.textContent = elapsedText(state.active.session);
-    showRemaining(state.active.session);
+    showRemaining(state.active);
   }, 1000);
   setInterval(updateRest, 250);
   document.addEventListener('click', () => {

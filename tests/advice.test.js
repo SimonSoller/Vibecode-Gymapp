@@ -122,3 +122,22 @@ test('adviceOf: nothing once the exercise was trained again, or without its plac
   assert.equal(advised(change, { ...plain(), routines: [] }), null);
   assert.equal(adviceOf({ plan: plain(), sessions: three() }, training(5)), null, 'no change kept');
 });
+
+test('a change of sets after a shortened training is judged and worded against the plan', () => {
+  // The plan has 3 sets, the training was cut to 2.
+  const cut = () => [training(1), training(3), { ...training(5, { plannedSets: 2 }), minutes: 30 }];
+  assert.equal(check({ kind: 'sets', value: 3 }, plain(), cut()), null, 'what the plan has is no change');
+  const change = check({ kind: 'sets', value: 4 }, plain(), cut());
+  assert.deepEqual(change, { exerciseId: KNEE, kind: 'sets', value: 4, from: 3 });
+  assert.equal(check({ kind: 'sets', value: 1 }, plain(), cut()), null, 'two below the plan');
+  const open = advised(change, plain(), cut());
+  assert.deepEqual(open, { done: false, text: `${NAME}: 3 → 4 Arbeitssätze · in allen Routinen` });
+  const applied = applyChange(plain(), ROUTINE, change);
+  assert.equal(exercise(applied).sets.length, 4);
+  assert.deepEqual(advised(change, applied, cut()), { done: true, text: open.text });
+  // Two sets in the plan do not read as done just because the training had two.
+  const two = advised({ kind: 'sets', value: 2 }, plain(), cut());
+  assert.equal(two.done, false);
+  // Without `from`, as from a file that lost it, only the new number is said.
+  assert.deepEqual(advised({ kind: 'sets', value: 4 }, applied, cut()), { done: true, text: `${NAME}: 4 Arbeitssätze` });
+});

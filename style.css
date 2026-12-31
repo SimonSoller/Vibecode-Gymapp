@@ -300,7 +300,14 @@ main > .workout-head {
 .workout-title h1 { min-width: 0; }
 .workout-sets { flex: none; color: var(--muted); font-size: min(1.0625rem, 4.6vw); white-space: nowrap; }
 .workout-head > div:first-child { min-width: 0; }
-.workout-head .tight .circa { display: none; }
+.workout-head .tight .chevron, .workout-head .tighter .circa { display: none; }
+/* The remaining time opens the sheet to shorten: the text says so with its chevron, the button lies over it. */
+.workout-head p .chevron { margin-left: .25em; color: inherit; font-size: inherit; line-height: inherit; }
+/* No room for it on the narrowest phones; elsewhere fitHead() takes it away first. */
+@media (max-width: 359px) { .workout-head p .chevron { display: none; } }
+.workout-info { position: relative; }
+.workout-head .remaining-tap { position: absolute; right: 0; bottom: -8px; left: 0; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+.workout-head .remaining-tap[hidden] { display: none; }
 .workout-head .btn { flex: none; }
 .workout-head .btn:not(.primary) { background: var(--card); border-color: var(--glass-line); }
 @media (max-width: 359px) { .workout-head h1 { font-size: 1.0625rem; } }
@@ -323,9 +330,9 @@ main > .workout-head {
 .foldable h2 { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
 .foldable h2::after { content: ''; flex: none; width: 8px; height: 8px; margin-right: 2px; border: solid var(--muted); border-width: 2px 0 0 2px; transform: rotate(45deg); }
 .btn.more { flex: none; width: 44px; min-width: 44px; min-height: 44px; margin: -6px -4px 0 0; padding: 0; font-size: 1.5rem; line-height: 1; }
-.add-exercise { margin: 0 0 12px; }
-.btn.add-exercise, .btn.discard { background: var(--card); }
-.btn.add-exercise { color: var(--accent); }
+.add-exercise, .shorten-now { margin: 0 0 12px; }
+.btn.add-exercise, .btn.shorten-now, .btn.discard { background: var(--card); }
+.btn.add-exercise, .btn.shorten-now { color: var(--accent); }
 
 /* A folded block: a row per exercise. */
 .block.folded { padding-block: 12px; }
@@ -1027,6 +1034,29 @@ fieldset.group { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 .rows .chevron { margin-left: auto; }
 .row-value + .chevron { margin-left: -4px; }
 @media (max-width: 359px) { .rows > button { gap: 10px; padding-right: 12px; } }
+
+/* The sheet to shorten a running workout: groups on the surface of the sheet. */
+dialog.shorten .rows { background: var(--row); }
+dialog.shorten .rows > div { padding-block: 10px; }
+dialog.shorten .group { margin-bottom: 8px; }
+dialog.shorten .outcome { margin-bottom: 16px; }
+.meta-line { display: block; }
+
+/* The time for today: its unit below the name, what comes of it below the group, and the exercises. */
+.stepper-unit { display: block; }
+.outcome { min-height: 1.5em; margin-bottom: 0; color: var(--text); font-weight: 600; }
+/* Narrow: what comes of a long routine takes two lines, which are always there. */
+@media (max-width: 359px) { .outcome { min-height: 3em; } }
+.today-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 2rem; margin-bottom: 4px; }
+.today-head .group-title { margin: 0 8px 0 16px; }
+.today-head .btn { min-height: 2.75rem; margin: -6px 0 -6px auto; padding: 0 16px 0 8px; font-size: .9375rem; }
+.rows > .today-row { gap: 10px; min-height: 44px; padding-block: 4px; }
+.today-name { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.today-row small { flex: none; }
+.today-row.out .today-name { color: var(--muted); }
+.today-row .check-mark { margin: 0 6px 4px 6px; }
+/* Left out: an empty circle in the place of the tick. */
+.today-row > input:not(:checked) ~ .check-mark { visibility: visible; width: 20px; height: 20px; margin: 0; border: 2px solid var(--ring); border-radius: 50%; transform: none; }
 
 /* One of a few, side by side: buttons with aria-pressed (segmented() in ui/parts.js), or radios that lie
    unseen over their segment. */
