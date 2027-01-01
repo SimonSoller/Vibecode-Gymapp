@@ -115,7 +115,8 @@
 
 /**
  * The AI summary on this device; in no file.
- * @typedef {{ on: boolean, key: string }} Ai
+ * `tested`: Google has answered with this key and has not refused it since.
+ * @typedef {{ on: boolean, key: string, tested: boolean }} Ai
  */
 
 /**
@@ -278,6 +279,7 @@
  * @property {() => void} backedUp
  * @property {() => void} snoozeBackup
  * @property {(ai: Ai) => void} saveAi
+ * @property {(tested: boolean) => void} keyTested
  * @property {() => void} saveAiJobs writes state.aiJobs
  * @property {(data: { plan: Plan | null, sessions: Session[], active: Active | null, muscles?: Muscles }) => Promise<boolean>} replaceAll
  * @property {() => void} installUpdate

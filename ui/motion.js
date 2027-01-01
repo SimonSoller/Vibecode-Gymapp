@@ -200,7 +200,7 @@ const course = (ease, start, ms) => {
 
 const topOf = (el) => el.getBoundingClientRect().top;
 // The lower edge of what is in view: the floating bars cover the rest of main.
-const viewBottom = (main) => main.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(main).scrollPaddingBottom) || 0);
+export const viewBottom = (main) => main.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(main).scrollPaddingBottom) || 0);
 const belowHead = (main) => topOf(main) + main.querySelector('.workout-head').offsetHeight + HEAD_GAP;
 
 /** Scrolls at once so that `el` starts right below the sticky header of the workout. */

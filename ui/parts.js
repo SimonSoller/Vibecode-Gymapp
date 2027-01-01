@@ -148,6 +148,16 @@ export const switchRow = (label, on, change, icon) => h('label', { class: `nav-r
   h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e) => change(e.target.checked) }),
   h('span', { class: 'switch', 'aria-hidden': 'true' }));
 
+/**
+ * A row that folds away what follows it, and brings it back. `attrs` are further attributes of the button.
+ * @param {{ open: boolean, toggle: () => void, label: string, small?: string | null, icon?: Node,
+ *   [attribute: string]: any }} props
+ */
+export const foldRow = ({ open, toggle, label, small = null, icon, ...attrs }) => h('button', {
+  type: 'button', class: `nav-row fold-row${icon ? ' with-icon' : ''}`, 'aria-expanded': String(open), onclick: toggle,
+  ...attrs,
+}, icon, h('span', { class: 'row-label' }, h('span', null, label), small && h('small', null, small)), chevron());
+
 export const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, figures(value)), h('span', null, unbroken(label)));
 
 export const WEIGHT_LABEL = {

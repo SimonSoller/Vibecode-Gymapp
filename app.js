@@ -66,7 +66,7 @@ const state = {
   lastBackup: null, // ISO time
   backupSnoozedUntil: null,
   notBackedUp: [], // ids of trainings, see endMoved()
-  ai: { on: false, key: '' }, // the AI summary, of this device only
+  ai: { on: false, key: '', tested: false }, // the AI summary, of this device only
   aiJobs: { jobs: {}, failed: {} }, // what is asked of Google for it, of this device only
   tab: 'training',
   updateWaiting: null,
@@ -105,7 +105,7 @@ async function load() {
   Object.assign(state, {
     plan, sessions, active: active || null, muscles: muscles || {}, lastBackup, backupSnoozedUntil,
     notBackedUp: notBackedUp ?? [],
-    ai: { on: ai?.on === true, key: typeof ai?.key === 'string' ? ai.key : '' },
+    ai: { on: ai?.on === true, key: typeof ai?.key === 'string' ? ai.key : '', tested: ai?.tested === true },
     aiJobs: { jobs: aiJobs?.jobs ?? {}, failed: aiJobs?.failed ?? {}, early: aiJobs?.early },
   });
 }
@@ -364,9 +364,20 @@ const app = {
   saveAi(ai) {
     if (ai.on === state.ai.on && ai.key === state.ai.key) return;
     forgetAi(); // switched off or another key: nothing under way counts any more
-    state.ai = ai;
-    write(db.saveAi(ai));
+    // What Google said holds for the key it was asked with.
+    state.ai = { ...ai, tested: ai.key === state.ai.key && ai.tested === true };
+    write(db.saveAi(state.ai));
     app.render();
+  },
+
+  /**
+   * Whether Google takes the key, as it has just shown. Apart from saveAi(): what is under way stays, or the
+   * answer that shows it would be dropped as it arrives. Draws nothing.
+   */
+  keyTested(tested) {
+    if (state.ai.tested === tested) return;
+    state.ai = { ...state.ai, tested };
+    write(db.saveAi(state.ai));
   },
 
   saveAiJobs() {
