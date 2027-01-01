@@ -1,2 +1,2 @@
 // Number of the app version, raised by `npm run stamp`.
-export const BUILD = 26;
+export const BUILD = 27;

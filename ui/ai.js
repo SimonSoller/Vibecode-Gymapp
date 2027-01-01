@@ -37,6 +37,8 @@ const live = new Map();
 const errors = new Map(); // session id -> { message, tried } of the last failure
 // The test in the settings: { id of the training used, busy, error, tried, model }.
 let test = null;
+// What the settings want to hear once the test has passed, before they are drawn again.
+let onPass = null;
 // The last tick, waiting to be sent: { id, at, timer, models }.
 let pending = null;
 
@@ -47,6 +49,8 @@ export const testState = () => test && { ...test, line: test.busy ? waiting(test
 const save = () => app.saveAiJobs();
 const sessionOf = (id) => app.state.sessions.find((s) => s.id === id);
 const running = (r) => !r.result;
+// Google refuses the key itself: nothing that passes by itself.
+const refusesKey = (error) => error?.kind === 'key' || error?.kind === 'region';
 const isRunning = (id) => app.state.active?.session.id === id;
 // Also false once the job was dropped, or its training is gone.
 const current = (entry) => live.get(entry.id) === entry && canSummarize(app.state)
@@ -87,16 +91,19 @@ function waiting(id) {
 
 const shows = ({ state }, id) => state.tab === 'history' && state.ui.historyId === id;
 
-// The card grows above what may be typed in: that field stays where it is on screen.
+// The card grows above what may be typed in: that field stays where it is on screen. So does the key in the
+// settings, above which a row may appear.
 function redraw(id, arrived = false) {
-  if (test?.id === id && app.state.tab === 'data') app.render();
-  if (!shows(app, id)) return;
+  const settings = app.state.tab === 'data';
+  const card = shows(app, id);
+  if (!settings && !card) return;
   const main = document.getElementById('main');
-  const field = document.activeElement?.matches('input, textarea') ? document.activeElement : null;
+  const field = document.activeElement?.matches('input, textarea') ? document.activeElement
+    : settings ? main.querySelector('.key-row') : null;
   const top = field?.getBoundingClientRect().top;
   app.render();
   if (field?.isConnected) main.scrollTop += field.getBoundingClientRect().top - top;
-  if (arrived) animate(main.querySelector('.ai-points'), [{ opacity: 0 }, { opacity: 1 }], { duration: 300, id: 'ai' });
+  if (arrived && card) animate(main.querySelector('.ai-points'), [{ opacity: 0 }, { opacity: 1 }], { duration: 300, id: 'ai' });
 }
 
 // Draws only what has changed: looking again must not be read out again.
@@ -356,6 +363,8 @@ async function waitFor(entry, request, key, prompt) {
 function win(entry, request, points) {
   const { job } = entry;
   request.result = 'ok'; // no longer runs, so there is nothing to cancel
+  const news = !app.state.ai.tested;
+  app.keyTested(true);
   drop(app.state.ai.key, job.requests);
   if (job.early && !sessionOf(entry.id)) {
     // The workout still runs: kept until it is finished.
@@ -363,6 +372,7 @@ function win(entry, request, points) {
     job.requests = [];
     clearTimeout(entry.timer);
     save();
+    if (news) redraw(entry.id);
     return;
   }
   deliver(entry, { points, model: request.name });
@@ -381,13 +391,19 @@ function deliver(entry, { points, model }) {
     app.saveSession(session);
   }
   save();
-  if (test?.id === id) test = { id, busy: false, model };
+  if (test?.id === id) {
+    const passed = test.busy ? onPass : null;
+    test = { id, busy: false, model };
+    passed?.();
+  }
   redraw(id, true);
 }
 
 function fail(entry, error) {
   const { id, job } = entry;
-  if (job.early && !sessionOf(id)) return; // said once the workout is finished
+  const refused = refusesKey(error);
+  if (refused) app.keyTested(false);
+  if (job.early && !sessionOf(id)) return void (refused && redraw(id)); // said once the workout is finished
   const done = job.requests.filter((r) => !running(r));
   const known = error === undefined ? failureError(done.map((r) => r.kind)) : error;
   if (!(known instanceof GeminiError)) console.warn('Summary failed', known.name);
@@ -454,7 +470,12 @@ export function watchWorkout() {
     const waiting = { id: session.id, at: Date.now(), models: null, timer: setTimeout(sendEarly, EARLY_AFTER) };
     pending = waiting;
     // Holds nothing of the training: with the list at hand, sending is one request, also as the screen locks.
-    listModels(app.state.ai.key).then((models) => { waiting.models = models; }, () => {});
+    const { key } = app.state.ai;
+    listModels(key).then((models) => { waiting.models = models; }, (error) => {
+      if (!refusesKey(error) || app.state.ai.key !== key) return;
+      app.keyTested(false);
+      redraw(session.id);
+    });
   }
   if (document.visibilityState !== 'visible') sendEarly();
 }
@@ -543,12 +564,19 @@ export function initAi(started) {
 /**
  * The test of the settings: the summary of the newest training that has one to give, as after that training.
  * Without such a training one small request.
+ * @param {() => void} passed called when the answer has come
  */
-export function testKey() {
+export function testKey(passed) {
   if (test?.busy || !canSummarize(app.state)) return;
+  onPass = passed;
   const session = app.state.sessions.find(hasDoneWork); // newest first
   const id = session?.id ?? TEST_ID;
   test = { id, busy: true };
   summarize(session ?? { id });
   app.render();
+}
+
+/** Puts away what the last test brought. */
+export function clearTest() {
+  if (!test?.busy) test = null;
 }

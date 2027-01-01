@@ -1030,6 +1030,9 @@ fieldset.group { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 .row-icon svg { width: 18px; height: 18px; fill: none; stroke: var(--icon-glyph); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* A value gives way before the label does. */
 .row-label { flex: 0 1 auto; min-width: 0; }
+/* The row that folds something away: a line on how it stands below its name, the chevron turned down while open. */
+.fold-row small { display: block; }
+.fold-row[aria-expanded="true"] .chevron { transform: rotate(90deg); }
 .row-value { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .rows .chevron { margin-left: auto; }
 .row-value + .chevron { margin-left: -4px; }

@@ -2,10 +2,11 @@
 import { aiReport, aiReportFilename } from '../aireport.js';
 import { csvFilename, sessionsToCsv, validateBackup, validateHistory } from '../formats.js';
 import { isKey } from '../gemini.js';
-import { testKey, testState } from './ai.js';
+import { clearTest, testKey, testState } from './ai.js';
 import { backUp, createOwnPlan, importPlan, loadDemoPlan, parseJson, pickFile, reportErrors } from './actions.js';
 import { h, svg, dialog, showError, toast } from './dom.js';
-import { chevron, formatDate, group, summaryPoints, switchRow } from './parts.js';
+import { chevron, foldRow, formatDate, group, summaryPoints, switchRow } from './parts.js';
+import { viewBottom } from './motion.js';
 import { shareFile } from './share.js';
 import { BUILD } from '../version.js';
 import { createShortcut, isIos, SHORTCUT_NAME, startRest } from './timer.js';
@@ -57,9 +58,33 @@ const keyGuide = () => dialog({
 let typed = null;
 const badKey = () => typed !== null && typed.trim() !== '' && !isKey(typed.trim());
 
+// The part of the AI group about a key that works is folded away. Opened by hand it stays so, until the next start.
+let unfolded = false;
+let justTested = null; // the timer while the folded row says that the test has just passed
+let wasTested = null; // at the last draw
+
+function passed(app) {
+  unfolded = false;
+  clearTimeout(justTested);
+  justTested = setTimeout(() => {
+    justTested = null;
+    if (app.state.tab === 'data') app.render();
+  }, 6000);
+  // The tapped button folds away: after the draw the focus goes to the row that brings it back.
+  queueMicrotask(() => {
+    const at = document.activeElement;
+    if (!at || at === document.body) document.querySelector('#main .fold-row')?.focus({ preventScroll: true });
+  });
+}
+
+// Whether the open part is on screen, or scrolled past.
+function looking() {
+  const part = document.querySelector('#main .key-row');
+  return !!part && part.closest('section').getBoundingClientRect().top < viewBottom(document.getElementById('main'));
+}
+
 function keyRow(app) {
   const { key } = app.state.ai;
-  if (typed !== null && !badKey() && typed.trim() !== key) typed = null;
   const bad = badKey();
   // Not a password field: iOS would offer to save it. style.css shows it as dots.
   return h('label', { class: 'field-row key-row with-icon' },
@@ -79,6 +104,8 @@ function keyRow(app) {
       // Saved as it is typed, so that the test takes the first tap after pasting.
       oninput: (e) => {
         typed = e.target.value;
+        // Another key is not tested: the row stays, so that nothing moves under the finger.
+        if (app.state.ai.tested) unfolded = true;
         const next = typed.trim();
         if (!badKey() && next !== app.state.ai.key) app.saveAi({ ...app.state.ai, key: next });
         else app.render();
@@ -123,24 +150,60 @@ function testResult(app) {
   ];
 }
 
+// Rows of the AI group are told apart by name: patch() must not morph the key field into a row that appears.
+const keyed = (key, node) => {
+  node.dataset.key = key;
+  return node;
+};
+
 function aiGroup(app) {
-  const { on, key } = app.state.ai;
+  const { on, key, tested } = app.state.ai;
   const test = testState();
+  if (typed !== null && !badKey() && typed.trim() !== key) typed = null;
+  // An answer nobody asked for here must not pull the part away from somebody looking at it.
+  if (tested && wasTested === false && !justTested && looking()) unfolded = true;
+  wasTested = tested;
+  const works = on && tested && !badKey();
+  const folded = works && !unfolded && !test?.error;
+  const open = on && !folded;
+  const [result, view] = testResult(app);
   const rows = [
-    switchRow('Nach jedem Training', on, (value) => {
+    keyed('switch', switchRow('Nach jedem Training', on, (value) => {
       typed = null;
+      unfolded = false;
+      wasTested = null;
       app.saveAi({ ...app.state.ai, on: value });
-    }, rowIcon('ai')),
-    on && keyRow(app),
-    on && row(test?.busy ? 'Wird getestet …' : 'Mit letztem Training testen', testKey,
-      { icon: 'test', disabled: !key || badKey() || !!test?.busy, busy: !!test?.busy }),
-    on && testResult(app),
-    on && row('Anleitung zum Schlüssel', keyGuide, { icon: 'guide', leads: true }),
+    }, rowIcon('ai'))),
+    on && (tested || unfolded) && foldRow({
+      'data-key': 'fold',
+      icon: rowIcon('details'),
+      label: 'Schlüssel und Hinweise',
+      small: !works ? null : folded && justTested ? '✓ Gerade geprüft, der Schlüssel geht' : 'Schlüssel funktioniert',
+      open,
+      disabled: !works,
+      toggle: () => {
+        unfolded = folded;
+        // Folding puts the outcome of a test away as well.
+        if (!folded) clearTest();
+        app.render();
+      },
+    }),
+    open && keyed('key', keyRow(app)),
+    open && keyed('test', row(test?.busy ? 'Wird getestet …' : 'Mit letztem Training testen', () => testKey(() => passed(app)),
+      { icon: 'test', disabled: !key || badKey() || !!test?.busy, busy: !!test?.busy })),
+    // Also below the folded row: what the test has brought is to be seen.
+    on && keyed('result', result),
+    on && view && keyed('view', view),
+    open && keyed('guide', row('Anleitung zum Schlüssel', keyGuide, { icon: 'guide', leads: true })),
   ];
-  const notes = on ? [
-    'Gesendet werden Übungen, Sätze, Gewichte, Wiederholungen und RIR dieses Trainings und der letzten Male, aber weder Körpergewicht noch Notizen. In der kostenlosen Stufe darf Google Eingaben je nach Land zum Verbessern seiner Produkte nutzen, auch Menschen können sie dann lesen. Bis die Antwort da ist, höchstens aber einen Tag, liegt die Anfrage bei Google. Danach löscht die App sie dort.',
-    'Der Schlüssel bleibt auf diesem Gerät und kommt in keine Sicherung.',
-  ] : ['Eine KI von Google fasst jedes Training in drei Punkten zusammen: was gut lief, was auffällt und was beim nächsten Mal zählt. Kostenlos mit eigenem Schlüssel.'];
+  let notes = ['Eine KI von Google fasst jedes Training in drei Punkten zusammen: was gut lief, was auffällt und was beim nächsten Mal zählt. Kostenlos mit eigenem Schlüssel.'];
+  if (folded) notes = ['Fasst jedes Training in drei Punkten zusammen.'];
+  else if (on) {
+    notes = [
+      'Gesendet werden Übungen, Sätze, Gewichte, Wiederholungen und RIR dieses Trainings und der letzten Male, aber weder Körpergewicht noch Notizen. In der kostenlosen Stufe darf Google Eingaben je nach Land zum Verbessern seiner Produkte nutzen, auch Menschen können sie dann lesen. Bis die Antwort da ist, höchstens aber einen Tag, liegt die Anfrage bei Google. Danach löscht die App sie dort.',
+      'Der Schlüssel bleibt auf diesem Gerät und kommt in keine Sicherung.',
+    ];
+  }
   return group('ai', 'KI-Zusammenfassung', rows, ...notes);
 }
 
@@ -222,6 +285,7 @@ const ICONS = {
   ai: ['indigo', 'M12 3l2.3 6.7L21 12l-6.7 2.3L12 21l-2.3-6.7L3 12l6.7-2.3z'],
   key: ['gray', 'M15 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM11 13l-7.5 7.5M6.5 17.5L9 20M16.5 7.5h.01'],
   test: ['indigo', 'M5 12.5l4.5 4.5L19 7.5'],
+  details: ['gray', 'M12 11v6M12 7h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'],
   table: ['gray', 'M4 5h16v14H4zM4 10h16M10 5v14'],
   timer: ['orange', 'M12 9.5v4l2.5 2M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM9.5 2.5h5'],
   guide: ['orange', 'M9 8.5a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.3-1.6 2.5M12 18.5h.01'],
@@ -305,7 +369,7 @@ export function renderData(app) {
     ]),
     h('p', { class: 'muted group-note', 'data-key': 'note' },
       app.state.ai.on && app.state.ai.key
-        ? 'Deine Daten sind nur auf diesem Gerät gespeichert, an Google geht allein der oben genannte Auszug.'
+        ? 'Deine Daten sind nur auf diesem Gerät gespeichert, an Google geht nur der Auszug für die KI-Zusammenfassung.'
         : 'Alle Daten liegen nur auf diesem Gerät.',
       ' Wird die App vom Home-Bildschirm gelöscht oder geht das Gerät verloren, sind sie weg. Nur eine Sicherungsdatei schützt davor.'),
     h('p', { class: 'muted version', 'data-key': 'version' }, `Version ${BUILD}`),
