@@ -1,15 +1,13 @@
 // Training tab without an active workout.
 import {
-  backupDue, createSession, estimateMinutes, formatNumber, paceOf, parseBodyweight, readyToIncrease,
+  backupDue, createSession, estimateMinutes, formatNumber, paceOf, parseBodyweight, readyToIncrease, roundedMinutes,
 } from '../logic.js';
 import { plannedCount } from '../progression.js';
 import { lastBodyweight } from '../sessions.js';
-import { shortenRoutine } from '../shorten.js';
+import { limitFor, shortenRoutine, trainingMinutes } from '../shorten.js';
 import { h, showError } from './dom.js';
-import { fieldRow, group, unbroken } from './parts.js';
-import {
-  exerciseChoice, exercisesText, minutesStepper, setsText, settledMinutes, todayText, typedMinutes,
-} from './shorten.js';
+import { chevron, fieldRow, group, unbroken } from './parts.js';
+import { exercisesText, setsText, timeSheet, timesBelow, todayText } from './shorten.js';
 import { backUp, createOwnPlan, importPlan, loadDemoPlan } from './actions.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -30,43 +28,28 @@ function backupReminder(app) {
 // The shortest time for a whole workout that can be chosen, in minutes.
 const LEAST = 15;
 
-function timeRow(app, estimate) {
-  const { ui } = app.state;
-  return minutesStepper({
-    label: 'Zeit heute',
-    below: h('small', { class: 'stepper-unit' }, 'Minuten'),
-    text: ui.minutes,
-    min: LEAST,
-    unlimited: { estimate },
-    set: (text) => { ui.minutes = text; app.render(); },
-  });
-}
-
 // What comes out of the time, in one line.
 function outcome(slots, today, minutes) {
-  if (!today) return `Ganzes Training · ${exercisesText(slots.length)} · ${setsText(slots.reduce((sum, slot) => sum + slot.planned, 0))}`;
   const count = today.sets.filter(Boolean).length;
-  if (!today.fits) return `Zu lang: ca.\u00a0${Math.round(today.seconds / 60)} statt ${minutes} Min.`;
-  if (today.sets.every((n, i) => n === slots[i].planned)) return 'Das ganze Training passt.';
-  if (!count) return 'Keine Übung für heute ausgewählt.';
   const total = today.sets.reduce((sum, n) => sum + n, 0);
-  return `${count} von ${exercisesText(slots.length)} · ${setsText(total)} · ca.\u00a0${Math.round(today.seconds / 60)} Min.`;
+  const whole = today.sets.every((n, i) => n === slots[i].planned);
+  // Without a limit and with nothing left out, there is nothing to say about the time.
+  if (whole && minutes === null) return `Ganzes Training · ${exercisesText(count)} · ${setsText(total)}`;
+  if (!today.fits) return `Zu lang: ca.\u00a0${Math.round(today.seconds / 60)} statt ${minutes} Min.`;
+  if (whole) return 'Das ganze Training passt.';
+  if (!count) return 'Keine Übung für heute ausgewählt.';
+  // Without a limit the same number as in the sheet.
+  const took = minutes === null ? roundedMinutes(today.seconds) : Math.round(today.seconds / 60);
+  return `${count} von ${exercisesText(slots.length)} · ${setsText(total)} · ca.\u00a0${took} Min.`;
 }
 
-function todayList(app, slots, today) {
-  const { ui } = app.state;
-  return exerciseChoice({
-    title: 'Heute im Training',
-    reset: Object.keys(ui.force).length ? () => { ui.force = {}; app.render(); } : null,
-    rows: slots.map(({ exercise, planned }, i) => ({
-      key: `slot-${i}`,
-      name: exercise.name,
-      text: today.sets[i] ? todayText(today.sets[i], planned) : 'heute nicht',
-      on: today.sets[i] > 0,
-      toggle: (on) => { ui.force[exercise.id] = on; app.render(); },
-    })),
-  });
-}
+// The row that leads to the sheet with the time.
+const timeRow = (minutes, open) => {
+  const value = minutes === null ? 'egal' : `${minutes} Min.`;
+  return h('button', {
+    type: 'button', class: 'nav-row', 'data-key': 'time', 'aria-haspopup': 'dialog', 'aria-label': `Zeit heute: ${value}`, onclick: open,
+  }, h('span', { class: 'row-label' }, 'Zeit heute'), h('span', { class: 'row-value' }, value), chevron());
+};
 
 /** @param {App} app */
 export function renderHome(app) {
@@ -96,16 +79,51 @@ export function renderHome(app) {
     const exercise = plan.exercises.find((e) => e.id === slot.exerciseId);
     return { exercise, planned: plannedCount(exercise, slot.setCount) };
   });
-  const shortened = (minutes) => (minutes === null ? null
-    : shortenRoutine(plan, routineId, sessions, minutes, { overrides: app.state.muscles, force: ui.force }));
+  const shortened = (minutes, force) => shortenRoutine(plan, routineId, sessions, minutes,
+    { overrides: app.state.muscles, force });
   const pace = paceOf(sessions);
-  const minutes = typedMinutes(ui.minutes, LEAST);
-  const today = shortened(minutes);
-  // Also while something is chosen by hand, so that it can be taken back.
-  const listed = !!today && (Object.keys(ui.force).length > 0 || today.sets.some((n, i) => n < slots[i].planned));
-  const names = new Set(slots.filter((slot, i) => !today || today.sets[i]).map((slot) => slot.exercise.name));
+  const estimate = estimateMinutes(plan, routineId, pace);
+  const limit = limitFor(ui.minutes, estimate);
+  const today = shortened(limit, ui.force);
+  const names = new Set(slots.filter((slot, i) => today.sets[i]).map((slot) => slot.exercise.name));
   const ready = readyToIncrease(plan, routineId, sessions,
     { bodyweight: parseBodyweight(bodyweight), now: new Date().toISOString() }).filter((name) => names.has(name));
+
+  async function chooseTime() {
+    const choice = await timeSheet({
+      title: 'Zeit heute',
+      ok: 'Fertig',
+      minutes: limit,
+      force: ui.force,
+      least: LEAST,
+      whole: true,
+      top: estimate,
+      times: timesBelow(estimate, 10, LEAST),
+      preview: (minutes, force) => {
+        const found = shortened(minutes, force);
+        return {
+          line: outcome(slots, found, minutes),
+          found,
+          valid: found.sets.some(Boolean),
+          rows: slots.map(({ exercise, planned }, i) => {
+            const n = found.sets[i];
+            return {
+              key: `slot-${i}`,
+              id: exercise.id,
+              name: exercise.name,
+              text: n ? todayText(n, planned) : 'heute nicht',
+              on: n > 0,
+              changed: n > 0 && n < planned,
+            };
+          }),
+        };
+      },
+    });
+    if (!choice) return;
+    ui.minutes = choice.minutes;
+    ui.force = choice.force;
+    app.render();
+  }
 
   function start() {
     const weight = parseBodyweight(bodyweight);
@@ -113,10 +131,7 @@ export function renderHome(app) {
       showError('Das Körpergewicht muss zwischen 30 und 300 kg liegen.');
       return;
     }
-    // The field may not have been left: what it holds counts as if it had.
-    const chosen = typedMinutes(settledMinutes(ui.minutes, LEAST), LEAST);
-    const counts = shortened(chosen)?.sets;
-    if (counts && !counts.some(Boolean)) {
+    if (!today.sets.some(Boolean)) {
       showError('Für heute ist keine Übung ausgewählt.');
       return;
     }
@@ -125,8 +140,8 @@ export function renderHome(app) {
       now: new Date().toISOString(),
       bodyweight: weight,
       // Only a routine that was cut is marked as such.
-      minutes: counts?.some((n, i) => n < slots[i].planned) ? chosen : undefined,
-    }, counts));
+      minutes: trainingMinutes(limit, today, slots.map((slot) => slot.planned)),
+    }, today.sets));
   }
 
   return [
@@ -154,12 +169,11 @@ export function renderHome(app) {
           placeholder: 'optional',
           oninput: (e) => { ui.bodyweight = e.target.value; app.render(); },
         }),
-        timeRow(app, estimateMinutes(plan, routineId, pace))),
+        timeRow(limit, chooseTime)),
       // Never empty, so that the button below does not move.
-      h('p', { class: 'group-note outcome', 'aria-live': 'polite' }, unbroken(outcome(slots, today, minutes)))),
+      h('p', { class: 'group-note outcome', 'aria-live': 'polite' }, unbroken(outcome(slots, today, limit)))),
     // Above the hints, so that the button keeps its place however long they are.
     h('button', { type: 'button', class: 'btn primary wide big', 'data-key': 'start', onclick: start }, 'Training starten'),
-    listed && todayList(app, slots, today),
     ready.length > 0 && h('section', { class: 'group', 'data-key': 'ready' },
       h('h2', { class: 'group-title' }, 'Steigerung steht an'),
       h('ul', { class: 'rows' }, ready.map((name) => h('li', { class: 'plain-row' }, name)))),

@@ -278,12 +278,14 @@ export function routineSeconds(plan, routineId, pace = 1) {
   return seconds * pace;
 }
 
+/** Seconds of a training as the app shows them beforehand: minutes, rounded to 5. @param {number} seconds */
+export const roundedMinutes = (seconds) => Math.max(5, Math.round(seconds / 300) * 5);
+
 /**
  * Rough duration of a routine in minutes, rounded to 5.
  * @param {Plan} plan @param {string} routineId @param {number} [pace]
  */
-export const estimateMinutes = (plan, routineId, pace = 1) =>
-  Math.max(5, Math.round(routineSeconds(plan, routineId, pace) / 300) * 5);
+export const estimateMinutes = (plan, routineId, pace = 1) => roundedMinutes(routineSeconds(plan, routineId, pace));
 
 /**
  * Seconds of the open sets of an entry. Warmups left out count only while a work set is open.

@@ -35,7 +35,7 @@ Rest:
 - `ui/` views: `home`, `workout`, `stats`, `history`, `data` (settings), `plan` (editor)
 - `ui/` shared: `dom` (h, patch, dialogs, holding a button), `motion` (every scripted animation), `parts`
   (set fields, wording), `actions` (import, backup, new plan), `picker`, `chart`, `figure` + `body` (path
-  data), `share`, `timer`, `shorten` (the time stepper, the choice of exercises, the sheet „Zeit wird knapp“),
+  data), `share`, `timer`, `shorten` (the sheet with the time and its exercises, before and during a workout),
   `ai` (the jobs of the summaries: when to ask which model, and fetching the answer)
 
 Imports: `app.js` imports views, shared and pure modules. Views import shared and pure modules, never

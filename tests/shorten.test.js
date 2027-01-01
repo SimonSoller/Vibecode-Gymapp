@@ -4,7 +4,7 @@ import {
   createSession, estimateMinutes, GENERAL_WARMUP_SECONDS, paceOf, routineSeconds, slotSeconds,
 } from '../logic.js';
 import { musclesOf } from '../muscles.js';
-import { shortenRoutine, shortenWorkout } from '../shorten.js';
+import { limitFor, shortenRoutine, shortenWorkout, trainingMinutes } from '../shorten.js';
 
 const ex = (id, name, o = {}) => ({
   id, name, loadType: 'external', metric: 'reps', progression: 'classic', range: [8, 12], restSeconds: 75,
@@ -445,4 +445,22 @@ test('shortenWorkout: a finished exercise is left as it is, and the pace counts'
   assert.deepEqual(shorten(session, 6, { pace: 1.5 }), { sets: [3, 2], seconds: 360, fits: true });
   assert.deepEqual(shorten(session, 5, { pace: 1.5 }), { sets: [3, 0], seconds: 0, fits: true });
   assert.equal(shortenWorkout(session, some(1.5, 1.5, 1.5, 1.5), 6).seconds, 360);
+});
+
+test('a time of the whole routine or more is no limit for it', () => {
+  assert.equal(limitFor(60, 70), 60);
+  assert.equal(limitFor(70, 70), null);
+  assert.equal(limitFor(60, 40), null);
+  assert.equal(limitFor(null, 40), null);
+});
+
+test('what a training says about its time: nothing uncut, the limit, else the estimate of what is left', () => {
+  const found = (sets, minutes) => ({ sets, seconds: minutes * 60, fits: true });
+  assert.equal(trainingMinutes(40, found([3, 3], 38), [3, 3]), undefined);
+  assert.equal(trainingMinutes(null, found([3, 3], 38), [3, 3]), undefined);
+  assert.equal(trainingMinutes(40, found([3, 0], 38), [3, 3]), 40);
+  assert.equal(trainingMinutes(null, found([3, 0], 38), [3, 3]), 40);
+  assert.equal(trainingMinutes(null, found([3, 0], 36), [3, 3]), 35);
+  assert.equal(trainingMinutes(null, found([2, 0], 9), [3, 3]), 15);
+  assert.equal(trainingMinutes(null, found([3, 0], 200), [3, 3]), 180);
 });

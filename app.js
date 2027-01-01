@@ -32,7 +32,7 @@ function enter(kind) {
 const freshUi = () => ({
   routineId: null,
   bodyweight: null,
-  minutes: null, // time for today on the start page, null: no limit
+  minutes: null, // time for today in minutes, null: no limit
   force: {}, // exercises put in or left out by hand for today, by id
   open: null, // set of the active workout whose fields are shown
   next: null, // set to do next after the last one checked

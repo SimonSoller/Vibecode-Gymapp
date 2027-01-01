@@ -217,7 +217,8 @@ function dismiss(el) {
   if (el.dispatchEvent(new Event('cancel', { cancelable: true }))) el.close();
 }
 
-const BESIDE_MS = 400; // the second tap of a double tap on the button that opened the sheet comes sooner
+// The second tap of a double tap on the button that opened a sheet comes sooner than this.
+export const SECOND_TAP_MS = 400;
 const DRAG_SLOP = 8; // px before a finger drags
 const FLICK = 0.5; // px per ms
 
@@ -226,7 +227,7 @@ function swipeAway(el) {
   let drag = null; // { x, y, scrolls, atTop, moved, offset, samples: [time, way down] }
   let beside = false; // whether the finger came down beside the sheet
   let armed = false;
-  setTimeout(() => { armed = true; }, BESIDE_MS);
+  setTimeout(() => { armed = true; }, SECOND_TAP_MS);
   // The backdrop belongs to the dialog: only the place tells them apart.
   const outside = ({ clientX, clientY }) => {
     const { left, right, top, bottom } = el.getBoundingClientRect();
@@ -251,8 +252,11 @@ function swipeAway(el) {
     drop(); // a second finger
     const [finger] = e.touches;
     if (e.touches.length > 1 || outside(finger)) return;
+    // What scrolls under the finger: a list of its own inside the sheet, else the sheet.
+    const inner = e.target.closest?.('[data-scroll]');
+    const box = inner && inner.scrollHeight > inner.clientHeight ? inner : el;
     drag = {
-      x: finger.clientX, y: finger.clientY, scrolls: el.scrollHeight > el.clientHeight, atTop: el.scrollTop <= 0,
+      x: finger.clientX, y: finger.clientY, scrolls: box.scrollHeight > box.clientHeight, atTop: box.scrollTop <= 0,
       moved: false, offset: 0, samples: [[e.timeStamp, 0]],
     };
   }, { passive: true });

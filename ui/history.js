@@ -10,7 +10,7 @@ import { roleFigure } from './figure.js';
 import { animate, glideItems, glideName, glideRows } from './motion.js';
 import {
   METRIC_NAMES, backBar, chevron, fieldRow, figures, formatValue, group, rirChips, setFields, setName, signed,
-  summaryPoints, tile, unbroken,
+  summaryPoints, tile, unbroken, shortName
 } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -253,7 +253,7 @@ function sessionRow(app, { session, end }) {
   const date = new Date(session.startedAt);
   const names = [...new Set(entriesOf(session).map((e) => e.exerciseName))];
   // Without what the name says in brackets, such as the kind of machine.
-  const short = [...new Set(names.map((name) => name.replace(/\s*\([^()]*\)$/, '')))];
+  const short = [...new Set(names.map(shortName))];
   return h('li', { class: end && 'month-end', 'data-key': session.id },
     h('button', {
       type: 'button', class: 'nav-row session',

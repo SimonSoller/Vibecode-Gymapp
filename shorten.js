@@ -6,7 +6,8 @@
 // less), weighted by how much they are behind, plus a little for exercises skipped lately or high up in
 // the routine. Rest times, warmup sets and the order never change.
 import {
-  estimateMinutes, GENERAL_WARMUP_SECONDS, paceOf, setSeconds, shownMinutes, slotSeconds, workoutSecondsLeft,
+  estimateMinutes, GENERAL_WARMUP_SECONDS, paceOf, roundedMinutes, setSeconds, shownMinutes, slotSeconds,
+  workoutSecondsLeft,
 } from './logic.js';
 import { musclesOf } from './muscles.js';
 import { plannedCount } from './progression.js';
@@ -236,6 +237,25 @@ function pick(slots, sessions, overrides, budget, base, wholeFits) {
 }
 
 const budgetOf = (minutes, pace) => (minutes === null || minutes === undefined ? Infinity : (minutes * 60) / pace);
+
+/**
+ * The chosen time as it counts for a routine of `estimate` minutes: none if the whole routine is within it,
+ * as after a change to a shorter routine.
+ * @param {number | null} minutes @param {number} estimate
+ */
+export const limitFor = (minutes, estimate) => (minutes !== null && minutes < estimate ? minutes : null);
+
+/**
+ * What a training started like this says about its time: nothing if no set is cut, else the chosen minutes,
+ * or without a limit (exercises left out by hand) the estimate of what is left.
+ * @param {number | null} minutes the limit
+ * @param {Shortened} found the choice @param {number[]} planned the sets of the full routine
+ * @returns {number | undefined}
+ */
+export function trainingMinutes(minutes, found, planned) {
+  if (found.sets.every((n, i) => n === planned[i])) return undefined;
+  return minutes ?? Math.min(180, Math.max(15, roundedMinutes(found.seconds)));
+}
 
 /**
  * The routine for a day with `minutes` of time (null: no limit). The whole routine also fits if the time
