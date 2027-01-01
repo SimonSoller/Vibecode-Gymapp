@@ -1035,28 +1035,57 @@ fieldset.group { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
 .row-value + .chevron { margin-left: -4px; }
 @media (max-width: 359px) { .rows > button { gap: 10px; padding-right: 12px; } }
 
-/* The sheet to shorten a running workout: groups on the surface of the sheet. */
-dialog.shorten .rows { background: var(--row); }
-dialog.shorten .rows > div { padding-block: 10px; }
-dialog.shorten .group { margin-bottom: 8px; }
-dialog.shorten .outcome { margin-bottom: 16px; }
 .meta-line { display: block; }
 
-/* The time for today: its unit below the name, what comes of it below the group, and the exercises. */
-.stepper-unit { display: block; }
+/* The time for today: what comes of it, in one line below the group and in the sheet. */
 .outcome { min-height: 1.5em; margin-bottom: 0; color: var(--text); font-weight: 600; }
 /* Narrow: what comes of a long routine takes two lines, which are always there. */
 @media (max-width: 359px) { .outcome { min-height: 3em; } }
-.today-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 2rem; margin-bottom: 4px; }
-.today-head .group-title { margin: 0 8px 0 16px; }
-.today-head .btn { min-height: 2.75rem; margin: -6px 0 -6px auto; padding: 0 16px 0 8px; font-size: .9375rem; }
-.rows > .today-row { gap: 10px; min-height: 44px; padding-block: 4px; }
-.today-name { flex: 1; min-width: 0; overflow-wrap: break-word; }
-.today-row small { flex: none; }
+
+/* The sheet with the time: everything stays put, only a list too long for the screen scrolls. */
+dialog.time-sheet { max-height: calc(100% - var(--safe-top) - 16px); padding: 16px 12px 0; overflow: hidden; }
+dialog.time-sheet[open], dialog.time-sheet.leaving { display: flex; flex-direction: column; }
+.time-sheet > * { flex: none; }
+.time-sheet.sheet::before { margin-bottom: 8px; }
+/* The title to the left: „Zurücksetzen“ comes and goes beside it without moving anything. */
+.sheet-title { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin: 0 4px 8px; }
+dialog.sheet .sheet-title h2 { margin: 0; text-align: left; }
+.sheet-title .btn { min-height: 2.75rem; margin: -8px -4px -8px 0; padding: 0 4px; font-size: .9375rem; }
+.time-sheet .segmented { margin-bottom: 8px; background: var(--row); }
+.time-sheet .segmented > button { flex-basis: 0; padding-inline: 2px; font-size: .9375rem; }
+.time-sheet .stepper-label { display: none; }
+.time-sheet .stepper-control { background: var(--row); }
+.time-value { display: grid; width: 100%; place-items: center; min-height: 3rem; font-size: 1.375rem; }
+.time-sheet .outcome { min-height: 1.5em; margin: 8px 4px; }
+.time-sheet > .sheet-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-card); }
+.time-sheet .rows { background: var(--row); }
+dialog.time-sheet.sheet .dialog-actions {
+  position: static;
+  flex-direction: row;
+  margin: 0;
+  padding: 10px 0 max(10px, calc(var(--safe-bottom) - 8px));
+  background: none;
+}
+dialog.time-sheet .dialog-actions .btn { order: 0; flex: 1 1 40%; min-width: max-content; }
+/* Too low for all that, as on a phone held sideways: then the sheet scrolls as a whole. */
+@media (max-height: 500px) {
+  dialog.time-sheet[open] { display: block; overflow-y: auto; }
+}
+/* One line per exercise. */
+.rows > .today-row { gap: 8px; min-height: 46px; padding: 2px 8px 2px 14px; }
+@media (max-height: 750px) { .rows > .today-row { min-height: 40px; } }
+/* A name too long for its place goes on in a second line, which a row has room for at the usual text size. */
+.today-name { flex: 1; min-width: 0; overflow-wrap: break-word; line-height: 1.2; -webkit-hyphens: auto; hyphens: auto; }
+.today-row small { flex: 0 1 auto; max-width: 48%; text-align: right; line-height: 1.2; }
+.today-row.changed small { color: var(--text); }
 .today-row.out .today-name { color: var(--muted); }
 .today-row .check-mark { margin: 0 6px 4px 6px; }
 /* Left out: an empty circle in the place of the tick. */
 .today-row > input:not(:checked) ~ .check-mark { visibility: visible; width: 20px; height: 20px; margin: 0; border: 2px solid var(--ring); border-radius: 50%; transform: none; }
+@media (max-width: 359px) {
+  .rows > .today-row { gap: 6px; padding: 2px 4px 2px 12px; font-size: .9375rem; }
+  .today-row small { font-size: .8125rem; }
+}
 
 /* One of a few, side by side: buttons with aria-pressed (segmented() in ui/parts.js), or radios that lie
    unseen over their segment. */

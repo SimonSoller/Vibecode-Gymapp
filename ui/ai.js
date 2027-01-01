@@ -518,7 +518,8 @@ export function wakeAi() {
   if (!canSummarize(app.state)) return;
   for (const entry of live.values()) step(entry);
   const [session] = app.state.sessions; // newest first
-  if (!session || session.ai || live.has(session.id) || !(Date.now() - Date.parse(session.endedAt) < DAY)) return;
+  // By its start: the end can be corrected by hand afterwards, which must not lead to a request.
+  if (!session || session.ai || live.has(session.id) || !(Date.now() - Date.parse(session.startedAt) < DAY)) return;
   const last = app.state.aiJobs.failed[session.id];
   if (last && (last.final || last.again >= AGAIN_TIMES || Date.now() - last.at < AGAIN_AFTER)) return;
   summarize(session, { automatic: true });

@@ -497,9 +497,9 @@ appTest('the header says what is left: it counts down, at most by the next set, 
   assert.equal(await remaining(app), ' · noch ca. 17 Min.');
   await page.clock.runFor(600000);
   assert.equal(await remaining(app), ' · noch ca. 16 Min.');
-  // Not stored: after a reload it counts from then.
+  // The time of the last tick is saved: a reload counts on from it.
   await app.reload();
-  assert.equal(await remaining(app), ' · noch ca. 17 Min.');
+  assert.equal(await remaining(app), ' · noch ca. 16 Min.');
   for (const [name, set] of [[KNEE, 'Satz 2'], [PUSH, 'Satz 1'], [ROW, 'Satz 1'], [PUSH, 'Satz 2'], [ROW, 'Satz 2'], [PLANK, 'Satz 1']]) {
     await page.clock.runFor(400);
     await app.check(name, set);

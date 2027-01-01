@@ -973,3 +973,42 @@ appTest('an answer that is waited for while another is looked at ends the early 
   assert.equal(asked(fake), 2);
   expectRefusals(app);
 });
+
+// NOW moved by hours.
+const hours = (n) => new Date(Date.parse(daysAgo(0)) + n * 3600000);
+
+appTest('a duration corrected by hand never leads to a request', async (app) => {
+  const fake = await google(app);
+  await turnOn(app);
+  // Begun 30 hours ago; with 20 hours it would have ended 10 hours ago.
+  const date = hours(-30).toISOString();
+  await app.seed({ sessions: [training({ id: 'long', date, done: { 'demo-kniebeuge': [[30, 8, 1]] } })] });
+  await app.tab('Verlauf');
+  await app.trainings().first().click();
+  const field = app.field('Dauer des Trainings (Minuten)');
+  await field.fill('1200');
+  await field.blur();
+  await app.reload(); // the start of the app is when it asks by itself
+  await look(app);
+  await app.page.waitForTimeout(500);
+  assert.deepEqual(fake.calls, []);
+});
+
+appTest('a training finished after a forgotten evening is asked for once', async (app) => {
+  const fake = await google(app);
+  await app.seed();
+  await turnOn(app);
+  await app.page.clock.setFixedTime(hours(-20));
+  await app.start('Ganzkörper (kurz)');
+  await app.page.clock.setFixedTime(hours(-19));
+  await app.check('Kniebeuge', 'Satz 1');
+  await app.page.clock.setFixedTime(hours(0));
+  await app.click('Beenden');
+  await app.click(/^Nach dem letzten Satz/, app.page.getByRole('dialog', { name: 'Wann warst du fertig?' }));
+  await app.button('Training löschen').waitFor();
+  await shown(app);
+  await app.reload();
+  await look(app);
+  await app.page.waitForTimeout(500);
+  assert.deepEqual(fake.posts(), [HELIUM]);
+});

@@ -278,12 +278,14 @@ export function routineSeconds(plan, routineId, pace = 1) {
   return seconds * pace;
 }
 
+/** Seconds of a training as the app shows them beforehand: minutes, rounded to 5. @param {number} seconds */
+export const roundedMinutes = (seconds) => Math.max(5, Math.round(seconds / 300) * 5);
+
 /**
  * Rough duration of a routine in minutes, rounded to 5.
  * @param {Plan} plan @param {string} routineId @param {number} [pace]
  */
-export const estimateMinutes = (plan, routineId, pace = 1) =>
-  Math.max(5, Math.round(routineSeconds(plan, routineId, pace) / 300) * 5);
+export const estimateMinutes = (plan, routineId, pace = 1) => roundedMinutes(routineSeconds(plan, routineId, pace));
 
 /**
  * Seconds of the open sets of an entry. Warmups left out count only while a work set is open.
@@ -314,6 +316,34 @@ export function workoutSecondsLeft(session, since = 0, next = null, pace = 1) {
 /** Seconds still to go as the header of a workout shows them, in minutes. @param {number} seconds */
 export const shownMinutes = (seconds) => Math.max(1, Math.ceil(seconds / 60));
 
+// So long after the last tick, finishing was probably forgotten.
+const FORGOTTEN_MS = 20 * 60000;
+
+/**
+ * Whether to ask when a workout was done, because its last tick is long ago: the end and the minutes up to
+ * that tick and up to now, else null. Also null without a tick, or if the clock was changed (a tick before
+ * the start or in the future).
+ * @param {string} startedAt @param {string | undefined} tickedAt @param {number} nowMs
+ * @returns {{ lastSet: { endedAt: string, minutes: number }, now: { endedAt: string, minutes: number } } | null}
+ */
+export function forgottenFinish(startedAt, tickedAt, nowMs) {
+  const start = Date.parse(startedAt);
+  const ticked = Date.parse(tickedAt ?? '');
+  if (!(ticked >= start && nowMs - ticked > FORGOTTEN_MS)) return null;
+  const until = (ms) => {
+    const end = Math.max(ms, start + 60000); // a training takes a minute at least
+    return { endedAt: new Date(end).toISOString(), minutes: Math.round((end - start) / 60000) };
+  };
+  return { lastSet: until(ticked), now: until(nowMs) };
+}
+
+/** „58 Min.“, from an hour on „3 Std. 12 Min.“. @param {number} minutes whole */
+export function formatDuration(minutes) {
+  const rest = minutes % 60;
+  return [minutes >= 60 && `${(minutes - rest) / 60}\u00a0Std.`, (rest > 0 || minutes < 60) && `${rest}\u00a0Min.`]
+    .filter(Boolean).join(' ');
+}
+
 /**
  * Copy of the session with endedAt set and everything not done removed.
  * @param {Session} session @param {string} nowISO @returns {Session}
@@ -339,12 +369,14 @@ export function finishSession(session, nowISO) {
  * @param {string | null} lastBackup
  * @param {string | null} snoozedUntil
  * @param {number} nowMs
+ * @param {string[]} [missed] ids of trainings that the last backup lacks although they ended before it
  * @returns {number}
  */
-export function backupDue(sessions, lastBackup, snoozedUntil, nowMs) {
+export function backupDue(sessions, lastBackup, snoozedUntil, nowMs, missed = []) {
   if (snoozedUntil && nowMs < time(snoozedUntil)) return 0;
   const last = lastBackup ? time(lastBackup) : null;
-  const count = sessions.filter((s) => last === null || time(s.endedAt ?? s.startedAt) > last).length;
+  const count = sessions.filter((s) => last === null || missed.includes(s.id)
+    || time(s.endedAt ?? s.startedAt) > last).length;
   const due = last === null ? count >= 3 : count >= 5 || (count > 0 && nowMs - last >= 30 * DAY);
   return due ? count : 0;
 }
@@ -405,6 +437,16 @@ export function parseBodyweight(text) {
   if (text.trim() === '') return null;
   const n = parseNumber(text);
   return n !== null && n >= 30 && n <= 300 ? n : undefined;
+}
+
+/**
+ * Reads the minutes a training took: a whole number from 1 to 1440 (a day), else undefined.
+ * @param {string} text
+ * @returns {number | undefined}
+ */
+export function parseDuration(text) {
+  const n = /^\d+$/.test(text.trim()) ? Number(text) : 0;
+  return n >= 1 && n <= 1440 ? n : undefined;
 }
 
 // Created once: toLocaleString with options builds a new formatter per call, which dominated long lists.

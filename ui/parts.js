@@ -111,6 +111,9 @@ export const group = (key, title, rows, ...notes) => h('section', { class: 'grou
   h('div', { class: 'rows' }, rows),
   notes.some(Boolean) && h('div', { class: 'group-note muted' }, notes.map((note) => note && h('p', null, note))));
 
+/** A name without what it says in brackets at its end, such as the kind of machine. */
+export const shortName = (name) => name.replace(/\s*\([^()]*\)$/, '');
+
 /** At the end of a row that leads on. */
 export const chevron = () => h('span', { class: 'chevron', 'aria-hidden': 'true' }, '›');
 
@@ -192,12 +195,9 @@ export const stepperRow = (key, label, minus, field, plus, after) => h('div', { 
     minus, h('div', { class: 'number', 'data-key': 'number' }, field), plus),
   after);
 
-/**
- * The stepper with a field to type in and buttons that step (null: disabled).
- * @param {{ key: string, label: string, below?: Node | null, text: string, placeholder?: string, inputmode: string,
- *   minus: (() => void) | null, plus: (() => void) | null, onfocus?: () => void, oninput: (e: any) => void,
- *   onblur?: () => void }} options */
-export function stepper({ label, below, text, placeholder, inputmode, minus, plus, onfocus, oninput, onblur, key }) {
+/** @param {{ key: string, label: string, below?: Node | null, text: string, placeholder?: string, inputmode: string,
+ *   minus: (() => void) | null, plus: (() => void) | null, onfocus?: () => void, oninput: (e: any) => void }} options */
+function stepper({ label, below, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
   const step = (action, direction) => action && ((e) => {
     const input = e.currentTarget.parentNode.querySelector('input');
     action();
@@ -217,7 +217,7 @@ export function stepper({ label, below, text, placeholder, inputmode, minus, plu
       placeholder,
       onfocus: (e) => { onfocus?.(); e.target.select(); },
       oninput,
-      onblur: (e) => { onblur?.(); e.target.value = e.target._value; },
+      onblur: (e) => { e.target.value = e.target._value; },
     }),
     h('button', {
       type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: step(plus, 1),

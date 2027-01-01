@@ -96,10 +96,15 @@ appTest('the field of the body weight is only as wide as a number, its placehold
   assert.equal(await field.evaluate((el) => el.scrollWidth <= el.clientWidth), true, 'number cut off');
 });
 
-appTest('the body weight of a past training is one row', async (app) => {
+appTest('body weight and duration of a past training are one row each', async (app) => {
   await app.seed({ sessions: sessions() });
   await app.tab('Verlauf');
   await app.trainings().first().click();
-  const row = await app.page.locator('.field-row').boundingBox();
-  assert.ok(row.height < 64, `height ${row.height}`);
+  const rows = app.page.locator('.field-row');
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 2);
+  for (const row of await rows.all()) {
+    const { height } = await row.boundingBox();
+    assert.ok(height < 64, `height ${height}`);
+  }
 });

@@ -1,6 +1,6 @@
 // Finished sessions: list, detail and corrections.
 import { adviceOf, applyChange } from '../advice.js';
-import { countDoneSets, formatNumber, formatSet, parseBodyweight } from '../logic.js';
+import { countDoneSets, formatNumber, formatSet, parseBodyweight, parseDuration } from '../logic.js';
 import { roleLevels } from '../muscles.js';
 import { entriesOf, hasDoneWork, perSessions } from '../sessions.js';
 import { exerciseStats, sessionSummary } from '../stats.js';
@@ -10,7 +10,7 @@ import { roleFigure } from './figure.js';
 import { animate, glideItems, glideName, glideRows } from './motion.js';
 import {
   METRIC_NAMES, backBar, chevron, fieldRow, figures, formatValue, group, rirChips, setFields, setName, signed,
-  summaryPoints, tile, unbroken,
+  summaryPoints, tile, unbroken, shortName
 } from './parts.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -21,11 +21,16 @@ const timeFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '
 const dayFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
 const monthFormat = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
 
+/** Minutes from the start to `end`, or null without an end. */
+const minutesOf = (session, end = session.endedAt) => (end
+  ? Math.max(0, Math.round((Date.parse(end) - Date.parse(session.startedAt)) / 60000))
+  : null);
+
 /** How long the training took, if known, and its done sets. */
 function amounts(session) {
   const { done } = countDoneSets(session);
   return [
-    session.endedAt && `${Math.max(0, Math.round((Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 60000))} min`,
+    session.endedAt && `${minutesOf(session)} min`,
     done === 1 ? '1 Satz' : `${done} Sätze`,
   ].filter(Boolean).join(' · ');
 }
@@ -156,6 +161,32 @@ async function removeSet(app, session, block, slot, index) {
   glide();
 }
 
+// The duration of a training, set by hand: after forgetting to finish it. Only the end moves.
+function durationRow(app, session, save) {
+  const text = (end) => String(minutesOf(session, end) ?? '');
+  return fieldRow('Dauer', 'Dauer des Trainings (Minuten)', 'Min.', {
+    inputmode: 'numeric',
+    placeholder: 'nicht eingetragen',
+    value: text(session.endedAt),
+    onfocus: (e) => { e.target._before = session.endedAt; },
+    oninput: (e) => {
+      const before = e.target._before;
+      const minutes = parseDuration(e.target.value);
+      // Anything unusable, and the duration there already was, give back the end as it was, with its seconds:
+      // what was typed on the way to it („5“ while deleting „540“) does not stay.
+      const keep = minutes === undefined || minutes === minutesOf(session, before);
+      session.endedAt = keep ? before : new Date(Date.parse(session.startedAt) + minutes * 60000).toISOString();
+      app.endMoved(session, before);
+      // Or the render would put the old value over what is being typed.
+      if (minutes === undefined) e.target._value = text(before);
+      save();
+      // After the render, which takes the attribute off.
+      e.target.setAttribute('aria-invalid', String(minutes === undefined));
+    },
+    onblur: (e) => { e.target.value = e.target._value; e.target.removeAttribute('aria-invalid'); },
+  });
+}
+
 /** @param {App} app @param {Session} session */
 function renderDetail(app, session) {
   const { ui } = app.state;
@@ -186,7 +217,8 @@ function renderDetail(app, session) {
           save();
         },
         onblur: (e) => { e.target.value = e.target._value; e.target.removeAttribute('aria-invalid'); },
-      })),
+      }),
+      durationRow(app, session, save)),
     h('p', { class: 'muted', 'data-key': 'tip', 'data-glide': 'tip' }, 'Tippe auf einen Satz, um ihn zu ändern.'),
     ...session.blocks.map((block, b) => h('article', {
       class: `card block${block.slots.length > 1 ? ' superset' : ''}`, 'data-key': `${session.id}-block-${b}`,
@@ -253,7 +285,7 @@ function sessionRow(app, { session, end }) {
   const date = new Date(session.startedAt);
   const names = [...new Set(entriesOf(session).map((e) => e.exerciseName))];
   // Without what the name says in brackets, such as the kind of machine.
-  const short = [...new Set(names.map((name) => name.replace(/\s*\([^()]*\)$/, '')))];
+  const short = [...new Set(names.map(shortName))];
   return h('li', { class: end && 'month-end', 'data-key': session.id },
     h('button', {
       type: 'button', class: 'nav-row session',

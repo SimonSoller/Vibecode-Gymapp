@@ -32,7 +32,7 @@ function enter(kind) {
 const freshUi = () => ({
   routineId: null,
   bodyweight: null,
-  minutes: null, // time for today on the start page, null: no limit
+  minutes: null, // time for today in minutes, null: no limit
   force: {}, // exercises put in or left out by hand for today, by id
   open: null, // set of the active workout whose fields are shown
   next: null, // set to do next after the last one checked
@@ -65,6 +65,7 @@ const state = {
   muscles: {}, // own muscle choice per exercise id
   lastBackup: null, // ISO time
   backupSnoozedUntil: null,
+  notBackedUp: [], // ids of trainings, see endMoved()
   ai: { on: false, key: '' }, // the AI summary, of this device only
   aiJobs: { jobs: {}, failed: {} }, // what is asked of Google for it, of this device only
   tab: 'training',
@@ -97,12 +98,13 @@ async function writeEnd(promise) {
 }
 
 async function load() {
-  const [plan, sessions, active, muscles, lastBackup, backupSnoozedUntil, ai, aiJobs] = await Promise.all([
+  const [plan, sessions, active, muscles, lastBackup, backupSnoozedUntil, ai, aiJobs, notBackedUp] = await Promise.all([
     db.getPlan(), db.getSessions(), db.getActive(), db.getMuscles(), db.getLastBackup(), db.getBackupSnooze(), db.getAi(),
-    db.getAiJobs(),
+    db.getAiJobs(), db.getNotBackedUp(),
   ]);
   Object.assign(state, {
     plan, sessions, active: active || null, muscles: muscles || {}, lastBackup, backupSnoozedUntil,
+    notBackedUp: notBackedUp ?? [],
     ai: { on: ai?.on === true, key: typeof ai?.key === 'string' ? ai.key : '' },
     aiJobs: { jobs: aiJobs?.jobs ?? {}, failed: aiJobs?.failed ?? {}, early: aiJobs?.early },
   });
@@ -248,6 +250,7 @@ const app = {
   async finishWorkout(session) {
     await lastWrite;
     if (!await writeEnd(db.finishActive(session))) return;
+    app.endMoved(session, new Date().toISOString());
     state.active = null;
     state.sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)]
       .sort(newestFirst);
@@ -263,6 +266,17 @@ const app = {
     state.active = null;
     afterWorkout();
     app.render({ top: true, move: 'new' });
+  },
+
+  /**
+   * A training ends earlier than `from` says: it was finished then, or its end was so. If a backup was made in
+   * between, it lacks the training, which the new end does not tell.
+   */
+  endMoved(session, from) {
+    const last = Date.parse(state.lastBackup);
+    if (!(Date.parse(from) > last && Date.parse(session.endedAt) <= last) || state.notBackedUp.includes(session.id)) return;
+    state.notBackedUp = [...state.notBackedUp, session.id];
+    write(db.saveNotBackedUp(state.notBackedUp));
   },
 
   saveSession(session) {
@@ -336,6 +350,8 @@ const app = {
   backedUp() {
     state.lastBackup = new Date().toISOString();
     write(db.saveLastBackup(state.lastBackup));
+    state.notBackedUp = [];
+    write(db.saveNotBackedUp(state.notBackedUp));
     app.render();
   },
 

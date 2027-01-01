@@ -144,9 +144,10 @@
 
 /**
  * The running workout. `askRir`: it has started to ask for the RIR at each tick. `steps`: weight steps chosen
- * for exercises the plan does not have. Neither is part of any file.
+ * for exercises the plan does not have. `tickedAt`: when a set was last ticked. None of these is part of any file.
  * `pace`: the factor of its estimates, kept from its start (see paceOf in logic.js).
- * @typedef {{ session: Session, askRir?: boolean, steps?: Record<string, number>, pace?: number }} Active
+ * @typedef {{ session: Session, askRir?: boolean, steps?: Record<string, number>, pace?: number,
+ *   tickedAt?: string }} Active
  */
 
 /**
@@ -218,7 +219,7 @@
  * @typedef {object} Ui What is shown, never saved. See freshUi in app.js.
  * @property {string | null} routineId
  * @property {string | null} bodyweight text typed on the start page
- * @property {string | null} minutes time for today on the start page, as typed; null or empty: no limit
+ * @property {number | null} minutes time for today, chosen on the start page; null: no limit
  * @property {Record<string, boolean>} force exercises put in or left out by hand today, by id
  * @property {SetPosition | null} open
  * @property {SetPosition | null} next
