@@ -16,8 +16,8 @@ import { backUp, createOwnPlan, importPlan, loadDemoPlan } from './actions.js';
 const action = (label, onclick, props) => h('button', { type: 'button', class: 'nav-row action', onclick, ...props }, label);
 
 function backupReminder(app) {
-  const { sessions, lastBackup, backupSnoozedUntil } = app.state;
-  const count = backupDue(sessions, lastBackup, backupSnoozedUntil, Date.now());
+  const { sessions, lastBackup, backupSnoozedUntil, notBackedUp } = app.state;
+  const count = backupDue(sessions, lastBackup, backupSnoozedUntil, Date.now(), notBackedUp);
   const trainings = count === 1 ? '1 Training' : `${count} Trainings`;
   return count > 0 && group('backup-reminder',
     unbroken(lastBackup ? `${trainings} seit der letzten Sicherung` : `${trainings}, noch keine Sicherung`),

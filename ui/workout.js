@@ -1,8 +1,8 @@
 // The active workout.
 import {
   MAX_WARMUPS, appendExercise, asksRir, changeWarmup, countDoneSets, createEntry, entrySeconds, finishSession,
-  followWarmup, formatClock, formatNumber, formatSet, isTouched, paceOf, readNumber, removeWorkoutSlot, resuggest,
-  shownMinutes, workoutSecondsLeft,
+  followWarmup, forgottenFinish, formatClock, formatDuration, formatNumber,
+  formatSet, isTouched, paceOf, readNumber, removeWorkoutSlot, resuggest, shownMinutes, workoutSecondsLeft,
 } from '../logic.js';
 import { LIMITS, MIN_STEP, stepChoices, updateExercise, withExercise } from '../plan.js';
 import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
@@ -215,6 +215,7 @@ function toggleDone(app, pos) {
     set.done = !set.done;
     // Before the render: on the iPhone the question has to be there before the app is left for the timer.
     if (set.done) {
+      active.tickedAt = new Date().toISOString();
       const asks = set.type === 'work' && asksRir(active, set);
       if (asks) active.askRir = true;
       question = asks && set.rir === null ? { set, session: active.session } : null;
@@ -1067,8 +1068,40 @@ async function discard(app) {
   if (yes) await app.discardWorkout();
 }
 
+const clockFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
+const weekdayFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
+const dateFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' });
+
+// „18:42 Uhr“, on another day with its weekday, and a week or more ago with its date.
+function momentText(iso) {
+  const at = new Date(iso);
+  const now = new Date();
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / DAY);
+  const day = days === 0 ? '' : `${(days < 7 ? weekdayFormat : dateFormat).format(at)}, `;
+  return `${day}${clockFormat.format(at)}\u00a0Uhr`;
+}
+
+// Finishing long after the last tick: when was it done? The one question then, also about open sets.
+function askEnd(app, session, forgotten, note) {
+  const end = async (endedAt) => {
+    if (app.state.active?.session === session) await app.finishWorkout(finishSession(session, endedAt));
+  };
+  menu({
+    title: 'Wann warst du fertig?',
+    note,
+    actions: [
+      {
+        label: 'Nach dem letzten Satz',
+        hint: `${momentText(forgotten.lastSet.endedAt)} · ${formatDuration(forgotten.lastSet.minutes)}`,
+        run: () => end(forgotten.lastSet.endedAt),
+      },
+      { label: 'Jetzt', hint: formatDuration(forgotten.now.minutes), run: () => end(new Date().toISOString()) },
+    ],
+  });
+}
+
 async function finish(app) {
-  const { session } = app.state.active;
+  const { session, tickedAt } = app.state.active;
   const anyDone = session.blocks.some((b) => b.slots.some((s) => s.entry.sets.some((set) => set.done)));
   if (!anyDone) {
     const yes = await dialog({
@@ -1082,11 +1115,18 @@ async function finish(app) {
     return;
   }
   const { done, total } = countDoneSets(session);
-  if (done < total) {
-    const open = total - done;
+  const open = total - done;
+  const lost = open > 0
+    && `${open === 1 ? 'Ein Arbeitssatz ist' : `${open} Arbeitssätze sind`} noch offen und ${open === 1 ? 'wird' : 'werden'} nicht gespeichert.`;
+  const forgotten = forgottenFinish(session.startedAt, tickedAt, Date.now());
+  if (forgotten) {
+    askEnd(app, session, forgotten, lost);
+    return;
+  }
+  if (lost) {
     const yes = await dialog({
       title: 'Training beenden?',
-      text: `${open === 1 ? 'Ein Arbeitssatz ist' : `${open} Arbeitssätze sind`} noch offen und ${open === 1 ? 'wird' : 'werden'} nicht gespeichert.`,
+      text: lost,
       ok: 'Beenden',
       cancel: 'Weiter trainieren',
     });
@@ -1100,11 +1140,12 @@ export const elapsedText = (session) => formatClock(Math.max(0, Math.floor((Date
 // For the remaining time: when the last set was ticked or reopened, and the set to do next. Only in memory.
 let latest = { session: null, done: 0, at: 0, next: null };
 
-function keepPace(session, next) {
+function keepPace({ session, tickedAt }, next) {
   const done = session.blocks.flatMap((b) => b.slots).flatMap((s) => s.entry.sets).filter((s) => s.done).length;
-  // Without a tick in memory, as after a reload, it counts from now; with nothing done, from the start.
-  if (latest.session !== session) latest = { session, done, at: done ? Date.now() : Date.parse(session.startedAt) };
-  else if (latest.done !== done) Object.assign(latest, { done, at: Date.now() });
+  // Without a tick in memory, as after a reload, it counts from the saved one; with nothing done, from the start.
+  if (latest.session !== session) {
+    latest = { session, done, at: done ? Date.parse(tickedAt ?? '') || Date.now() : Date.parse(session.startedAt) };
+  } else if (latest.done !== done) Object.assign(latest, { done, at: Date.now() });
   latest.next = next;
 }
 
@@ -1152,7 +1193,7 @@ export function renderWorkout(app) {
   const open = openIndex(app, next);
   // A set does not stay open in a folded block.
   if (app.state.ui.open && app.state.ui.open.b !== open) app.state.ui.open = null;
-  keepPace(session, next);
+  keepPace(app.state.active, next);
   const left = remainingMinutes(session, paceFor(app));
   queueMicrotask(fitHead); // once the header is in the page
   syncQuestion(app);

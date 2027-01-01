@@ -144,9 +144,10 @@
 
 /**
  * The running workout. `askRir`: it has started to ask for the RIR at each tick. `steps`: weight steps chosen
- * for exercises the plan does not have. Neither is part of any file.
+ * for exercises the plan does not have. `tickedAt`: when a set was last ticked. None of these is part of any file.
  * `pace`: the factor of its estimates, kept from its start (see paceOf in logic.js).
- * @typedef {{ session: Session, askRir?: boolean, steps?: Record<string, number>, pace?: number }} Active
+ * @typedef {{ session: Session, askRir?: boolean, steps?: Record<string, number>, pace?: number,
+ *   tickedAt?: string }} Active
  */
 
 /**

@@ -503,3 +503,35 @@ test('resuggest: open suggestions follow the exercise, values and done sets stay
   undo();
   assert.deepEqual(running.sets, sets);
 });
+
+test('forgottenFinish: asks only once the last tick is more than 20 minutes ago', () => {
+  const start = '2030-01-01T23:30:00.000Z';
+  const tick = '2030-01-02T00:28:00.000Z'; // over midnight
+  const at = (minutes) => Date.parse(tick) + minutes * 60000;
+  assert.equal(L.forgottenFinish(start, tick, at(20)), null);
+  assert.deepEqual(L.forgottenFinish(start, tick, at(134)), {
+    lastSet: { endedAt: tick, minutes: 58 },
+    now: { endedAt: '2030-01-02T02:42:00.000Z', minutes: 192 },
+  });
+  assert.ok(L.forgottenFinish(start, tick, at(20) + 1));
+  // Nothing saved (an older running workout) or a changed clock: nothing to ask.
+  assert.equal(L.forgottenFinish(start, undefined, at(60)), null);
+  assert.equal(L.forgottenFinish(start, '2030-01-01T23:00:00.000Z', at(60)), null);
+  assert.equal(L.forgottenFinish(start, '2030-01-03T00:00:00.000Z', at(60)), null);
+  // A minute at least.
+  assert.deepEqual(L.forgottenFinish(start, start, Date.parse(start) + 3600000).lastSet,
+    { endedAt: '2030-01-01T23:31:00.000Z', minutes: 1 });
+});
+
+test('formatDuration: hours from an hour on', () => {
+  const text = (n) => L.formatDuration(n).replaceAll('\u00a0', ' ');
+  assert.deepEqual([1, 58, 60, 192, 1440].map(text), ['1 Min.', '58 Min.', '1 Std.', '3 Std. 12 Min.', '24 Std.']);
+});
+
+test('backupDue: counts a training the last backup lacks although it ended before it', () => {
+  const s = { ...session('late', 1, []), endedAt: '2030-01-01T19:00:00.000Z' };
+  const last = '2030-01-01T20:00:00.000Z';
+  const now = Date.parse('2030-03-01T00:00:00.000Z');
+  assert.equal(L.backupDue([s], last, null, now), 0);
+  assert.equal(L.backupDue([s], last, null, now, ['late']), 1);
+});

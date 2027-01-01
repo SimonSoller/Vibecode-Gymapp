@@ -45,7 +45,7 @@ another view. Shared `ui/` modules never import views. Pure modules import only 
 
 A **plan** has exercises and routines (blocks of slots; several slots are a superset). A **session** has
 blocks of slots, each with one **entry** (exercise name, load type etc. copied from the plan) and its sets.
-The running workout is `{ session, askRir, steps }` (the last two are in no file). A finished one may carry the AI summary
+The running workout is `{ session, askRir, steps, pace, tickedAt }` (all but `session` are in no file). A finished one may carry the AI summary
 (`session.ai`). `state.ai` (switch and key) and `state.aiJobs` (what is under way with Google) are of this device only.
 History hangs on the exercise id. Shapes: `types.js`.
 

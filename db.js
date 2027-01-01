@@ -97,6 +97,9 @@ export const getLastBackup = () => readKey('lastBackup');
 export const saveLastBackup = (iso) => writeKey('lastBackup', iso);
 export const getBackupSnooze = () => readKey('backupSnoozedUntil');
 export const saveBackupSnooze = (iso) => writeKey('backupSnoozedUntil', iso);
+// Trainings the last backup lacks although their end is before it (see backupDue).
+export const getNotBackedUp = () => readKey('notBackedUp');
+export const saveNotBackedUp = (ids) => writeKey('notBackedUp', ids);
 // The switch of the AI summary and the user's key for it.
 export const getAi = () => readKey('ai');
 export const saveAi = (ai) => writeKey('ai', ai);

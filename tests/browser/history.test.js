@@ -193,6 +193,85 @@ onBoth('a past training can be corrected, and the evaluation follows', async (ap
   assert.match(await text(app.main()), /Maximalkraft 46,8 kg 13\.03\.2026/);
 });
 
+onBoth('a duration that is far too long can be corrected by hand', async (app) => {
+  const { page } = app;
+  const [old, last] = sessions().slice(1);
+  // Finished hours late: 9 h and 20 s.
+  const start = Date.parse(last.startedAt);
+  last.endedAt = new Date(start + 540 * 60000 + 20000).toISOString();
+  await app.seed({ sessions: [old, last] });
+  const endedAt = () => page.evaluate(() => new Promise((done) => {
+    indexedDB.open('workout-tracker').onsuccess = (open) => {
+      const get = open.target.result.transaction('sessions').objectStore('sessions').get('s2');
+      get.onsuccess = () => { open.target.result.close(); done(get.result.endedAt); };
+    };
+  }));
+  const open = async () => {
+    await app.tab('Verlauf');
+    await app.button(/13\.03\.2026/).click();
+  };
+  const field = app.field('Dauer des Trainings (Minuten)');
+  const meta = () => text(app.main().locator('p').first());
+  const invalid = () => field.getAttribute('aria-invalid');
+  await open();
+  assert.equal(await field.inputValue(), '540');
+  assert.match(await meta(), /540 min · 2 Sätze/);
+
+  // Leaving it alone, or typing the same again, keeps the seconds.
+  await field.focus();
+  await field.blur();
+  await field.fill('54');
+  await field.fill('540');
+  await field.blur();
+  await app.settle();
+  assert.equal(await endedAt(), last.endedAt);
+
+  for (const bad of ['', '0', '1441', '6,5']) {
+    await field.fill('54'); // on the way, as when deleting digit by digit
+    await field.fill(bad);
+    assert.equal(await invalid(), 'true', bad);
+    assert.equal(await field.inputValue(), bad, 'what is typed stays');
+    await app.settle();
+    assert.equal(await endedAt(), last.endedAt, bad);
+    await field.blur();
+    assert.equal(await field.inputValue(), '540', bad);
+    assert.equal(await invalid(), null);
+  }
+
+  await field.clear();
+  await field.pressSequentially('62');
+  assert.equal(await invalid(), 'false');
+  assert.match(await meta(), /62 min · 2 Sätze/);
+  await field.blur();
+  await app.reload();
+  await open();
+  assert.equal(await field.inputValue(), '62');
+  assert.equal(await endedAt(), new Date(start + 62 * 60000).toISOString());
+  await app.click('Verlauf', app.main());
+  await page.getByRole('button', { name: 'Fr., 13.03.2026, Ganzkörper (kurz), 62 min · 2 Sätze, Kniebeuge' }).waitFor();
+  await app.tab('Einstellungen');
+  const csv = await app.shareFile('CSV exportieren');
+  assert.match(csv.text, /^s2;2026-03-13;[\d:]+;62;/m);
+  const ai = await app.shareFile('Für KI teilen');
+  assert.match(ai.text, /### 13\.03\.2026 · Ganzkörper \(kurz\) · 62 min/);
+});
+
+appTest('a training imported without an end says so and can be given a duration', async (app) => {
+  const [last] = sessions().slice(2);
+  await app.seed({ sessions: [{ ...last, endedAt: null }] });
+  await app.tab('Verlauf');
+  await app.button(/13\.03\.2026/).click();
+  const field = app.field('Dauer des Trainings (Minuten)');
+  assert.equal(await field.inputValue(), '');
+  assert.equal(await field.getAttribute('placeholder'), 'nicht eingetragen');
+  await field.fill('0');
+  await field.blur();
+  assert.equal(await field.inputValue(), '');
+  await field.fill('50');
+  await field.blur();
+  assert.match(await text(app.main()), /50 min · 2 Sätze/);
+});
+
 appTest('sets and trainings can be deleted after asking', async (app) => {
   const { page } = app;
   await app.seed({ sessions: sessions() });

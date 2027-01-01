@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBodyweight } from '../logic.js';
+import { parseBodyweight, parseDuration } from '../logic.js';
 import * as S from '../stats.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
@@ -129,6 +129,15 @@ test('parseBodyweight: empty is allowed, typos are not', () => {
   assert.equal(parseBodyweight(' '), null);
   assert.equal(parseBodyweight('80,5'), 80.5);
   for (const bad of ['8', '805', 'x', '-80']) assert.equal(parseBodyweight(bad), undefined);
+});
+
+test('parseDuration: whole minutes up to a day', () => {
+  assert.equal(parseDuration('62'), 62);
+  assert.equal(parseDuration(' 1 '), 1);
+  assert.equal(parseDuration('1440'), 1440);
+  for (const bad of ['', ' ', '0', '1441', '-5', '62,5', '62.0', '1e2', '0x10', 'x']) {
+    assert.equal(parseDuration(bad), undefined, bad);
+  }
 });
 
 test('session summary: records, change and order, unaffected by later trainings', () => {

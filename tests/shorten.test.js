@@ -382,6 +382,13 @@ test('paceOf: leaves out short, implausible, unfinished and older trainings', ()
   assert.equal(paceOf([...later.slice(0, 3), ...four.map((s, i) => timed(i + 20, 1.4))]), 1.4);
 });
 
+test('paceOf: a forgotten finish counts once its duration is corrected', () => {
+  const sessions = [...some(1.3, 1.3, 1.3), timed(10, 12)];
+  assert.equal(paceOf(sessions), 1);
+  // A change replaces the array, as in the app.
+  assert.equal(paceOf([...sessions.slice(0, 3), timed(10, 1.3)]), 1.3);
+});
+
 test('the pace is in every estimate', () => {
   const plan = pick('squat', 'bench', 'row');
   const slow = some(1.4, 1.4, 1.4, 1.4);
