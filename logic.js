@@ -3,7 +3,7 @@ import { LIMITS, two } from './formats.js';
 import {
   ASSUMED_BODYWEIGHT, getHistory, nextWeight, plannedCount, suggestSets, updateSuggestions,
 } from './progression.js';
-import { DAY, dropOwnMarks, entriesOf, lastBodyweight, sortedByStart } from './sessions.js';
+import { DAY, dropOwnMarks, entriesOf, lastBodyweight, perSessions, sortedByStart } from './sessions.js';
 import { bodyweightShare, effectiveLoad } from './stats.js';
 
 /** @typedef {import('./types.js').Active} Active */
@@ -150,10 +150,13 @@ const findExercise = (plan, id) => plan.exercises.find((e) => e.id === id);
  * @param {Plan} plan
  * @param {string} routineId
  * @param {Session[]} sessions
- * @param {{ id: string, now: string, bodyweight?: number | null }} start
+ * @param {{ id: string, now: string, bodyweight?: number | null, minutes?: number }} start `minutes`: the time
+ *   the routine was cut to
+ * @param {number[]} [counts] work sets per slot of the routine, in order, for a shortened workout (see
+ *   shorten.js): a slot with 0 is left out, and so is a block without slots
  * @returns {Session}
  */
-export function createSession(plan, routineId, sessions, { id, now, bodyweight }) {
+export function createSession(plan, routineId, sessions, { id, now, bodyweight, minutes }, counts) {
   const routine = plan.routines.find((r) => r.id === routineId);
   if (!routine) throw new Error(`Unknown routine: ${routineId}`);
   return {
@@ -165,14 +168,27 @@ export function createSession(plan, routineId, sessions, { id, now, bodyweight }
     routineId: routine.id,
     routineName: routine.name,
     bodyweight: bodyweight ?? null,
-    blocks: routine.blocks.map((block) => ({
-      slots: block.slots.map((slot) => ({
-        options: [slot.exerciseId, ...slot.alternatives],
-        setCount: slot.setCount,
-        entry: createEntry(findExercise(plan, slot.exerciseId), slot.setCount, sessions, { bodyweight, now }),
-      })),
-    })),
+    ...(minutes && { minutes }),
+    blocks: sessionBlocks(plan, routine, sessions, { bodyweight, now }, counts),
   };
+}
+
+function sessionBlocks(plan, routine, sessions, start, counts) {
+  let index = 0;
+  return routine.blocks.map((block) => ({
+    slots: block.slots.flatMap((slot) => {
+      const count = counts?.[index++];
+      if (count === 0) return [];
+      const exercise = findExercise(plan, slot.exerciseId);
+      // A shortened number stays with the slot, so that an alternative gets as many sets.
+      const setCount = count < plannedCount(exercise, slot.setCount) ? count : slot.setCount;
+      return [{
+        options: [slot.exerciseId, ...slot.alternatives],
+        setCount,
+        entry: createEntry(exercise, setCount, sessions, start),
+      }];
+    }),
+  })).filter((block) => block.slots.length);
 }
 
 /**
@@ -194,7 +210,7 @@ export function readyToIncrease(plan, routineId, sessions, { bodyweight = null, 
 }
 
 // Rough durations, for the estimate of a routine and of what is left of a running workout.
-const GENERAL_WARMUP_SECONDS = 180;
+export const GENERAL_WARMUP_SECONDS = 180;
 
 /**
  * One set with what follows it: 1 min for a warmup set, else 45 s (or the longest hold) and the rest.
@@ -207,31 +223,75 @@ export function setSeconds({ metric, range, restSeconds }, type) {
 }
 
 /**
+ * Seconds of an exercise with `count` work sets: its warmup sets and these.
+ * @param {Exercise} exercise @param {number} count
+ */
+export const slotSeconds = (exercise, count) => exercise.warmup.length * setSeconds(exercise, 'warmup')
+  + count * setSeconds(exercise, 'work');
+
+// How long trainings really take compared with the estimate, from the last ones.
+const PACE = { trainings: 8, least: 4, sets: 5, from: 0.5, to: 2, even: 0.1, min: 0.75, max: 1.5 };
+
+// Real duration of a training / what the app would have estimated for its done sets, or null if it says nothing.
+function paceRatio(session) {
+  let seconds = GENERAL_WARMUP_SECONDS;
+  let work = 0;
+  for (const entry of entriesOf(session)) {
+    for (const set of entry.sets) {
+      if (!set.done) continue;
+      seconds += setSeconds(entry, set.type);
+      if (set.type === 'work') work += 1;
+    }
+  }
+  const ratio = (Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 1000 / seconds;
+  return work >= PACE.sets && ratio >= PACE.from && ratio <= PACE.to ? ratio : null;
+}
+
+/**
+ * The factor every estimate of a duration is multiplied with: the median ratio of the last trainings, or 1
+ * if there are too few or they are close to the estimate. Cached per list of sessions.
+ * @type {(sessions: Session[]) => number}
+ */
+export const paceOf = perSessions((sessions) => {
+  const ratios = sortedByStart(sessions).filter((s) => s.endedAt).slice(0, PACE.trainings).map(paceRatio)
+    .filter((ratio) => ratio !== null).sort((a, b) => a - b);
+  if (ratios.length < PACE.least) return 1;
+  const half = ratios.length >> 1;
+  const median = ratios.length % 2 ? ratios[half] : (ratios[half - 1] + ratios[half]) / 2;
+  // The margin keeps a floating point error from moving a value on the border.
+  if (Math.abs(median - 1) <= PACE.even + 1e-9) return 1;
+  return Math.min(PACE.max, Math.max(PACE.min, median));
+});
+
+/**
  * Seconds of a routine: general warmup and all planned sets. The rest after an exercise's last set covers
  * changing stations.
- * @param {Plan} plan @param {string} routineId @returns {number}
+ * @param {Plan} plan @param {string} routineId @param {number} [pace] see paceOf @returns {number}
  */
-export function routineSeconds(plan, routineId) {
+export function routineSeconds(plan, routineId, pace = 1) {
   const routine = plan.routines.find((r) => r.id === routineId);
   let seconds = GENERAL_WARMUP_SECONDS;
   for (const slot of routine.blocks.flatMap((b) => b.slots)) {
     const exercise = findExercise(plan, slot.exerciseId);
-    seconds += exercise.warmup.length * setSeconds(exercise, 'warmup')
-      + plannedCount(exercise, slot.setCount) * setSeconds(exercise, 'work');
+    seconds += slotSeconds(exercise, plannedCount(exercise, slot.setCount));
   }
-  return seconds;
+  return seconds * pace;
 }
 
-/** Rough duration of a routine in minutes, rounded to 5. @param {Plan} plan @param {string} routineId */
-export const estimateMinutes = (plan, routineId) => Math.max(5, Math.round(routineSeconds(plan, routineId) / 300) * 5);
+/**
+ * Rough duration of a routine in minutes, rounded to 5.
+ * @param {Plan} plan @param {string} routineId @param {number} [pace]
+ */
+export const estimateMinutes = (plan, routineId, pace = 1) =>
+  Math.max(5, Math.round(routineSeconds(plan, routineId, pace) / 300) * 5);
 
 /**
  * Seconds of the open sets of an entry. Warmups left out count only while a work set is open.
- * @param {Entry} entry @returns {number}
+ * @param {Entry} entry @param {number} [pace] @returns {number}
  */
-export function entrySeconds(entry) {
+export function entrySeconds(entry, pace = 1) {
   if (!entry.sets.some((s) => s.type === 'work' && !s.done)) return 0;
-  return entry.sets.reduce((sum, s) => sum + (s.done ? 0 : setSeconds(entry, s.type)), 0);
+  return entry.sets.reduce((sum, s) => sum + (s.done ? 0 : setSeconds(entry, s.type)), 0) * pace;
 }
 
 /**
@@ -239,17 +299,20 @@ export function entrySeconds(entry) {
  * and before the first one the general warmup too. `since`, the seconds since that tick (or the start),
  * come off, but no more than the set at `next` takes (and the warmup): whoever needs longer is not ahead.
  * @param {Session} session @param {number} [since]
- * @param {{ b: number, s: number, i: number } | null} [next] @returns {number}
+ * @param {{ b: number, s: number, i: number } | null} [next] @param {number} [pace] @returns {number}
  */
-export function workoutSecondsLeft(session, since = 0, next = null) {
+export function workoutSecondsLeft(session, since = 0, next = null, pace = 1) {
   const entries = entriesOf(session);
   const open = entries.reduce((sum, entry) => sum + entrySeconds(entry), 0);
   if (!open) return 0;
   const warmup = entries.some((e) => e.sets.some((s) => s.done)) ? 0 : GENERAL_WARMUP_SECONDS;
   const entry = next && session.blocks[next.b].slots[next.s].entry;
   const cost = entry ? setSeconds(entry, entry.sets[next.i].type) : 0;
-  return Math.max(0, open + warmup - Math.min(Math.max(0, since), warmup + cost));
+  return Math.max(0, (open + warmup) * pace - Math.min(Math.max(0, since), (warmup + cost) * pace));
 }
+
+/** Seconds still to go as the header of a workout shows them, in minutes. @param {number} seconds */
+export const shownMinutes = (seconds) => Math.max(1, Math.ceil(seconds / 60));
 
 /**
  * Copy of the session with endedAt set and everything not done removed.

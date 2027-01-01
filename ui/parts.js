@@ -192,9 +192,12 @@ export const stepperRow = (key, label, minus, field, plus, after) => h('div', { 
     minus, h('div', { class: 'number', 'data-key': 'number' }, field), plus),
   after);
 
-/** @param {{ key: string, label: string, below?: Node | null, text: string, placeholder?: string, inputmode: string,
- *   minus: (() => void) | null, plus: (() => void) | null, onfocus?: () => void, oninput: (e: any) => void }} options */
-function stepper({ label, below, text, placeholder, inputmode, minus, plus, onfocus, oninput, key }) {
+/**
+ * The stepper with a field to type in and buttons that step (null: disabled).
+ * @param {{ key: string, label: string, below?: Node | null, text: string, placeholder?: string, inputmode: string,
+ *   minus: (() => void) | null, plus: (() => void) | null, onfocus?: () => void, oninput: (e: any) => void,
+ *   onblur?: () => void }} options */
+export function stepper({ label, below, text, placeholder, inputmode, minus, plus, onfocus, oninput, onblur, key }) {
   const step = (action, direction) => action && ((e) => {
     const input = e.currentTarget.parentNode.querySelector('input');
     action();
@@ -214,7 +217,7 @@ function stepper({ label, below, text, placeholder, inputmode, minus, plus, onfo
       placeholder,
       onfocus: (e) => { onfocus?.(); e.target.select(); },
       oninput,
-      onblur: (e) => { e.target.value = e.target._value; },
+      onblur: (e) => { onblur?.(); e.target.value = e.target._value; },
     }),
     h('button', {
       type: 'button', class: 'btn step', 'aria-label': `${label} erhöhen`, disabled: !plus, onclick: step(plus, 1),

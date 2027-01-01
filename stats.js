@@ -271,7 +271,9 @@ function summarize(sessions, sessionId) {
     return known.length ? sum(known) : null;
   };
   const volume = volumeOf(sessionId);
-  const last = earlier.findLast((s) => s.routineId === session.routineId && s.routineName === session.routineName);
+  // A shortened training has less volume on purpose: the whole is only compared between full ones.
+  const last = session.minutes ? undefined : earlier.findLast((s) => !s.minutes
+    && s.routineId === session.routineId && s.routineName === session.routineName);
   const lastVolume = last ? volumeOf(last.id) : null;
   return {
     exercises,

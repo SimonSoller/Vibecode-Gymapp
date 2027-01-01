@@ -13,6 +13,7 @@ Pure modules (no DOM, no storage; tested):
 
 - `progression.js` suggested weights and repetitions, also during the workout; weight steps, history
 - `logic.js` warm-ups, creating and changing workouts, formatting of sets and numbers
+- `shorten.js` which exercises and sets fit into less time, before and during a workout
 - `plan.js` editing the plan, own exercises, the exercise library
 - `stats.js` evaluation: loads, records, trends, summaries
 - `muscles.js` muscles per exercise name, sets per muscle
@@ -34,7 +35,8 @@ Rest:
 - `ui/` views: `home`, `workout`, `stats`, `history`, `data` (settings), `plan` (editor)
 - `ui/` shared: `dom` (h, patch, dialogs, holding a button), `motion` (every scripted animation), `parts`
   (set fields, wording), `actions` (import, backup, new plan), `picker`, `chart`, `figure` + `body` (path
-  data), `share`, `timer`, `ai` (the jobs of the summaries: when to ask which model, and fetching the answer)
+  data), `share`, `timer`, `shorten` (the time stepper, the choice of exercises, the sheet „Zeit wird knapp“),
+  `ai` (the jobs of the summaries: when to ask which model, and fetching the answer)
 
 Imports: `app.js` imports views, shared and pure modules. Views import shared and pure modules, never
 another view. Shared `ui/` modules never import views. Pure modules import only pure modules.
@@ -59,6 +61,10 @@ History hangs on the exercise id. Shapes: `types.js`.
   hand, else the one with the next set). A change that can move it goes through `moveOn()` or `glideBlocks()`,
   which also keep the place on screen; keep the affected block open with `openBlock()`.
 - `set.own` marks values set by hand in the running workout; `dropOwnMarks` keeps it out of files and history.
+- Every estimate of a duration takes the factor `paceOf(sessions)` (`logic.js`), learned from the last trainings; a
+  running workout keeps the one it started with in `active.pace`.
+- A training with `session.minutes` was shortened on purpose: never compare it as a whole with others, and its
+  `entry.plannedSets` are not the plan's.
 - `shareFile`, the file picker and the `shortcuts://` timer links must run directly inside the tap: no
   `await` before them, or iOS ignores them.
 - The Content Security Policy is strict: no inline script, no inline style, no `style` attribute. Draw

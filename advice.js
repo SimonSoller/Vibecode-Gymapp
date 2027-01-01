@@ -33,8 +33,9 @@ const current = (kind, { exercise, slot }) => {
   if (kind === 'rest') return { value: exercise.restSeconds };
   return { value: exercise.range[0], to: exercise.range[1] };
 };
-const atTraining = (kind, entry) => {
-  if (kind === 'sets') return { value: entry.plannedSets };
+// The sets of a shortened training are not those of the plan: then `from`, or else nothing to compare with.
+const atTraining = ({ kind, value, from }, session, entry) => {
+  if (kind === 'sets') return { value: session.minutes ? from ?? value : entry.plannedSets };
   if (kind === 'rest') return { value: entry.restSeconds };
   return { value: entry.range[0], to: entry.range[1] };
 };
@@ -88,7 +89,9 @@ export function checkChange(raw, { plan, sessions }, sessionId) {
       || Math.abs(value - now.value) > away || Math.abs(to - now.to) > away) return null;
     change = { ...change, to };
   }
-  return same(now, change) ? null : change;
+  if (same(now, change)) return null;
+  // What a shortened training had is not what was planned, so that is kept for the wording later.
+  return kind === 'sets' && session.minutes ? { ...change, from: now.value } : change;
 }
 
 /**
@@ -147,7 +150,7 @@ export function adviceOf({ plan, sessions }, session) {
   const next = done ? plan : applyChange(plan, session.routineId, change);
   if (!done && next === plan) return null;
   // Once done, the line keeps what it was before the training, so that it reads as before the tap.
-  const from = done ? atTraining(kind, entry) : now;
+  const from = done ? atTraining(change, session, entry) : now;
   const before = done ? applyChange(plan, session.routineId, { ...change, ...from }) : plan;
   return {
     done,

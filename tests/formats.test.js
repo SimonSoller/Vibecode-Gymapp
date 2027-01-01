@@ -256,3 +256,21 @@ test('the AI summary goes into backup and history file; anything else is dropped
     assert.deepEqual(read((s) => { s.ai.change = change; }).ai, ai, JSON.stringify(change));
   }
 });
+
+test('the time a training was cut to survives finishing, backup, restore and history; anything else is dropped', () => {
+  const cut = createSession(plan(), 'demo-lang', [], { id: 's2', now: '2030-01-03T18:00:00.000Z', minutes: 40 });
+  assert.equal(cut.minutes, 40);
+  assert.equal(finishSession(cut, '2030-01-03T18:40:00.000Z').minutes, 40);
+  const file = () => JSON.parse(JSON.stringify(F.createBackup(
+    { plan: plan(), sessions: [{ ...finished(), minutes: 45 }], active: { session: cut } }, 'x')));
+  const { data } = F.validateBackup(file());
+  assert.equal(data.sessions[0].minutes, 45);
+  assert.equal(data.active.session.minutes, 40);
+  assert.equal(F.validateHistory(file()).sessions[0].minutes, 45);
+  for (const bad of [null, '40', 14, 181, 40.5]) {
+    const broken = file();
+    broken.sessions[0].minutes = bad;
+    assert.ok(!('minutes' in F.validateBackup(broken).data.sessions[0]), JSON.stringify(bad));
+  }
+  assert.ok(!('minutes' in F.validateBackup(backup()).data.sessions[0]), 'no key in older files');
+});

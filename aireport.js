@@ -113,6 +113,7 @@ function trainings(sessions, nowMs) {
       date(session.startedAt),
       clean(session.routineName),
       minutes !== null && `${minutes} min`,
+      session.minutes && `absichtlich auf ${session.minutes} min gekürzt`,
       session.bodyweight !== null && `Körpergewicht ${formatNumber(session.bodyweight)} kg`,
     ].filter(Boolean).join(' · ');
     const exercises = session.blocks.flatMap((b) => b.slots).flatMap(({ entry }) => {
@@ -129,9 +130,13 @@ function trainings(sessions, nowMs) {
     `${counted(shown.length, 'Training', 'Trainings')}, das neueste zuerst. `
       + (left ? `${counted(left, 'älteres Training fehlt', 'ältere Trainings fehlen')} hier. ` : '')
       + 'Eine unveränderte Notiz steht nur beim neuesten Training.',
+    ...(shown.some((s) => s.minutes) ? [SHORTENED] : []),
     ...lines,
   ];
 }
+
+const SHORTENED = 'Ein gekürztes Training war wegen wenig Zeit so geplant: Fehlende Übungen und Sätze sind '
+  + 'keine Schwäche.';
 
 // A set as „20 kg × 8 @1“.
 const setText = (entry, s) =>
@@ -262,6 +267,7 @@ export function summaryPrompt({ plan, sessions }, sessionId) {
     ...READING.slice(0, 4).map((line) => `- ${line}`),
     '',
     `## Training: ${clean(session.routineName)}`,
+    session.minutes && `Absichtlich auf ${session.minutes} Minuten gekürzt: Fehlende Übungen und Sätze sind keine Schwäche.`,
     ...lines,
     '',
   ].filter((line) => typeof line === 'string').join('\n');
