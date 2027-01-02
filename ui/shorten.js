@@ -1,5 +1,6 @@
 // "Less time": the sheet in which the time is chosen, for the start page and for the running workout.
 import { roundedMinutes } from '../logic.js';
+import { isCardio } from '../sessions.js';
 import { shortenWorkout } from '../shorten.js';
 import { h, patch, present, SECOND_TAP_MS } from './dom.js';
 import { roll } from './motion.js';
@@ -13,6 +14,8 @@ const CHOICES = 4;
 
 export const setsText = (n) => (n === 1 ? '1 Satz' : `${n} Sätze`);
 export const exercisesText = (n) => (n === 1 ? '1 Übung' : `${n} Übungen`);
+/** "30 Min.", or "15 statt 30 Min." for a shortened walk. */
+export const walkText = (n, planned) => (n < planned ? `${n} statt ${planned}\u00a0Min.` : `${planned}\u00a0Min.`);
 /** "3 Sätze", or "2 statt 3 Sätze" for fewer than planned. */
 export const todayText = (n, planned) => (n < planned ? `${n} statt ${setsText(planned)}` : setsText(n));
 
@@ -160,18 +163,23 @@ export async function shortenSheet(app, { pace, shown }) {
       line,
       found,
       // Something to cut, and not everything.
-      valid: found.sets.some((n, i) => n !== planned[i]) && found.sets.some(Boolean),
+      valid: (found.sets.some((n, i) => n !== planned[i]) || !!found.walk) && found.sets.some(Boolean),
       rows: slots.flatMap(({ entry }, i) => {
         if (done[i] >= planned[i]) return [];
         const n = found.sets[i];
         const on = n > done[i];
+        const walk = isCardio(entry)
+          && entry.sets.filter((s) => s.type === 'work' && !s.done).reduce((sum, s) => sum + s.value, 0);
+        const now = found.walk?.[i] ?? walk;
+        let text = leftOutText(done[i]);
+        if (on) text = walk === false ? todayText(n, planned[i]) : walkText(now, walk);
         return [{
           key: `slot-${i}`,
           id: entry.exerciseId,
           name: entry.exerciseName,
-          text: on ? todayText(n, planned[i]) : leftOutText(done[i]),
+          text,
           on,
-          changed: on && n < planned[i],
+          changed: on && (n < planned[i] || found.walk?.[i] != null),
           // Only its warmup is done: it stays.
           locked: !done[i] && entry.sets.some((s) => s.done),
         }];

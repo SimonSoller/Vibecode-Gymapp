@@ -4,7 +4,7 @@ import { LIMITS } from './formats.js';
 import { formatClock } from './logic.js';
 import { setSlotCount, updateExercise } from './plan.js';
 import { plannedCount } from './progression.js';
-import { entriesOf, exerciseIds, oldestFirst } from './sessions.js';
+import { entriesOf, exerciseIds, isCardio, oldestFirst } from './sessions.js';
 
 /** @typedef {import('./types.js').Change} Change */
 /** @typedef {import('./types.js').Entry} Entry */
@@ -46,7 +46,7 @@ const trained = (session, id) => entriesOf(session)
 
 /**
  * The place of an exercise whose plan may be changed after a training: that training's routine still has it,
- * counted the same way, and it has been done often enough. Null otherwise.
+ * counted the same way, and it has been done often enough. Null otherwise, and always for a walk.
  * @param {Plan | null} plan
  * @param {Session[]} upTo oldest first, ending with that training
  * @param {string} exerciseId
@@ -55,7 +55,7 @@ export function changeable(plan, upTo, exerciseId) {
   const session = upTo.at(-1);
   const at = placeOf(plan, session.routineId, exerciseId);
   const entry = entriesOf(session).find((e) => e.exerciseId === exerciseId);
-  return at && entry?.metric === at.exercise.metric
+  return at && !isCardio(at.exercise) && entry?.metric === at.exercise.metric
     && upTo.filter((s) => trained(s, exerciseId)).length >= MIN_TRAININGS ? at : null;
 }
 
@@ -144,7 +144,7 @@ export function adviceOf({ plan, sessions }, session) {
   if (later.some((s) => exerciseIds(s).includes(exerciseId))) return null;
   const at = placeOf(plan, session.routineId, exerciseId);
   const entry = entriesOf(session).find((e) => e.exerciseId === exerciseId);
-  if (!at || entry?.metric !== at.exercise.metric) return null;
+  if (!at || isCardio(at.exercise) || entry?.metric !== at.exercise.metric) return null;
   const now = current(kind, at);
   const done = same(now, change);
   const next = done ? plan : applyChange(plan, session.routineId, change);

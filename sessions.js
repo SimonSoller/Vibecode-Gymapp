@@ -2,6 +2,13 @@
 
 export const DAY = 86400000;
 
+/**
+ * Walking and the like: counted in minutes, its „weight“ is the speed level. No progression, no effort (RIR),
+ * no rest, no warm-ups, no muscles.
+ * @param {{ metric: string }} x an exercise, entry or point
+ */
+export const isCardio = (x) => x.metric === 'minutes';
+
 /** The entries of a session in the order trained. */
 export const entriesOf = (session) => session.blocks.flatMap((b) => b.slots).map((slot) => slot.entry);
 

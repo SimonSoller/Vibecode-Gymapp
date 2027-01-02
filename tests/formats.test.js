@@ -158,10 +158,10 @@ test('CSV: BOM, header, CRLF, decimal commas, oldest first, separate set numbers
   const csv = F.sessionsToCsv([csvSession(2, { bodyweight: null, endedAt: null }), csvSession(1)]);
   assert.equal(csv[0], '\uFEFF');
   const lines = csv.slice(1).split('\r\n');
-  assert.equal(lines[0], 'session_id;date;start;duration_min;routine;bodyweight_kg;block;exercise_id;exercise;load_type;set_no;set_type;weight_kg;reps;seconds;rir;note');
-  assert.equal(lines[1], 'id1;2030-01-01;18:05;58;Ganzkörper;75,0;1;press;Presse;external;1;warmup;10,0;5;;;');
-  assert.equal(lines[2], 'id1;2030-01-01;18:05;58;Ganzkörper;75,0;1;press;Presse;external;1;work;1,25;11;;0;');
-  assert.equal(lines[3], 'id2;2030-01-02;18:05;;Ganzkörper;;1;press;Presse;external;1;warmup;10,0;5;;;');
+  assert.equal(lines[0], 'session_id;date;start;duration_min;routine;bodyweight_kg;block;exercise_id;exercise;load_type;set_no;set_type;weight_kg;reps;seconds;rir;note;minutes;speed_level');
+  assert.equal(lines[1], 'id1;2030-01-01;18:05;58;Ganzkörper;75,0;1;press;Presse;external;1;warmup;10,0;5;;;;;');
+  assert.equal(lines[2], 'id1;2030-01-01;18:05;58;Ganzkörper;75,0;1;press;Presse;external;1;work;1,25;11;;0;;;');
+  assert.equal(lines[3], 'id2;2030-01-02;18:05;;Ganzkörper;;1;press;Presse;external;1;warmup;10,0;5;;;;;');
   assert.equal(lines.length, 6);
   assert.equal(lines[5], '');
 });
@@ -171,9 +171,9 @@ test('CSV: quoting, formula guard, seconds column', () => {
     { exerciseName: 'A;"B"', note: '+1\r\nzwei', metric: 'seconds' })]);
   assert.ok(csv.includes(";'=SUMME(A1);"));
   assert.ok(csv.includes(';"A;""B""";'));
-  assert.ok(csv.includes(';10,0;;5;;"\'+1\r\nzwei"'));
+  assert.ok(csv.includes(';10,0;;5;;"\'+1\r\nzwei";;'));
   for (const start of ['-', '@']) {
-    assert.ok(F.sessionsToCsv([csvSession(1, {}, { note: `${start}x` })]).includes(`;'${start}x\r\n`));
+    assert.ok(F.sessionsToCsv([csvSession(1, {}, { note: `${start}x` })]).includes(`;'${start}x;;\r\n`));
   }
 });
 

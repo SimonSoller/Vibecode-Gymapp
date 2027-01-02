@@ -2,6 +2,7 @@
 import { muscleWikiUrl, videoUrl } from '../links.js';
 import { formatNumber, formatSet } from '../logic.js';
 import { AREAS, MUSCLES, level, muscleInfo, musclesOf, roleLevels, weeklySets } from '../muscles.js';
+import { isCardio } from '../sessions.js';
 import { exerciseStats, overview, progressSinceStart } from '../stats.js';
 import { lineChart, radarChart, sparkline } from './chart.js';
 import { h, longList, svg } from './dom.js';
@@ -26,6 +27,8 @@ function explain(metric, loadType, share) {
     reps: 'Meiste Wiederholungen in einem Satz.',
     seconds: 'Längster Satz im Training.',
     total: 'Zeit aller Arbeitssätze zusammen.',
+    minutes: 'Gehzeit je Training.',
+    level: 'Höchste Geschwindigkeitsstufe im Training.',
   }[metric];
 }
 
@@ -43,8 +46,9 @@ function period(days) {
   return days < 60 ? `${Math.round(days / 7)} Wochen` : `${Math.round(days / 30.4)} Monaten`;
 }
 
-function trendText({ points, metrics, trend, stagnating }) {
+function trendText({ points, metric, metrics, trend, stagnating }) {
   if (points.length < 2) return 'Neu';
+  if (isCardio({ metric })) return ''; // longer or faster is not better
   if (metrics[0] === 'reps') return 'Körpergewicht fehlt';
   if (stagnating) return '→ Stagniert';
   if (!trend || trend.direction === 0) return '→ gleich';
@@ -253,7 +257,8 @@ function trainingList(app, exercise) {
     h('span', { class: 'stat-text' },
       h('span', { class: 'stat-head' }, h('strong', null, formatDate(p.startedAt)), p.records.length > 0 && h('span', { class: 'record' }, '★ Bestleistung')),
       p.sets.map((set) => h('span', null, unbroken(formatSet(p, set)))),
-      h('small', null, unbroken(metrics.map((m) => `${METRIC_NAMES[m]} ${value(p, m)}`).join(' · '))),
+      // The sets of a walk say it all.
+      !isCardio(p) && h('small', null, unbroken(metrics.map((m) => `${METRIC_NAMES[m]} ${value(p, m)}`).join(' · '))),
       p.bodyweight?.value && h('small', null, unbroken(`Körpergewicht ${formatNumber(p.bodyweight.value)} kg${p.bodyweight.own ? '' : ' (übernommen, nicht eingetragen)'}`))),
     chevron()));
   return longList(exercise, { class: 'rows', 'data-key': `trainings-${exercise.id}` }, [...points].reverse(), row);
@@ -303,13 +308,13 @@ function renderExercise(app, exercise) {
     curves.length
       ? curveCard(app, exercise, curves, known)
       : h('p', { class: 'muted', 'data-key': 'first' }, 'Ab dem zweiten Training entsteht hier eine Kurve.'),
-    h('section', { class: 'group', 'data-key': 'records' },
+    !isCardio(exercise) && h('section', { class: 'group', 'data-key': 'records' },
       h('h2', { class: 'group-title' }, 'Bestleistungen'),
       h('dl', { class: 'rows' }, metrics.map((m) => h('div', null,
         h('dt', null, METRIC_NAMES[m]),
         h('dd', null, h('strong', null, figures(formatValue(m, records[m].value, loadType))), h('small', null, formatDate(records[m].startedAt)))))),
       changes?.length > 0 && h('p', { class: 'group-note since' }, unbroken(`Seit Beginn: ${changes.join(' · ')}${progress.days > 0 ? ` in ${period(progress.days)}` : ''}`))),
-    exerciseMuscles(app, exercise),
+    !isCardio(exercise) && exerciseMuscles(app, exercise),
     h('h2', { class: 'group-title', 'data-key': 'all' }, 'Alle Trainings'),
     trainingList(app, exercise),
   ];

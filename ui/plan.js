@@ -1,6 +1,7 @@
 // The plan editor on the data tab: plan, routine and exercise. Every valid change is saved at once.
 import { formatNumber, paceOf, readNumber } from '../logic.js';
 import * as P from '../plan.js';
+import { isCardio } from '../sessions.js';
 import { sharePlan } from './actions.js';
 import { h, dialog, menu, showError, toast } from './dom.js';
 import { glideItems, roll } from './motion.js';
@@ -350,6 +351,14 @@ function exerciseView(app, exercise, routine) {
   const slot = ui.editSlot ? routine?.blocks[b].slots[s] : null;
   const routines = usedIn(plan, id);
   const seconds = metric === 'seconds';
+  const cardio = isCardio(exercise);
+  // Another metric brings its own values; a walk turned into something else starts like a new exercise.
+  const countAs = (next) => {
+    if (isCardio({ metric: next })) return update(P.CARDIO);
+    const range = next === 'seconds' ? [30, 60] : [8, 12];
+    const from = cardio && { restSeconds: 120, weightStep: 2.5, sets: [{}, {}, {}] };
+    return update({ metric: next, range, ...from });
+  };
   const bound = (key, label, value, min, max, change) => stepper(app, {
     key: field(key), label, value, min, max, step: seconds ? 5 : 1, apply: (n) => update({ range: change(n) }),
   });
@@ -375,7 +384,10 @@ function exerciseView(app, exercise, routine) {
     routines.length > 1 && h('p', { class: 'muted', 'data-key': 'edit-shared' }, 'Gilt in allen Routinen'),
     h('div', { class: 'rows', 'data-key': field('main') },
       stepper(app, { key: field('sets'), label: 'Arbeitssätze', value: sets, min: 1, max: P.LIMITS.sets, apply: (n) => update({ sets: n }) }),
-      stepper(app, {
+      cardio ? stepper(app, {
+        key: field('duration'), label: 'Dauer (Min.)', value: lo, min: 1, max: P.LIMITS.minutes, step: 5,
+        apply: (n) => update({ range: [n, n] }),
+      }) : [stepper(app, {
         key: field('warmup'), label: 'Aufwärmsätze', value: warmup, min: 0, max: P.LIMITS.warmup,
         down: warmup > 0 ? warmup - 1 : null, // older plans may hold more than can be added now
         apply: (n) => update({ warmup: Array.from({ length: n }, () => ({})) }),
@@ -399,15 +411,15 @@ function exerciseView(app, exercise, routine) {
           down: STEPS.findLast((w) => w < exercise.weightStep) ?? null,
           up: STEPS.find((w) => w > (exercise.weightStep ?? 0)) ?? null,
           apply: (n) => update({ weightStep: n }),
-        })),
+        })]),
     h('details', { class: 'card', 'data-key': field('more'), open: ui.editorMore, ontoggle: (e) => { ui.editorMore = e.currentTarget.open; } },
       h('summary', null, 'Mehr'),
       textField(app, { key: field('name'), label: 'Name', value: exercise.name, maxlength: String(P.LIMITS.name), apply: rename }),
-      stepper(app, {
+      !cardio && [stepper(app, {
         key: field('start'), label: START_LABEL[loadType], value: exercise.startWeight, min: 0, max: P.LIMITS.weight,
         whole: false, step: exercise.weightStep ?? 2.5, apply: (n) => update({ startWeight: n }),
       }),
-      h('p', { class: 'muted explain' }, 'Zählt nur, solange es kein Training mit dieser Übung gibt.'),
+      h('p', { class: 'muted explain', 'data-key': 'start-hint' }, 'Zählt nur, solange es kein Training mit dieser Übung gibt.'),
       choice({
         key: field('progression'), label: 'Steigerung', choices: PROGRESSIONS, selected: exercise.progression,
         pick: (progression) => update({ progression }),
@@ -416,13 +428,13 @@ function exerciseView(app, exercise, routine) {
         key: field('load'), label: 'Belastung', choices: LOAD_CHOICES, selected: loadType, disabled: fixed,
         // A list holding 0 cannot become a list of external weights.
         pick: (next) => update({ loadType: next, ...(next === 'external' && weights?.[0] === 0 && { weights: null }) }),
-      }),
+      })],
       choice({
         key: field('metric'), label: 'Zählen', choices: METRIC_CHOICES, selected: metric, disabled: fixed,
-        pick: (next) => next !== metric && update({ metric: next, range: next === 'seconds' ? [30, 60] : [8, 12] }),
+        pick: (next) => next !== metric && countAs(next),
       }),
-      fixed && h('p', { class: 'muted explain' },
-        'Gewichtsart und Zählweise sind fest, weil es schon Trainings mit dieser Übung gibt. Alte und neue Werte wären nicht vergleichbar.'),
+      fixed && h('p', { class: 'muted explain' }, `${cardio ? 'Die Zählweise ist' : 'Gewichtsart und Zählweise sind'} fest, `
+        + 'weil es schon Trainings mit dieser Übung gibt. Alte und neue Werte wären nicht vergleichbar.'),
       textField(app, {
         key: field('note'), label: 'Notiz', value: exercise.note, multiline: true, maxlength: '1000',
         apply: (note) => { update({ note }); return null; },

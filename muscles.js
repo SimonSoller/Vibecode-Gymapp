@@ -1,5 +1,5 @@
 // Which muscles an exercise trains, the weekly work sets per muscle and what the body figure shows. Pure, like stats.js.
-import { DAY, entriesOf, newestFirst } from './sessions.js';
+import { DAY, entriesOf, isCardio, newestFirst } from './sessions.js';
 
 /** @typedef {import('./types.js').MuscleChoice} MuscleChoice */
 /** @typedef {import('./types.js').Muscles} Muscles */
@@ -75,7 +75,9 @@ export function musclesOf(exerciseId, name, overrides = {}) {
 }
 
 const zeros = (keys) => Object.fromEntries(keys.map((key) => [key, 0]));
-const workSets = (entry) => entry.sets.filter((s) => s.type === 'work' && s.done && s.value > 0).length;
+// A walk trains no muscle group: it is neither counted nor „nicht erkannt“.
+const workSets = (entry) => (isCardio(entry) ? 0
+  : entry.sets.filter((s) => s.type === 'work' && s.done && s.value > 0).length);
 
 // Sessions of one time span as sets per week. A secondary muscle counts half a set,
 // and an area gets each set only once, with the highest weight among its muscles.
