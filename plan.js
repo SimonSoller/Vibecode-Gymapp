@@ -86,7 +86,7 @@ function usualStep(weights) {
 const workSets = (entry) => entry.sets.filter((s) => s.type === 'work' && s.done);
 
 // `entries` of one exercise, newest first.
-function fromHistory(id, entries) {
+function fromHistory(id, entries, note) {
   const [last] = entries;
   const loadType = LOAD_TYPES.includes(last.loadType) ? last.loadType : 'external';
   const metric = METRICS.includes(last.metric) ? last.metric : 'reps';
@@ -98,7 +98,7 @@ function fromHistory(id, entries) {
     const minutes = clamp(Math.round(last.range?.[0]), 1, LIMITS.minutes, 30);
     return normalized({
       ...CARDIO, id, name: cut(tidy(last.exerciseName), LIMITS.name) || 'Übung', progression: 'dynamic',
-      range: [minutes, minutes], sets: clamp(Math.round(last.plannedSets) || 1, 1, LIMITS.sets, 1),
+      range: [minutes, minutes], sets: clamp(Math.round(last.plannedSets) || 1, 1, LIMITS.sets, 1), note,
     });
   }
   const fallback = metric === 'seconds' ? [30, 60] : [8, 12];
@@ -114,6 +114,7 @@ function fromHistory(id, entries) {
     startWeight: used[0]?.at(-1) ?? 0,
     weightStep: usualStep(used.flat()),
     sets: clamp(Math.round(last.plannedSets) || 3, 1, LIMITS.sets, 3),
+    note,
   });
 }
 
@@ -126,11 +127,13 @@ function fromHistory(id, entries) {
 export function library(plan, sessions) {
   const entries = new Map();
   const lastDone = new Map();
+  const notes = new Map(); // of the last finished training: what an exercise outside the plan starts with
   for (const session of [...sessions].sort(newestFirst)) {
     for (const { entry } of session.blocks.flatMap((b) => b.slots).reverse()) {
       const id = entry.exerciseId;
       if (!entries.has(id)) entries.set(id, []);
       entries.get(id).push(entry);
+      if (session.endedAt && !notes.has(id)) notes.set(id, cut(entry.note ?? '', LIMITS.note));
       if (!lastDone.has(id) && workSets(entry).length) lastDone.set(id, session.startedAt);
     }
   }
@@ -138,7 +141,7 @@ export function library(plan, sessions) {
   const order = (a, b) => time(b.lastDone) - time(a.lastDone) || a.exercise.name.localeCompare(b.exercise.name, 'de');
   const planned = plan?.exercises ?? [];
   const ids = new Set(planned.map((e) => e.id));
-  const old = [...entries].filter(([id]) => !ids.has(id)).map(([id, list]) => fromHistory(id, list)).filter(Boolean);
+  const old = [...entries].filter(([id]) => !ids.has(id)).map(([id, list]) => fromHistory(id, list, notes.get(id))).filter(Boolean);
   return [...planned.map((e) => item(e, true)).sort(order), ...old.map((e) => item(e, false)).sort(order)];
 }
 
@@ -225,6 +228,13 @@ export function updateExercise(plan, id, changes, sessions) {
 }
 
 const options = (slot) => [slot.exerciseId, ...slot.alternatives];
+
+/**
+ * The plan with these notes by exercise id; ids it does not have are left out.
+ * @param {Plan} plan @param {Record<string, string>} notes @returns {Plan}
+ */
+export const withNotes = (plan, notes) => Object.entries(notes)
+  .reduce((next, [id, note]) => updateExercise(next, id, { note }), plan);
 
 /**
  * Removes an exercise that no routine uses, unless it is the last one.

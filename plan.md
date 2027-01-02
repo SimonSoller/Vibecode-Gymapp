@@ -78,7 +78,9 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
   - „Übung entfernen“, solange kein Satz abgehakt ist und es nicht die einzige Übung ist. Nachgefragt wird nur, wenn etwas eingetragen wurde.
 - Die Übungsauswahl zeigt alle Übungen aus Plan und Historie mit dem letzten Datum. Die Suche achtet nicht auf Groß-/Kleinschreibung und Umlautschreibweise, Wortteile gelten in beliebiger Reihenfolge. Fehlt eine Übung, legt man sie mit Name, Lastart und Zählweise an; der Rest sind Standardwerte. Gibt es den Namen schon, wird diese Übung genommen. Eine neue oder nur in der Historie vorhandene Übung kommt dabei in den Plan.
 - Eine Übung, die nicht mehr im Plan steht, wird für die Anzeige und die Gewichtsstufen aus der Historie rekonstruiert.
-- Notizfeld pro Übung; es wächst mit dem Text. Ohne Notiz steht nur „+ Notiz“ da; das geöffnete Feld bleibt, bis man die Ansicht verlässt.
+- Notizfeld pro Übung; es wächst mit dem Text. Ohne Notiz steht nur „+ Notiz“ da. Ein leeres Feld (auch nur mit Leerzeichen) klappt wieder dazu, sobald man es verlässt, erst nach dem Tipp, der es verlassen hat, damit dieser trifft.
+- **Die Notiz gehört zur Übung.** Was man im Training schreibt oder löscht, steht sofort auch bei der Übung im Plan: Es bleibt beim Verwerfen, und ein neues Training nimmt die Notiz aus dem Plan (auch die im Editor geänderte oder importierte). Abgeschlossene Trainings behalten ihre eigene Notiz. Für Übungen ohne Platz im Plan zählt die Notiz des letzten Trainings. Der Plan wird beim Verlassen des Feldes oder der App geschrieben; bis dahin trägt das laufende Training das Getippte (`notes`), und beim nächsten Start wird es nachgeholt.
+- **Einmalige Übernahme:** Früher standen Notizen nur in den Trainings. Beim ersten Start übernimmt jede Übung des Plans die Notiz ihres neuesten Trainings, wenn dort eine steht (Merker `kv` `notesTaken`). Dasselbe gilt beim Wiederherstellen einer Sicherung ohne das Feld `planNotes`, also aus einer älteren Version. „Trainings importieren“ ändert den Plan nicht.
 - Jede Eingabe wird sofort gespeichert.
 
 ### Gehen

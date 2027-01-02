@@ -95,7 +95,8 @@ test('backup round trip through JSON', () => {
   assert.equal(original.type, 'workout-tracker-backup');
   const result = F.validateBackup(JSON.parse(JSON.stringify(original)));
   assert.deepEqual(result.errors, undefined);
-  const { type, schemaVersion, createdAt, ...data } = original;
+  const { type, schemaVersion, createdAt, planNotes, ...data } = original;
+  assert.equal(planNotes, true);
   assert.deepEqual(result.data, data);
   const empty = F.validateBackup(F.createBackup({ plan: null, sessions: [], active: null }, 'x'));
   // Older backups also hold settings, which no longer exist.
@@ -273,4 +274,33 @@ test('the time a training was cut to survives finishing, backup, restore and his
     assert.ok(!('minutes' in F.validateBackup(broken).data.sessions[0]), JSON.stringify(bad));
   }
   assert.ok(!('minutes' in F.validateBackup(backup()).data.sessions[0]), 'no key in older files');
+});
+
+const noted = (id, day, note, exerciseId = 'demo-kniebeuge') => ({
+  id, startedAt: new Date(2030, 0, day).toISOString(), blocks: [{ slots: [{ entry: { exerciseId, note } }] }],
+});
+const noteOf = (plan, id = 'demo-kniebeuge') => plan.exercises.find((e) => e.id === id).note;
+
+test('takeNotes: the newest note of each exercise, if it has one; the running workout is the newest', () => {
+  const plan = backup().plan;
+  plan.exercises.forEach((e) => { e.note = 'Plan'; });
+  const sessions = [noted('a', 1, 'alt'), noted('b', 2, 'neu'), noted('c', 1, 'x', 'demo-plank'), noted('d', 2, '  ', 'demo-plank')];
+  const taken = F.takeNotes(plan, sessions);
+  assert.deepEqual([noteOf(taken), noteOf(taken, 'demo-plank'), noteOf(plan)], ['neu', 'Plan', 'Plan']);
+  assert.equal(noteOf(F.takeNotes(plan, sessions, { session: noted('e', 3, 'läuft') })), 'läuft');
+  assert.equal(noteOf(F.takeNotes(plan, [noted('a', 1, 'y'.repeat(2000))])).length, F.LIMITS.note);
+  assert.equal(F.takeNotes(plan, []), plan);
+  assert.equal(F.takeNotes(taken, sessions), taken, 'nothing left to take');
+  assert.equal(F.takeNotes(null, sessions), null);
+});
+
+test('validateBackup takes the notes of the trainings into the plan of an older backup only', () => {
+  const input = backup();
+  input.sessions[0].blocks[0].slots[0].entry.note = 'aus dem Training';
+  input.active = null;
+  const id = input.sessions[0].blocks[0].slots[0].entry.exerciseId;
+  const restored = (raw) => noteOf(F.validateBackup(raw).data.plan, id);
+  assert.equal(restored(input), noteOf(input.plan, id), 'made by this version: the plan is right');
+  delete input.planNotes;
+  assert.equal(restored(input), 'aus dem Training');
 });

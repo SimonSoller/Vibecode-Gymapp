@@ -1,6 +1,6 @@
 // Pure validation and export formats for plans, backups and CSV.
 import { MUSCLES } from './muscles.js';
-import { dropOwnMarks, isCardio, oldestFirst } from './sessions.js';
+import { dropOwnMarks, entriesOf, isCardio, oldestFirst, sortedByStart } from './sessions.js';
 
 /** @typedef {import('./types.js').Active} Active */
 /** @typedef {import('./types.js').Muscles} Muscles */
@@ -184,6 +184,29 @@ export function planToJson(plan) {
   return text.replaceAll('`', '\\u0060');
 }
 
+// ---------- Notes ----------
+
+/**
+ * The plan of data written by a version that kept notes only in the trainings: each exercise gets the note of
+ * its newest entry, if that has one. The running workout is the newest. Returns the same plan if nothing changes.
+ * @param {Plan | null} plan @param {Session[]} sessions @param {Active | null} [active] @returns {Plan | null}
+ */
+export function takeNotes(plan, sessions, active = null) {
+  if (!plan) return plan;
+  const newest = new Map();
+  for (const session of [...(active ? [active.session] : []), ...sortedByStart(sessions)]) {
+    for (const { exerciseId, note } of entriesOf(session)) if (!newest.has(exerciseId)) newest.set(exerciseId, note);
+  }
+  let changed = false;
+  const exercises = plan.exercises.map((exercise) => {
+    const note = newest.get(exercise.id)?.slice(0, LIMITS.note);
+    if (!note?.trim() || note === exercise.note) return exercise;
+    changed = true;
+    return { ...exercise, note };
+  });
+  return changed ? { ...plan, exercises } : plan;
+}
+
 // ---------- Backup ----------
 
 /**
@@ -193,6 +216,7 @@ export function planToJson(plan) {
 export function createBackup({ plan, sessions, active, muscles }, nowISO) {
   return {
     type: BACKUP_TYPE, schemaVersion: 1, createdAt: nowISO, plan, sessions,
+    planNotes: true, // the notes of the plan are up to date, see takeNotes
     active: active && { session: dropOwnMarks(structuredClone(active.session)) }, ...(muscles && { muscles }),
   };
 }
@@ -351,6 +375,7 @@ export function validateBackup(raw) {
     const active = nullable(raw.active, 'active', (v, w) => readActive(v, w, plan));
     // Older backups have none; the key then stays away, so that restoring keeps the device's choice.
     const muscles = raw.muscles == null ? null : readMuscles(raw.muscles, 'muscles');
+    if (raw.planNotes !== true) plan = takeNotes(plan, sessions, active);
     return { ok: true, data: { plan, sessions, active, ...(muscles && { muscles }) } };
   } catch (error) {
     return fail(error instanceof BackupError ? error.message : 'Sicherung: Datei konnte nicht gelesen werden.');

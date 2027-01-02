@@ -1,6 +1,7 @@
 // State, persistence, navigation and service worker updates.
 import * as db from './db.js';
-import { library } from './plan.js';
+import { takeNotes } from './formats.js';
+import { library, withNotes } from './plan.js';
 import { paceOf } from './logic.js';
 import { compact, createNav, knownEditor, sameView } from './nav.js';
 import { DAY, newestFirst } from './sessions.js';
@@ -108,6 +109,29 @@ async function load() {
     ai: { on: ai?.on === true, key: typeof ai?.key === 'string' ? ai.key : '', tested: ai?.tested === true },
     aiJobs: { jobs: aiJobs?.jobs ?? {}, failed: aiJobs?.failed ?? {}, early: aiJobs?.early },
   });
+  await updateNotes();
+}
+
+// Writes the plan. It holds every typed note, so the running workout need not carry them any more.
+async function writePlan() {
+  const notes = state.active?.notes;
+  if (!await write(db.savePlan(state.plan))) return false;
+  if (notes && state.active?.notes === notes) {
+    delete state.active.notes;
+    app.persist();
+  }
+  return true;
+}
+
+// Notes the plan on disk is missing: those of a version that kept them in the trainings only, taken over once,
+// and those typed in a workout when the app was closed before the field was left.
+async function updateNotes() {
+  const taken = await db.getNotesTaken();
+  const typed = state.active?.notes;
+  if (!taken) state.plan = takeNotes(state.plan, state.sessions, state.active);
+  if (typed && state.plan) state.plan = withNotes(state.plan, typed);
+  if (state.plan && (!taken || typed) && !await writePlan()) return;
+  if (!taken) await write(db.saveNotesTaken());
 }
 
 const currentView = () => compact({ tab: state.tab, ...pick(state.ui) });
@@ -228,6 +252,21 @@ const app = {
     if (move) enter(move);
   },
 
+  /**
+   * A note typed in the running workout is the exercise's note from now on. Memory has it at once; saveNotes()
+   * writes the plan, and until then `active.notes` keeps it across a restart. Follow with persist().
+   */
+  setNote(exerciseId, note) {
+    const plan = state.plan && withNotes(state.plan, { [exerciseId]: note });
+    if (plan === state.plan) return;
+    state.plan = plan;
+    state.active.notes = { ...state.active.notes, [exerciseId]: note };
+  },
+
+  saveNotes() {
+    if (state.active?.notes) writePlan();
+  },
+
   persist() {
     if (state.active && !ending) write(db.saveActive(state.active));
     watchWorkout(); // the last tick already asks for the summary
@@ -248,6 +287,7 @@ const app = {
   },
 
   async finishWorkout(session) {
+    app.saveNotes();
     await lastWrite;
     if (!await writeEnd(db.finishActive(session))) return;
     app.endMoved(session, new Date().toISOString());
@@ -260,6 +300,7 @@ const app = {
   },
 
   async discardWorkout() {
+    app.saveNotes(); // notes stay, unlike the rest
     await lastWrite;
     if (!await writeEnd(db.clearActive())) return;
     forgetAi(state.active.session.id);
@@ -328,7 +369,7 @@ const app = {
     const before = state.plan;
     state.plan = plan;
     app.render();
-    if (await write(db.savePlan(plan))) return true;
+    if (await writePlan()) return true;
     if (state.plan === plan) {
       state.plan = before;
       app.render();
@@ -498,6 +539,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => {
     // The rest timer switches apps right after a change: save again in case that write was cut off.
     app.persist();
+    app.saveNotes(); // a field in use is not left when the app is
     syncWakeLock(!!state.active);
     if (document.visibilityState === 'visible') wakeAi();
   });

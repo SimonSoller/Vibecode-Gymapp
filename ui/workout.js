@@ -9,7 +9,7 @@ import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progres
 import { DAY, isCardio } from '../sessions.js';
 import { exerciseStats, recordFinder } from '../stats.js';
 import { ratingAsked, ratingSettled } from './ai.js';
-import { h, svg, dialog, dropToastAction, menu, toast } from './dom.js';
+import { h, svg, afterTap, dialog, dropToastAction, menu, toast } from './dom.js';
 import {
   animate, celebrate, glideBlocks, glideItems, glideName, glideRows, keepTexts, showBelowHead, wave,
 } from './motion.js';
@@ -952,13 +952,41 @@ function breakText(app, entry) {
   return `Zuletzt vor ${ago}: ${advice}`;
 }
 
-// Entries whose empty note field was asked for, or whose note was emptied: it stays until the screen is left.
+// Entries with an open note field. An empty one closes when it is left.
 let noteFields = new WeakSet();
 
 export function leaveWorkout() {
   noteFields = new WeakSet();
   dropToastAction();
   hideQuestion({ atOnce: true }); // it is there again on return
+}
+
+// The note belongs to the exercise: also in the plan and in every entry of it in this workout.
+function setNote(app, entry, note) {
+  for (const other of new Set([entry, ...entriesWith(app, entry.exerciseId)])) other.note = note;
+  app.setNote(entry.exerciseId, note);
+  app.persist();
+}
+
+function leaveNote(app, entry, field) {
+  app.saveNotes();
+  if (field.value.trim()) return;
+  // Only after the tap that took the focus away: folding moves what is below.
+  afterTap(() => {
+    const { active } = app.state;
+    if (!active || document.activeElement === field || !noteFields.delete(entry)) return;
+    if (entry.note) { // only blanks
+      setNote(app, entry, '');
+      app.saveNotes();
+    }
+    if (!field.isConnected) return; // the screen or block is gone
+    const main = document.getElementById('main');
+    const { scrollTop, scrollHeight } = main;
+    // Above the screen, what is on it stays where it is.
+    const above = field.getBoundingClientRect().bottom <= main.getBoundingClientRect().top;
+    app.render();
+    if (above) main.scrollTop = scrollTop - (scrollHeight - main.scrollHeight);
+  });
 }
 
 function renderNote(app, entry, id) {
@@ -980,7 +1008,8 @@ function renderNote(app, entry, id) {
       id,
       maxlength: '1000',
       value: entry.note,
-      oninput: (e) => { entry.note = e.target.value; dropToastAction(); app.persist(); },
+      oninput: (e) => { dropToastAction(); setNote(app, entry, e.target.value); },
+      onblur: (e) => leaveNote(app, entry, e.target),
     }));
 }
 

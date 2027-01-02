@@ -140,7 +140,6 @@ export function createEntry(exercise, setCount, sessions, { bodyweight = null, n
     .map((suggestion) => ({
       type: 'warmup', ...suggestion, rir: null, done: false, action: null, suggestion, previous: null,
     }));
-  const last = sortedByStart(sessions).flatMap(entriesOf).find((e) => e.exerciseId === exercise.id);
   return {
     exerciseId: exercise.id,
     exerciseName: exercise.name,
@@ -149,7 +148,7 @@ export function createEntry(exercise, setCount, sessions, { bodyweight = null, n
     range: [...exercise.range],
     restSeconds: exercise.restSeconds,
     plannedSets: count,
-    note: last?.note || exercise.note,
+    note: exercise.note,
     sets: [...warmup, ...work],
   };
 }
