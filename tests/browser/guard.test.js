@@ -104,13 +104,25 @@ async function tapWhileHiding(app, button, shown) {
     const until = Date.now() + 5000;
     const real = performance.now();
     let after = 0;
-    const hide = () => document.dispatchEvent(new Event('visibilitychange'));
+    let turns = 0;
+    // Every so often a real pause: a loop of messages alone takes a whole core, which on a busy machine the
+    // ending it waits for needs.
+    const again = () => {
+      turns += 1;
+      if (turns % 50) channel.port2.postMessage(0);
+      else setTimeout(() => channel.port2.postMessage(0), 2);
+    };
+    // Only while few writes are waiting: every event saves, and an unbounded queue of saves would hold up
+    // the ending itself for as long as the machine is slow.
+    const hide = () => {
+      if (window.__test.writes < 3) document.dispatchEvent(new Event('visibilitychange'));
+    };
     channel.port1.onmessage = () => {
       hide();
       if (document.body.textContent.includes(text)) after += 1;
       if (after > 20) done();
       else if (Date.now() > until || performance.now() - real > 5000) fail(new Error(`„${text}“ never showed`));
-      else channel.port2.postMessage(0);
+      else again();
     };
     el.click();
     hide();

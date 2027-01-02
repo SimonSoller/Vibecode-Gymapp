@@ -124,9 +124,11 @@ appTest('warm-up sets are added and removed and recomputed', async (app) => {
 
 appTest('removing an exercise asks only if something was entered; the last one stays', async (app) => {
   await started(app);
-  await (await app.note('Liegestütz')).fill('langsam');
+  await (await app.note('Kabelrudern')).fill('langsam'); // kept in the plan: nothing to lose, no question
+  await app.set('Liegestütz', 'Satz 1').click();
+  await app.click('Wiederholungen erhöhen', app.exercise('Liegestütz'));
   await app.click(/^Übung entfernen/, await menu(app, 'Kabelrudern'));
-  assert.deepEqual(await names(app), ['Kniebeuge', 'Liegestütz', 'Unterarmstütz'], 'untouched: no question');
+  assert.deepEqual(await names(app), ['Kniebeuge', 'Liegestütz', 'Unterarmstütz'], 'only a note: no question');
   await app.click(/^Übung entfernen/, await menu(app, 'Liegestütz'));
   const ask = app.page.getByRole('dialog', { name: 'Übung entfernen?' });
   await ask.getByText('Deine Eingaben bei „Liegestütz“ gehen verloren.').waitFor();

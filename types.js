@@ -149,7 +149,7 @@
  * for exercises the plan does not have. `tickedAt`: when a set was last ticked. None of these is part of any file.
  * `pace`: the factor of its estimates, kept from its start (see paceOf in logic.js).
  * @typedef {{ session: Session, askRir?: boolean, steps?: Record<string, number>, pace?: number,
- *   tickedAt?: string }} Active
+ *   tickedAt?: string, notes?: Record<string, string> }} Active `notes`: typed, maybe not in the stored plan yet
  */
 
 /**
@@ -276,6 +276,8 @@
  * @property {(id: string) => Promise<void>} deleteSession
  * @property {() => Promise<boolean>} deleteAllSessions
  * @property {(plan: Plan) => Promise<boolean>} savePlan
+ * @property {(exerciseId: string, note: string) => void} setNote a note typed in the running workout
+ * @property {() => void} saveNotes writes the plan if setNote has changed it
  * @property {(exerciseId: string, choice: MuscleChoice | null) => void} saveMuscles
  * @property {() => void} backedUp
  * @property {() => void} snoozeBackup

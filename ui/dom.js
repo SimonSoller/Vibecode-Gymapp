@@ -391,13 +391,33 @@ export function holdSteps() {
 const STEERING = /^(Tab|Arrow(Up|Down|Left|Right)|Enter| |Escape)$/;
 const TEXT_FIELD = 'input:not([type="checkbox"], [type="radio"]), textarea';
 
+let pressed = false; // a finger or button is down, see trackInput
+
+/**
+ * Runs once the click under way has been handled, so that a change of the layout cannot take its target away.
+ * A blur comes before the click, on a touch screen after the finger is lifted, with a mouse while it is down.
+ */
+export function afterTap(run) {
+  if (!pressed) {
+    setTimeout(run);
+    return;
+  }
+  const types = ['pointerup', 'pointercancel'];
+  const done = () => {
+    for (const type of types) window.removeEventListener(type, done, true);
+    setTimeout(run); // the click follows pointerup in the same task
+  };
+  for (const type of types) window.addEventListener(type, done, true);
+}
+
 /**
  * Marks <html> while the last input was a finger, pen or mouse; style.css then draws no focus ring. Safari
  * on the iPhone would draw one around whatever a script focuses after a tap.
  */
 export function trackInput() {
   const { classList } = document.documentElement;
-  document.addEventListener('pointerdown', () => classList.add('pointer'), true);
+  document.addEventListener('pointerdown', () => { pressed = true; classList.add('pointer'); }, true);
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { pressed = false; }, true);
   document.addEventListener('keydown', (e) => {
     // Typing, also on the screen, is not steering with keys.
     const typing = e.key !== 'Tab' && e.key !== 'Escape' && e.target.matches?.(TEXT_FIELD);

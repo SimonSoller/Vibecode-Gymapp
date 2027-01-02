@@ -375,3 +375,21 @@ test('the weight steps offered hold the present one', () => {
   assert.deepEqual(P.stepChoices(null), [1, 1.25, 2, 2.5, 5, 10]);
   assert.deepEqual(P.stepChoices(1.5), [1, 1.25, 1.5, 2, 2.5, 5, 10]);
 });
+
+test('library: an exercise from history brings the note of its last finished training', () => {
+  const sessions = [
+    session(1, [entry('row', { note: 'alt' })]),
+    session(2, [entry('row', { note: 'neu' })]),
+    session(3, [entry('row', { note: 'läuft noch' })], null),
+  ];
+  assert.equal(P.library(null, sessions)[0].exercise.note, 'neu');
+  assert.equal(P.library(null, [...sessions, session(4, [entry('row')])])[0].exercise.note, '');
+});
+
+test('withNotes: only the named exercises change, unknown ids and too long notes are left out', () => {
+  const plan = base();
+  const next = valid(P.withNotes(plan, { b: 'Griff eng', weg: 'x' }));
+  assert.deepEqual(next.exercises.map((e) => e.note), ['', 'Griff eng', '', '']);
+  assert.equal(P.withNotes(next, { b: 'Griff eng', weg: 'x' }), next);
+  assert.equal(P.withNotes(plan, { a: 'x'.repeat(1001) }), plan);
+});

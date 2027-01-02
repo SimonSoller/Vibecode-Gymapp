@@ -89,6 +89,10 @@ export const savePlan = (plan) => writeKey('plan', plan);
 export const getActive = () => readKey('active');
 export const saveActive = (active) => writeKey('active', active);
 
+// Set once the notes of the trainings are in the plan (see takeNotes).
+export const getNotesTaken = () => readKey('notesTaken');
+export const saveNotesTaken = () => writeKey('notesTaken', true);
+
 export const getMuscles = () => readKey('muscles');
 export const saveMuscles = (muscles) => writeKey('muscles', muscles);
 
@@ -158,6 +162,7 @@ export async function replaceAll(data) {
     keep('ai'); // belongs to this device, no file has it
     kv.clear();
     store.clear();
+    kv.put(true, 'notesTaken'); // what is restored has been through validateBackup
     if (muscles) kv.put(muscles, 'muscles');
     if (plan) kv.put(plan, 'plan');
     if (active) kv.put(active, 'active');

@@ -22,7 +22,7 @@ const session = (id, day, entries, o = {}) => ({
   blocks: entries.map((e) => ({ slots: [{ options: [e.exerciseId], setCount: null, entry: e }] })), ...o,
 });
 
-test('createEntry: warmups first, fixed target RIR, note carried over', () => {
+test('createEntry: warmups first, fixed target RIR, note of the plan', () => {
   const e = ex({ warmup: [{}], note: 'Plan' });
   const fresh = L.createEntry(e, 2, []);
   assert.equal(fresh.plannedSets, 2);
@@ -32,11 +32,9 @@ test('createEntry: warmups first, fixed target RIR, note carried over', () => {
     ['work', 20, 8, '0–1', 'start', null, false],
     ['work', 20, 8, '0', 'start', null, false],
   ]);
-  const old = session('a', 1, [entry('x', [work(8)], { note: 'alt' })]);
-  const mid = session('b', 2, [entry('x', [work(8)], { note: 'neu' })]);
-  const empty = session('c', 3, [entry('x', [work(8)])]);
-  assert.equal(L.createEntry(e, null, [mid, old]).note, 'neu');
-  assert.equal(L.createEntry(e, null, [old, empty, mid]).note, 'Plan');
+  const before = session('a', 1, [entry('x', [work(8)], { note: 'alt' })]);
+  assert.equal(L.createEntry(e, null, [before]).note, 'Plan', 'trainings say nothing about the note');
+  assert.equal(L.createEntry({ ...e, note: '' }, null, [before]).note, '', 'an emptied note stays empty');
 });
 
 const warm = (props, count, weight, options) => L.suggestWarmup(ex(props), count, weight, options)

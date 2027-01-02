@@ -317,7 +317,7 @@ appTest('discarding asks with a delayed button; finishing without a done set off
   await page.getByText('Noch keine abgeschlossenen Trainings.').waitFor();
 });
 
-appTest('„+ Notiz“ shows the field with the focus, which stays until the screen is left', async (app) => {
+appTest('„+ Notiz“ shows the field with the focus; a note stays when the screen is left', async (app) => {
   await startShort(app);
   await app.show(ROW);
   const row = app.exercise(ROW); // the squat has a note from the plan
@@ -327,15 +327,6 @@ appTest('„+ Notiz“ shows the field with the focus, which stays until the scr
   await add.click();
   const field = app.field('Notiz', row);
   assert.ok(await field.evaluate((el) => el === document.activeElement));
-  const next = app.button(/^Unterarmstütz aufklappen:/); // the block below
-  const before = await next.boundingBox();
-  await field.blur();
-  assert.deepEqual(await next.boundingBox(), before, 'nothing jumps under the next tap');
-  await field.fill('eng');
-  await field.fill('');
-  await open(app, ROW, 'Satz 1');
-  await open(app, ROW, 'Satz 1');
-  assert.equal(await field.count(), 1, 'kept while the screen stays');
   await app.tab('Verlauf');
   await app.tab('Training');
   await add.waitFor();
