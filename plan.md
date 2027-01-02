@@ -376,6 +376,10 @@ Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.
 ### Phase 4 – Komfort
 - [x] Plan-Editor in der App und eigene Übungen
 
+### Ideen, falls einmal Tokens übrig sind
+Nicht dringend. Erst umsetzen, wenn die Person es sagt.
+- [ ] Konfetti nach einer abgeschlossenen Übung und ein größerer Effekt beim Beenden des Trainings. Über `animate()` in `ui/motion.js` (achtet auf „Bewegung reduzieren“), ohne etwas aufzuhalten und ohne Tipps abzufangen.
+
 ## 8. Nicht vorgesehen
 
 - OneDrive- oder andere Cloud-Anbindung
