@@ -2,7 +2,7 @@
 // Use them as `/** @typedef {import('./types.js').Plan} Plan */`.
 
 /** @typedef {'external' | 'bodyweight' | 'assisted'} LoadType For 'assisted' the weight is assistance: less is harder. */
-/** @typedef {'reps' | 'seconds'} Metric What the `value` of a set counts. */
+/** @typedef {'reps' | 'seconds' | 'minutes'} Metric What the `value` of a set counts. 'minutes' is walking. */
 /** @typedef {'classic' | 'dynamic'} Progression */
 /** @typedef {0 | 1 | 2 | null} Rir Repetitions in reserve; 2 means 2 or more, null not entered. */
 
@@ -15,9 +15,9 @@
  * @property {LoadType} loadType
  * @property {Metric} metric
  * @property {Progression} progression
- * @property {number[]} range [from, to] repetitions or seconds
+ * @property {number[]} range [from, to] repetitions or seconds; for a walk twice its planned minutes
  * @property {number} restSeconds
- * @property {number} startWeight only used without history
+ * @property {number} startWeight only used without history; for a walk the speed level
  * @property {number | null} weightStep
  * @property {number[] | null} weights ascending; replaces weightStep if set
  * @property {object[]} warmup one empty object per warm-up set: only the length counts
@@ -38,8 +38,9 @@
 
 /**
  * A routine shortened to a time (see shorten.js). `sets`: work sets today per slot, in the order of the
- * routine, 0: left out; `seconds`: of the whole workout; `fits`: whether that is within the time.
- * @typedef {{ sets: number[], seconds: number, fits: boolean }} Shortened
+ * routine, 0: left out; `walk`: only if a walk is shortened, its minutes today per slot, else null;
+ * `seconds`: of the whole workout; `fits`: whether that is within the time.
+ * @typedef {{ sets: number[], walk?: (number | null)[], seconds: number, fits: boolean }} Shortened
  */
 
 /**
@@ -63,8 +64,8 @@
 /**
  * @typedef {object} WorkoutSet
  * @property {'warmup' | 'work'} type only work sets are evaluated
- * @property {number} weight
- * @property {number} value repetitions or seconds
+ * @property {number} weight for a walk the speed level, 0: not given
+ * @property {number} value repetitions, seconds or (walk) whole minutes
  * @property {Rir} rir
  * @property {boolean} done
  * @property {boolean} [own] weight or repetitions set by hand; only in the running workout
@@ -166,7 +167,7 @@
 
 // ---------- Evaluation ----------
 
-/** @typedef {'e1rm' | 'weight' | 'volume' | 'reps' | 'seconds' | 'total'} StatMetric */
+/** @typedef {'e1rm' | 'weight' | 'volume' | 'reps' | 'seconds' | 'total' | 'minutes' | 'level'} StatMetric */
 
 /**
  * @typedef {WorkoutSet & { load: number | null, e1rm: number | null, signed: number }} EvaluatedSet

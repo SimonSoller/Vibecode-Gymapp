@@ -2,7 +2,7 @@
 // untouched, returns a new one that validatePlan accepts unchanged, or the same object if it cannot be done.
 import { LIMITS, LOAD_TYPES, METRICS, RESERVED_IDS, validatePlan } from './formats.js';
 import { estimateMinutes, foldText, formatClock, nameKey } from './logic.js';
-import { newestFirst } from './sessions.js';
+import { isCardio, newestFirst } from './sessions.js';
 
 /** @typedef {import('./types.js').Exercise} Exercise */
 /** @typedef {import('./types.js').LibraryItem} LibraryItem */
@@ -13,6 +13,12 @@ import { newestFirst } from './sessions.js';
 export { LIMITS };
 
 const COPY = ' (Kopie)';
+
+/** What a new walk, or an exercise turned into one, starts with. */
+export const CARDIO = Object.freeze({
+  loadType: 'external', metric: 'minutes', range: [30, 30], restSeconds: 0, startWeight: 0, weightStep: null,
+  weights: null, warmup: 0, sets: 1,
+});
 
 const time = (iso) => Date.parse(iso) || 0;
 // Copies with items removed and inserted; Array#toSpliced and #with need iOS 16.
@@ -88,6 +94,13 @@ function fromHistory(id, entries) {
   const used = entries.filter((e) => e.loadType === last.loadType)
     .map((e) => workSets(e).map((s) => s.weight).filter((w) => w >= 0 && w <= LIMITS.weight))
     .filter((list) => list.length);
+  if (isCardio({ metric })) {
+    const minutes = clamp(Math.round(last.range?.[0]), 1, LIMITS.minutes, 30);
+    return normalized({
+      ...CARDIO, id, name: cut(tidy(last.exerciseName), LIMITS.name) || 'Übung', progression: 'dynamic',
+      range: [minutes, minutes], sets: clamp(Math.round(last.plannedSets) || 1, 1, LIMITS.sets, 1),
+    });
+  }
   const fallback = metric === 'seconds' ? [30, 60] : [8, 12];
   const [lo, hi] = fallback.map((f, i) => clamp(Math.round(last.range?.[i]), 1, LIMITS.range, f));
   return normalized({
@@ -158,6 +171,7 @@ export function newExercise({ name, loadType = 'external', metric = 'reps' }, kn
     startWeight: 0,
     weightStep: 2.5,
     sets: 3,
+    ...(isCardio({ metric }) && CARDIO),
   });
 }
 
@@ -431,6 +445,7 @@ const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function slotText(exercise, setCount) {
   const [lo, hi] = exercise.range;
   const sets = Math.min(setCount ?? exercise.sets.length, exercise.sets.length);
+  if (isCardio(exercise)) return `${sets > 1 ? `${sets} × ` : ''}${lo} Min.`;
   const unit = exercise.metric === 'seconds' ? 's' : 'Wdh';
   return `${counted(sets, 'Satz', 'Sätze')} · ${lo === hi ? lo : `${lo}–${hi}`} ${unit} · Pause ${formatClock(exercise.restSeconds)}`;
 }

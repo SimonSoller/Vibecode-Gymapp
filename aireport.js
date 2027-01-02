@@ -5,7 +5,7 @@ import { localDate, planToJson, two } from './formats.js';
 import { formatNumber, formatSet } from './logic.js';
 import { MUSCLES, musclesOf, weeklySets } from './muscles.js';
 import { getHistory, plannedCount, suggestSets } from './progression.js';
-import { DAY, entriesOf, exerciseIds, lastBodyweight, newestFirst, oldestFirst } from './sessions.js';
+import { DAY, entriesOf, exerciseIds, isCardio, lastBodyweight, newestFirst, oldestFirst } from './sessions.js';
 import { exerciseStats, sessionSummary } from './stats.js';
 
 /** @typedef {import('./types.js').Muscles} Muscles */
@@ -48,15 +48,20 @@ const READING = [
     + 'nicht zu schwer ist; sonst kommen erst mehr Wiederholungen.',
   'Vorgeschlagene Wiederholungen sind ein Minimum: Ein Satz geht weiter bis zum Ziel-RIR, im letzten '
     + 'Arbeitssatz 0, davor 0–1.',
+  '„30 Min. · Stufe 5,5“ ist Gehen (etwa auf dem Laufband): Minuten und Geschwindigkeitsstufe. Dafür gibt es '
+    + 'keine Steigerung, keine RIR und keine Bestleistungen.',
 ];
 
 const FORMAT = [
   '`schemaVersion` ist 1, `name` ein Text mit 1 bis 100 Zeichen, `exercises` hat 1 bis 200, `routines` 1 bis 50 Einträge.',
   'Übung: `id` (eindeutig, 1 bis 64 Zeichen), `name`, `loadType` (external, bodyweight, assisted), `metric` '
-    + '(reps, seconds), `progression` (classic, dynamic), `range` [von, bis] als ganze Zahlen von 1 bis 3600, '
+    + '(reps, seconds, minutes), `progression` (classic, dynamic), `range` [von, bis] als ganze Zahlen von 1 bis 3600, '
     + '`restSeconds` 0 bis 3600, `startWeight` 0 bis 2000 (bei assisted die Unterstützung), wahlweise `weightStep` '
     + '(über 0 bis 500) oder `weights` (aufsteigende Liste vorhandener Gewichte), `warmup` Anzahl Aufwärmsätze 0 '
     + 'bis 5 (Gewichte berechnet die App), `sets` Anzahl Arbeitssätze 1 bis 20, `note` bis 1000 Zeichen.',
+  'Gehen: `metric` minutes, `loadType` external, `range` zweimal die geplanten Minuten, etwa [30, 30] (1 bis '
+    + '300), `sets` meist 1, `restSeconds` 0, ohne `warmup`, `weightStep` und `weights`. Das „Gewicht“ eines Satzes '
+    + '(auch `startWeight`) ist die Geschwindigkeitsstufe, 0 heißt keine Angabe.',
   'Routine: `id`, `name`, `blocks` (1 bis 50) mit `slots` (1 bis 10; mehrere sind ein Supersatz). Slot: '
     + '`exerciseId`, wahlweise `alternatives` (bis 10 andere Übungs-IDs) und `setCount` (1 bis 20, weniger Sätze '
     + 'nur in dieser Routine).',
@@ -70,8 +75,13 @@ const metricText = {
 
 function overview(sessions, muscles) {
   return exerciseStats(sessions).map((e) => {
-    const [label, format] = metricText[e.metrics[0]];
     const [first, last] = [e.points[0], e.points.at(-1)];
+    if (isCardio(e)) {
+      const count = e.points.length === 1 ? `1 Training am ${date(first.startedAt)}`
+        : `${e.points.length} Trainings, ${date(first.startedAt)} bis ${date(last.startedAt)}`;
+      return `- ${clean(e.name)}: ${count}; zuletzt ${doneWork(last.sets).map((s) => setText(e, s)).join(', ')}`;
+    }
+    const [label, format] = metricText[e.metrics[0]];
     const best = e.records[e.metrics[0]];
     const found = musclesOf(e.id, e.name, muscles);
     const names = found ? [found.primary.join(', '), found.secondary.length && `nebenbei ${found.secondary.join(', ')}`]
@@ -250,6 +260,10 @@ export function summaryPrompt({ plan, sessions }, sessionId) {
     const next = exercise && exercise.metric === entry.metric && exercise.loadType === entry.loadType
       ? suggestSets(exercise, getHistory(upTo, id), { setCount, bodyweight, now: session.startedAt })
       : null;
+    if (isCardio(entry)) {
+      return ['', `### ${head}`, 'Gehen: ohne Steigerung und ohne Vorschlag',
+        `Dieses Mal: ${done.map((s) => setText(entry, s)).join(', ')}`, ...before];
+    }
     return [
       '',
       `### ${head}`,

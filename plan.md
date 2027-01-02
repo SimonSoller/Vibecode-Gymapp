@@ -36,7 +36,7 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 
 ### Start
 - Routine wählen (ein Plan kann mehrere enthalten, z. B. lang und kurz). Die App schätzt für jede die Dauer (siehe „Dauer und Restzeit“).
-- **Zeit heute:** unter der Routine eine Gruppe mit „Körpergewicht“ und der Zeile „Zeit heute“, rechts „egal“ (der Anfang) oder „40 Min.“ und „›“. Ein Tipp öffnet das Blatt zur Zeit. Direkt unter der Gruppe steht immer eine Zeile: „Ganzes Training · 10 Übungen · 25 Sätze“, „Das ganze Training passt.“, „6 von 10 Übungen · 13 Sätze · ca. 40 Min.“ oder „Zu lang: …“. Die Wahl gilt nur bis zum Start. Beim Wechsel der Routine bleibt die Zeit, die Auswahl von Hand wird geleert; dauert die neue Routine ohnehin nicht länger als die gewählte Zeit, gilt „egal“ (zurück bei der langen gilt die Zeit wieder). „Steigerung steht an“ nennt nur, was heute dabei ist.
+- **Zeit heute:** unter der Routine eine Gruppe mit „Körpergewicht“ und der Zeile „Zeit heute“, rechts „egal“ (der Anfang) oder „40 Min.“ und „›“. Ein Tipp öffnet das Blatt zur Zeit. Direkt unter der Gruppe steht immer eine Zeile: „Ganzes Training · 10 Übungen · 25 Sätze“, „Das ganze Training passt.“, „6 von 10 Übungen · 13 Sätze · ca. 40 Min.“ (ein gekürztes Gehen steht in seiner Zeile als „15 statt 30 Min.“) oder „Zu lang: …“. Die Wahl gilt nur bis zum Start. Beim Wechsel der Routine bleibt die Zeit, die Auswahl von Hand wird geleert; dauert die neue Routine ohnehin nicht länger als die gewählte Zeit, gilt „egal“ (zurück bei der langen gilt die Zeit wieder). „Steigerung steht an“ nennt nur, was heute dabei ist.
 - **Das Blatt zur Zeit** (auch für „Zeit wird knapp“), von oben: Titel; Schnellwahl in einer Reihe: „Ganz“ und bis zu vier Zeiten in Zehnerschritten unter der geschätzten Dauer (bei 70 Min. 60, 50, 40, 30; nie unter 15); „− Wert +“ in Schritten von 5; die Zeile mit dem Ergebnis; jede Übung mit Haken („3 Sätze“, „2 statt 3 Sätze“, „heute nicht“); „Abbrechen“ und „Fertig“. Erst „Fertig“ übernimmt, „Abbrechen“, Wischen nach unten, ein Tipp daneben und Zurück lassen alles, wie es war. Bei „Ganz“ zeigt der Wert die Dauer dessen, was dabei ist („ca. 70 Min.“, für Bildschirmleser mit „ohne Zeitlimit“); + vom letzten Schritt unter der ganzen Dauer führt dorthin. Antippen nimmt eine Übung dazu oder heraus, der Rest richtet sich nach der Zeit; „Zurücksetzen“ oben rechts hebt das auf, „Ganz“ ebenso.
 - **Keine Tastatur:** Sie verdeckte die Liste, um die es beim Wählen geht, und aus dem Feld führte auf dem iPhone kein klarer Weg zurück. Darum wird nur getippt: eine Schnellwahl oder − und +, und „Ganz“ ist mit einem Tipp erreicht. So sind 10 Übungen auf einem großen Telefon alle zugleich zu sehen; auf kleinen scrollt nur die Liste. Bei großer Systemschrift bricht ein langer Name um, ein Zusatz in Klammern steht im Blatt nur, wenn zwei Übungen sonst gleich hießen.
 - „Training starten“ steht direkt unter dieser Zeile, Hinweise darunter, damit der Knopf seinen Platz behält. Ein Update-Hinweis bleibt ganz oben.
@@ -46,7 +46,7 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 
 ### Dauer und Restzeit
 - Je Satz: Aufwärmsatz 1 Minute; Arbeitssatz 45 Sekunden (bei Sekunden-Übungen die obere Grenze des Ziels) plus Pause. Die Pause nach dem letzten Satz einer Übung steht für den Wechsel der Station. Dazu einmal 3 Minuten allgemeines Aufwärmen. Auf der Startseite wird auf 5 Minuten gerundet.
-- **Die Schätzung lernt** (`paceOf`): Für die letzten 8 beendeten Trainings wird die wirkliche Dauer durch die Schätzung der erledigten Sätze geteilt (mit den Werten, die im Training gespeichert sind). Trainings mit weniger als 5 erledigten Arbeitssätzen oder mit einem Verhältnis unter 0,5 oder über 2 (Beenden vergessen) zählen nicht; mit von Hand korrigierter Dauer zählen sie wieder. Bleiben weniger als 4, ist der Faktor 1; sonst der Median, bis 10 % Abweichung ebenfalls 1, begrenzt auf 0,75 bis 1,5. Er gilt für jede geschätzte Dauer (Routinen, zugeklappte Übungen, Restzeit, Kürzen). Ein laufendes Training behält den Faktor, mit dem es begonnen hat.
+- **Die Schätzung lernt** (`paceOf`): Für die letzten 8 beendeten Trainings wird die wirkliche Dauer durch die Schätzung der erledigten Sätze geteilt (mit den Werten, die im Training gespeichert sind). Trainings mit weniger als 5 erledigten Arbeitssätzen oder mit einem Verhältnis unter 0,5 oder über 2 (Beenden vergessen) zählen nicht; mit von Hand korrigierter Dauer zählen sie wieder. Bleiben weniger als 4, ist der Faktor 1; sonst der Median, bis 10 % Abweichung ebenfalls 1, begrenzt auf 0,75 bis 1,5. Er gilt für jede geschätzte Dauer (Routinen, zugeklappte Übungen, Restzeit, Kürzen). Ein laufendes Training behält den Faktor, mit dem es begonnen hat. Gehen zählt mit seinen wirklichen Minuten, nie mal Faktor; beim Lernen werden sie aus der wirklichen Dauer und aus der Schätzung herausgenommen.
 - Im laufenden Training zählen die offenen Sätze mit den Werten des Trainings (ausgelassene Aufwärmsätze nur, solange ein Arbeitssatz der Übung offen ist), das allgemeine Aufwärmen nur, solange nichts abgehakt ist.
 - Beim Abhaken ist die Restzeit die Summe darüber. Danach läuft sie mit der Zeit seit dem letzten Haken (oder dem Start) herunter, höchstens um den nächsten Satz (vor dem ersten auch um das Aufwärmen): sie springt nicht und läuft niemandem davon, der länger braucht. Angezeigt in aufgerundeten Minuten; sind alle Arbeitssätze abgehakt, entfällt sie.
 - Die Zeit des letzten Hakens (auch eines Aufwärmsatzes; ein zurückgenommener lässt sie stehen) wird mit dem laufenden Training gespeichert (`tickedAt`), nie im Training selbst, in einer Datei oder der Historie. Nach einem Neuladen zählt die Restzeit ab ihr (ohne Haken ab dem Start).
@@ -80,6 +80,9 @@ Damit man sie nicht vergisst, erinnert eine kleine Karte auf dem Tab „Training
 - Eine Übung, die nicht mehr im Plan steht, wird für die Anzeige und die Gewichtsstufen aus der Historie rekonstruiert.
 - Notizfeld pro Übung; es wächst mit dem Text. Ohne Notiz steht nur „+ Notiz“ da; das geöffnete Feld bleibt, bis man die Ansicht verlässt.
 - Jede Eingabe wird sofort gespeichert.
+
+### Gehen
+Gehen (Laufband, Spazieren) ist eine Übung, die in Minuten gezählt wird, dazu eine Geschwindigkeitsstufe (halbe Schritte, z. B. 5,5; ohne Angabe leer). Es gibt dafür **keine Steigerung und keinen Vorschlag**, kein RIR, kein Gewicht, keine Aufwärmsätze und keine Pause: Nach dem Haken startet kein Timer. Vorausgefüllt sind die Werte vom letzten Mal („Letztes Mal: 30 Min. · Stufe 5,5“), beim ersten Mal die geplanten Minuten. Im Plan hat es nur Arbeitssätze (Vorgabe 1) und „Dauer (Min.)“ (1 bis 300, Vorgabe 30). Wer beim Anlegen „Gehen“, „Laufband“ oder „Spazieren“ schreibt, bekommt „Minuten“ vorgewählt. Überall steht „30 Min. · Stufe 5,5“. Die Auswertung zeigt nur die Kurven für Minuten und Stufe: keine Bestwerte, kein Trend, kein Volumen, keine Muskeln. Die KI darf dazu keine Planänderung nennen.
 
 ### Pausentimer
 - **iPhone:** läuft über den Timer des Systems, denn eine Web-App kann dort weder vibrieren noch sich bei gesperrtem Bildschirm melden.
@@ -171,7 +174,9 @@ Bei Sekunden gelten +5 und +10. Sekunden lassen sich nicht auf ein anderes Gewic
 
 ### Wenig Zeit: was wegfällt
 
-Gekürzt werden nur Übungen und Arbeitssätze. **Pausen werden nie kürzer**, auch die Aufwärmsätze und die Reihenfolge bleiben: kürzere Pausen kosten Leistung in den Sätzen, die bleiben. Jede Übung bekommt entweder keinen oder mindestens 2 Sätze (bei nur einem geplanten diesen einen), denn ein einzelner Satz lohnt das Aufbauen kaum; mehr als geplant wird es nie. Passt alles, ändert sich nichts.
+Gekürzt werden Gehen, Übungen und Arbeitssätze. **Pausen werden nie kürzer**, auch die Aufwärmsätze und die Reihenfolge bleiben: kürzere Pausen kosten Leistung in den Sätzen, die bleiben. Jede Übung bekommt entweder keinen oder mindestens 2 Sätze (bei nur einem geplanten diesen einen), denn ein einzelner Satz lohnt das Aufbauen kaum; mehr als geplant wird es nie. Passt alles, ändert sich nichts.
+
+**Zuerst gibt das Gehen nach**, in Schritten von 5 Minuten, aber höchstens um die Hälfte: Es bleibt mindestens die halbe geplante Zeit, auf 5 aufgerundet (30 → 15, 25 → 15, 20 → 10), nie mehr als geplant. Erst wenn das nicht reicht, wird bei der Kraft gekürzt, mit der Zeit neben diesem Mindestmaß; bleibt dann etwas übrig, bekommt das Gehen wieder ganze 5-Minuten-Schritte. Von selbst fällt es nie weg, auch wenn die Zeit nicht reicht, nur von Hand. Mehrere geben von hinten nach. Im laufenden Training wird nur ein offenes Gehen kürzer. Der Plan bleibt: Das gekürzte Training beginnt mit den kürzeren Minuten (Stufe wie zuletzt), das nächste ungekürzte wieder mit der vollen Länge (für die Minuten zählen gekürzte Trainings nicht).
 
 - **Drei feste Übungen:** die oberste Beinübung (Quadrizeps, Gesäß, Beinbeuger), die oberste Zugübung (Latissimus, oberer Rücken) und die oberste Drückübung (Brust, vordere Schulter) der Routine gehen vor. So bleibt auch ein kurzes Training eines für den ganzen Körper.
 - **Versäumtes zuerst:** Muskeln, die in den letzten 4 Trainings weniger Sätze bekamen als geplant, und Übungen, die zuletzt ausgefallen sind, zählen mehr. Sonst träfe es immer dieselben.
@@ -262,7 +267,7 @@ Beispiel mit erfundenen Werten:
 ```
 
 - Ein Block mit mehreren `slots` ist ein Supersatz.
-- `metric` ist `reps` oder `seconds`.
+- `metric` ist `reps`, `seconds` oder `minutes` (Gehen). Bei `minutes` ist `loadType` `external` und `range` zweimal die geplanten Minuten (`[30, 30]`, 1 bis 300); Pause, Aufwärmsätze und Gewichtsschritt entfallen. In einem Satz ist `value` die Minutenzahl und `weight` die Stufe (0 = ohne Angabe). Ältere Dateien bleiben unverändert lesbar.
 - Statt `weightStep` ist `weights` mit einer Liste möglich.
 - `warmup` ist die Anzahl der Aufwärmsätze (0 bis 5). Ältere Pläne mit einer Liste bleiben lesbar, es zählt nur ihre Länge.
 - `sets` ist die Anzahl der Arbeitssätze. Der Ziel-RIR steht nicht im Plan, sondern ist fest: 0 im letzten Arbeitssatz, 0–1 in allen davor.
@@ -307,9 +312,10 @@ Nach jedem Training schreibt eine KI von Google (Gemini API, kostenlose Stufe, e
 UTF-8 mit BOM, Semikolon als Trenner, Dezimalkomma (deutsches Excel), eine Zeile pro Satz, Datum im Dateinamen:
 
 ```text
-session_id;date;start;duration_min;routine;bodyweight_kg;block;exercise_id;exercise;load_type;set_no;set_type;weight_kg;reps;seconds;rir;note
-1;2030-01-01;18:00;58;Ganzkörper;75,0;1;demo-press;Demo-Presse;external;1;warmup;10,0;5;;;
-1;2030-01-01;18:00;58;Ganzkörper;75,0;1;demo-press;Demo-Presse;external;1;work;20,0;11;;1;
+session_id;date;start;duration_min;routine;bodyweight_kg;block;exercise_id;exercise;load_type;set_no;set_type;weight_kg;reps;seconds;rir;note;minutes;speed_level
+1;2030-01-01;18:00;58;Ganzkörper;75,0;1;demo-press;Demo-Presse;external;1;warmup;10,0;5;;;;;
+1;2030-01-01;18:00;58;Ganzkörper;75,0;1;demo-press;Demo-Presse;external;1;work;20,0;11;;1;;;
+1;2030-01-01;18:00;58;Ganzkörper;75,0;2;gehen;Gehen;external;1;work;;;;;;30;5,5
 ```
 
 Bei `assisted` steht in `weight_kg` die Unterstützung als positive Zahl.

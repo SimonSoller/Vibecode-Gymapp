@@ -101,7 +101,8 @@ export function pickExercise(app, { title, exclude = [] }) {
     function create(text) {
       creating = true;
       let loadType = 'external';
-      let metric = 'reps';
+      // A name that can only mean walking starts with minutes.
+      let metric = /^\s*(gehen|laufband|spazieren|spaziergang|walking)\s*(\(.*\))?\s*$/i.test(text) ? 'minutes' : 'reps';
       const name = h('input', {
         type: 'text', autocomplete: 'off', enterkeyhint: 'done', maxlength: String(LIMITS.name), value: text,
         oninput: (e) => { e.target.removeAttribute('aria-invalid'); error.hidden = true; },
@@ -118,11 +119,13 @@ export function pickExercise(app, { title, exclude = [] }) {
         name.setAttribute('aria-invalid', 'true');
         name.focus();
       }
+      const load = choices('Belastung', LOAD_CHOICES, loadType, (value) => { loadType = value; });
+      load.hidden = metric === 'minutes'; // a walk has none
       show('Neue Übung', backToList, 'Zurück', h('div', { class: 'picker-body' },
         h('label', { class: 'field' }, h('span', null, 'Name'), name),
         error,
-        choices('Belastung', LOAD_CHOICES, loadType, (value) => { loadType = value; }),
-        choices('Zählen', METRIC_CHOICES, metric, (value) => { metric = value; }),
+        load,
+        choices('Zählen', METRIC_CHOICES, metric, (value) => { metric = value; load.hidden = value === 'minutes'; }),
         h('button', { type: 'button', class: 'btn primary wide big', onclick: submit }, 'Anlegen')));
       el.querySelector('h2').focus();
     }

@@ -1,5 +1,5 @@
 // Evaluation of finished sessions: loads, records and trends. Pure, like logic.js.
-import { DAY, oldestFirst, perSessions } from './sessions.js';
+import { DAY, isCardio, oldestFirst, perSessions } from './sessions.js';
 
 /** @typedef {import('./types.js').LoadType} LoadType */
 /** @typedef {import('./types.js').Muscles} Muscles */
@@ -88,6 +88,7 @@ function toPoint(session, entries, bodyweight, share) {
   });
   if (!sets.length) return null;
   const reps = metric === 'reps';
+  const cardio = isCardio({ metric });
   const rank = (s) => (reps ? [s.e1rm ?? s.signed, s.value] : [s.value, s.signed]);
   const best = sets.reduce((a, b) => {
     const [x, y] = [rank(a), rank(b)];
@@ -102,7 +103,11 @@ function toPoint(session, entries, bodyweight, share) {
     bodyweight: loadType === 'external' ? null : bodyweight,
     sets,
     best,
-    values: reps ? {
+    // A walk: its minutes and the speed level, null if none was given. Neither is a strength.
+    values: cardio ? {
+      minutes: sum(sets.map((s) => s.value)),
+      level: max(sets.map((s) => s.weight)) || null,
+    } : reps ? {
       e1rm: max(sets.map((s) => s.e1rm)),
       weight: max(sets.map((s) => s.signed)),
       volume: sets.some((s) => s.load === null) ? null : sum(sets.map((s) => s.load * s.value)),
@@ -118,12 +123,13 @@ function toPoint(session, entries, bodyweight, share) {
 /** @returns {import('./types.js').StatMetric[]} */
 function metricsOf(points) {
   if (points[0].metric === 'seconds') return ['seconds', 'total'];
+  if (isCardio(points[0])) return ['minutes', 'level'];
   return points[0].values.e1rm === null ? ['reps', 'weight'] : ['e1rm', 'weight', 'volume'];
 }
 
 // Repetitions alone say nothing while the weight changes, so there is no trend without bodyweight.
 function trendOf(points, metric) {
-  if (points.length < 2 || metric === 'reps') return null;
+  if (points.length < 2 || metric === 'reps' || metric === 'minutes') return null;
   const from = points[Math.max(0, points.length - 1 - TREND_SPAN)].values[metric];
   if (!from) return null;
   const percent = Math.round((points.at(-1).values[metric] / from - 1) * 100);
@@ -131,7 +137,7 @@ function trendOf(points, metric) {
 }
 
 function stagnates(points, metric) {
-  if (metric === 'reps') return false;
+  if (metric === 'reps' || metric === 'minutes') return false;
   const top = max(points.map((p) => p.values[metric]));
   const since = points.findIndex((p) => p.values[metric] >= top - EPS);
   return points.length - 1 - since >= TREND_SPAN
@@ -165,7 +171,8 @@ function computeStats(sessions) {
     const best = Object.fromEntries(metrics.map((m) => [m, null]));
     for (const point of points) {
       point.records = [];
-      for (const m of metrics) {
+      // A walk has no records.
+      for (const m of isCardio(point) ? [] : metrics) {
         if (best[m] && !beats(point.values[m], best[m].value)) continue;
         if (best[m]) point.records.push(m);
         best[m] = { value: point.values[m], startedAt: point.startedAt };
@@ -260,7 +267,8 @@ function summarize(sessions, sessionId) {
     return [{
       id, name, loadType, metric, best: point.best, records: point.records, values: point.values,
       first: points.length === 1,
-      percent: before && main !== 'reps' ? Math.round((point.values[main] / before - 1) * 100) : null,
+      percent: before && main !== 'reps' && !isCardio({ metric })
+        ? Math.round((point.values[main] / before - 1) * 100) : null,
     }];
   });
   if (!exercises.length) return null;
@@ -293,7 +301,8 @@ export function progressSinceStart({ points, metrics }) {
   return {
     days: Math.round((Date.parse(last.startedAt) - Date.parse(first.startedAt)) / DAY),
     weight: metrics.includes('weight') ? last.values.weight - first.values.weight : null,
-    percent: from && metrics[0] !== 'reps' ? Math.round((last.values[metrics[0]] / from - 1) * 100) : null,
+    percent: from && metrics[0] !== 'reps' && metrics[0] !== 'minutes'
+      ? Math.round((last.values[metrics[0]] / from - 1) * 100) : null,
   };
 }
 

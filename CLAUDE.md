@@ -48,6 +48,8 @@ blocks of slots, each with one **entry** (exercise name, load type etc. copied f
 The running workout is `{ session, askRir, steps, pace, tickedAt }` (all but `session` are in no file). A finished one may carry the AI summary
 (`session.ai`). `state.ai` (switch and key) and `state.aiJobs` (what is under way with Google) are of this device only.
 History hangs on the exercise id. Shapes: `types.js`.
+Walking is the metric `minutes` (`isCardio`): a set's `value` is minutes and its `weight` the speed level. It has no
+suggestion, RIR, rest, pace factor, muscles or records; `shorten.js` cuts it first, by half at most.
 
 ## Rules that are easy to break
 

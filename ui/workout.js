@@ -1,12 +1,12 @@
 // The active workout.
 import {
-  MAX_WARMUPS, appendExercise, asksRir, changeWarmup, countDoneSets, createEntry, entrySeconds, finishSession,
+  MAX_WARMUPS, appendExercise, asksRir, capSets, changeWarmup, countDoneSets, createEntry, entrySeconds, finishSession,
   followWarmup, forgottenFinish, formatClock, formatDuration, formatNumber,
   formatSet, isTouched, paceOf, readNumber, removeWorkoutSlot, resuggest, shownMinutes, workoutSecondsLeft,
 } from '../logic.js';
 import { LIMITS, MIN_STEP, stepChoices, updateExercise, withExercise } from '../plan.js';
 import { getHistory, nextWeight, targetRir, updateSuggestions } from '../progression.js';
-import { DAY } from '../sessions.js';
+import { DAY, isCardio } from '../sessions.js';
 import { exerciseStats, recordFinder } from '../stats.js';
 import { ratingAsked, ratingSettled } from './ai.js';
 import { h, svg, dialog, dropToastAction, menu, toast } from './dom.js';
@@ -216,7 +216,7 @@ function toggleDone(app, pos) {
     // Before the render: on the iPhone the question has to be there before the app is left for the timer.
     if (set.done) {
       active.tickedAt = new Date().toISOString();
-      const asks = set.type === 'work' && asksRir(active, set);
+      const asks = set.type === 'work' && !isCardio(entry) && asksRir(active, set);
       if (asks) active.askRir = true;
       question = asks && set.rir === null ? { set, session: active.session } : null;
       if (question) app.nav.moved(); // the second tap of a double tap must not tick what moves into view
@@ -228,7 +228,8 @@ function toggleDone(app, pos) {
     changed(app);
     // No rest after warm-ups, nor after the last set of an exercise or superset: the way to the next one is rest
     // enough. Must run directly in the tap: iOS ignores app switches requested later, e.g. after saving.
-    rest = set.done && set.type === 'work' && entry.restSeconds > 0 && !!nextIn(blocksOf(app)[pos.b], pos.b);
+    rest = set.done && set.type === 'work' && !isCardio(entry) && entry.restSeconds > 0
+      && !!nextIn(blocksOf(app)[pos.b], pos.b);
     if (rest) startRest(entry.restSeconds);
     else stopRest();
   }, set.done && !question ? null : '.set.next'); // the next set stays above the question
@@ -579,17 +580,20 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
   const offered = !set.done && offers(entry, set) && formatSet(entry, set.suggestion);
   const taken = !!offered && sameLoad(set, set.suggestion);
   const suggested = !taken && offered; // only a differing one is worth a line below the closed row
+  const cardio = isCardio(entry);
   const edited = set.previous && !sameLoad(set, set.previous);
   const records = best?.set === set ? best.records : null;
   const exercise = app.exercise(entry.exerciseId);
   const heavier = !!exercise && !!set.suggestion
     && nextWeight(exercise, set.suggestion.weight, 1) !== set.suggestion.weight;
   // Once a set is done, its logged RIR is part of the set text.
-  const target = !set.done && !warmup && `RIR ${targetRir(entry, pos.i)}`;
+  const target = !set.done && !warmup && !cardio && `RIR ${targetRir(entry, pos.i)}`;
   let info = null; // [label] or [label, value]
   if (!open && !set.done) {
     // A suggestion that answers today's sets is news; what was done last time is not.
-    if (suggested && set.action === 'adapted') info = ['Vorschlag:', suggested];
+    // A walk has no suggestion: what was done last time is all there is to say.
+    if (cardio) info = set.previous && ['Letztes Mal:', formatSet(entry, set.previous)];
+    else if (suggested && set.action === 'adapted') info = ['Vorschlag:', suggested];
     else if (estimate) info = ['Erstes Mal: Gewicht schätzen'];
     else if (edited) info = ['Vorher:', formatSet(entry, set.previous)];
     else if (suggested) info = ['Vorschlag:', suggested];
@@ -625,10 +629,10 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
       onclick: () => toggleDone(app, pos),
     }, tick())),
   open && h('div', { class: 'set-fields', 'data-key': 'fields' },
-    h('p', { class: 'muted' }, warmup ? warmupText(set) : targetText(entry, pos.i)),
+    !cardio && h('p', { class: 'muted' }, warmup ? warmupText(set) : targetText(entry, pos.i)),
     records && h('p', { class: 'record', 'data-key': 'record' }, `★ Neuer Bestwert: ${records
       .map(({ metric, value }) => `${METRIC_NAMES[metric]} ${formatValue(metric, value, entry.loadType)}`).join(', ')}`),
-    set.previous && h('p', { class: 'muted' }, 'Vorher: ', whole(formatSet(entry, set.previous))),
+    set.previous && h('p', { class: 'muted' }, cardio ? 'Letztes Mal: ' : 'Vorher: ', whole(formatSet(entry, set.previous))),
     // Stays while the set equals it, so that plus and minus do not move the buttons below under the finger.
     offered && h('button', {
       type: 'button', class: 'btn suggestion', 'data-key': 'suggestion', disabled: taken,
@@ -637,10 +641,10 @@ function renderSet(app, entry, pos, isNext, best, estimate) {
     !warmup && h('small', null, hint(entry, set.action, heavier))),
     setFields({
       entry, set, exercise, linked: () => linkedSets(entry, pos.i),
-      weightNote: exercise && stepLine(app, entry, exercise),
+      weightNote: exercise && !cardio && stepLine(app, entry, exercise),
       onChange: () => { set.own = true; setChanged(app, pos); },
     }),
-    !warmup && rirChips(set, () => setChanged(app, pos))));
+    !warmup && !cardio && rirChips(set, () => setChanged(app, pos))));
 }
 
 // What a new entry needs to know about the running workout.
@@ -812,7 +816,7 @@ function exerciseMenu(app, slot) {
     workDone && 'Übung und Aufwärmsätze ändern geht nur vor dem ersten Satz.',
     !workDone && done && `Übung tauschen${only ? '' : ' oder entfernen'} geht nur vor dem ersten Satz.`,
     !workDone && only && 'Die einzige Übung im Training bleibt.',
-    !workDone && full && `Mehr als ${MAX_WARMUPS} Aufwärmsätze gehen nicht.`,
+    !workDone && full && !isCardio(entry) && `Mehr als ${MAX_WARMUPS} Aufwärmsätze gehen nicht.`,
   ].filter(Boolean);
   menu({
     title: entry.exerciseName,
@@ -823,7 +827,7 @@ function exerciseMenu(app, slot) {
       { label: 'Satz hinzufügen', run: () => addSet(app, pos) },
       removable && { label: 'Satz entfernen', run: () => removeSet(app, pos) },
       !done && { label: 'Andere Übung nehmen', hint: 'Zum Beispiel, wenn das Gerät besetzt ist', run: () => takeOther(app, slot) },
-      !workDone && !full && { label: 'Aufwärmsatz hinzufügen', run: () => addOrRemoveWarmup(app, slot, 1) },
+      !workDone && !full && !isCardio(entry) && { label: 'Aufwärmsatz hinzufügen', run: () => addOrRemoveWarmup(app, slot, 1) },
       !workDone && warmups.some((set) => !set.done)
         && { label: 'Aufwärmsatz entfernen', run: () => addOrRemoveWarmup(app, slot, -1) },
       !done && !only && { label: 'Übung entfernen', danger: true, run: () => removeExercise(app, slot) },
@@ -850,7 +854,7 @@ function cutWork(sets, keep) {
 }
 
 // Takes the workout down to `counts` work sets per slot. Returns what puts back exactly what was there.
-function cutWorkout(app, counts) {
+function cutWorkout(app, { sets: counts, walk }) {
   const { session } = app.state.active;
   const { ui } = app.state;
   const { open, next, shown } = ui;
@@ -865,7 +869,12 @@ function cutWorkout(app, counts) {
   let i = 0;
   for (const { block, each } of before) {
     for (const { slot, entry, sets, cache } of each) {
+      const minutes = walk?.[i] ?? null;
       const count = counts[i++];
+      if (minutes !== null) {
+        entry.sets = capSets(sets, minutes);
+        continue;
+      }
       if (count === sets.filter((s) => s.type === 'work').length) continue;
       if (!count) {
         block.slots = block.slots.filter((s) => s !== slot);
@@ -916,7 +925,7 @@ async function shorten(app) {
   let restore;
   changeBlocks(app, () => {
     const current = session.blocks[openIndex(app)];
-    restore = cutWorkout(app, choice.sets);
+    restore = cutWorkout(app, choice);
     forgetPositions(app);
     ui.shown = null;
     if (current && session.blocks.includes(current) && nextIn(current, 0)) openBlock(app, current);
@@ -982,6 +991,9 @@ function foldedText(entry, pace) {
   const work = entry.sets.filter((set) => set.type === 'work');
   const done = work.filter((set) => set.done);
   const text = (set) => formatSet(entry, { ...set, rir: null });
+  // A walk's line is its time already.
+  if (isCardio(entry) && !done.length) return work.map(text).join(' · ');
+  if (isCardio(entry) && done.length < work.length) return `${done.length} von ${work.length} Sätzen · ${text(done.at(-1))}`;
   if (done.length === work.length) return done.map(text).join(' · ');
   // Early in the line, so that a narrow phone does not cut it off.
   const time = `ca.\u00a0${Math.max(1, Math.round(entrySeconds(entry, pace) / 60))}\u00a0Min.`;
@@ -1027,7 +1039,7 @@ function renderSlot(app, b, s, next) {
   const best = bestOf(app, entry.exerciseId);
   const pause = breakText(app, entry);
   // The first time there is no weight to go by: the first open work set says so.
-  const unknown = ['external', 'assisted'].includes(entry.loadType)
+  const unknown = !isCardio(entry) && ['external', 'assisted'].includes(entry.loadType)
     && !getHistory(app.state.sessions, entry.exerciseId).length;
   const firstOpenWork = entry.sets.findIndex((set) => set.type === 'work' && !set.done);
   // A finished block opened by hand folds again by its heading.
@@ -1047,7 +1059,7 @@ function renderSlot(app, b, s, next) {
         type: 'button', class: 'btn quiet more', 'aria-label': `Mehr zu ${entry.exerciseName}`, 'aria-haspopup': 'dialog',
         onclick: () => exerciseMenu(app, slot),
       }, '⋯')),
-    h('p', { class: 'muted', 'data-key': 'rest' }, `Pause ${formatClock(entry.restSeconds)}`),
+    !isCardio(entry) && h('p', { class: 'muted', 'data-key': 'rest' }, `Pause ${formatClock(entry.restSeconds)}`),
     pause && h('p', { class: 'muted', 'data-key': 'break' }, pause),
     options.length > 1 && !locked && segmented('Alternative wählen',
       options.map((option) => [option, app.exercise(option).name]), entry.exerciseId,

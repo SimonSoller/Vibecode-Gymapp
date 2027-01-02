@@ -1,6 +1,6 @@
 // Pure validation and export formats for plans, backups and CSV.
 import { MUSCLES } from './muscles.js';
-import { dropOwnMarks, oldestFirst } from './sessions.js';
+import { dropOwnMarks, isCardio, oldestFirst } from './sessions.js';
 
 /** @typedef {import('./types.js').Active} Active */
 /** @typedef {import('./types.js').Muscles} Muscles */
@@ -8,11 +8,11 @@ import { dropOwnMarks, oldestFirst } from './sessions.js';
 /** @typedef {import('./types.js').Session} Session */
 
 export const LOAD_TYPES = ['external', 'bodyweight', 'assisted'];
-export const METRICS = ['reps', 'seconds'];
+export const METRICS = ['reps', 'seconds', 'minutes'];
 /** What a plan may hold at most. */
 export const LIMITS = Object.freeze({
   name: 100, id: 64, note: 1000, exercises: 200, routines: 50, blocks: 50, slots: 10, alternatives: 10,
-  sets: 20, warmup: 5, rest: 3600, range: 3600, weight: 2000, weightStep: 500,
+  sets: 20, warmup: 5, rest: 3600, range: 3600, minutes: 300, weight: 2000, weightStep: 500,
 });
 const PROGRESSIONS = ['classic', 'dynamic'];
 const ACTIONS = ['start', 'increase', 'more-reps', 'plus-one', 'repeat', 'decrease', 'hold',
@@ -88,6 +88,12 @@ function readPlan(raw) {
     oneOf(metric, METRICS, `${at}, metric`);
     oneOf(progression, PROGRESSIONS, `${at}, progression`);
     const range = pair(e.range, `${at}, range`, 1, LIMITS.range);
+    const cardio = isCardio({ metric });
+    if (cardio) {
+      oneOf(loadType, ['external'], `${at}, loadType`);
+      check(!range || (range[0] === range[1] && range[1] <= LIMITS.minutes), `${at}, range`,
+        `muss bei Minuten zweimal dieselbe Zahl von 1 bis ${LIMITS.minutes} sein.`);
+    }
     const restSeconds = e.restSeconds ?? 120;
     check(isInt(restSeconds, 0, LIMITS.rest), `${at}, restSeconds`, `muss eine ganze Zahl von 0 bis ${LIMITS.rest} sein.`);
     const startWeight = e.startWeight ?? 0;
@@ -119,8 +125,10 @@ function readPlan(raw) {
     const note = e.note ?? '';
     check(isText(note, LIMITS.note), `${at}, note`, `muss ein Text mit höchstens ${LIMITS.note} Zeichen sein.`);
 
-    return { id: e.id, name: e.name, loadType, metric, progression, range, restSeconds, startWeight, weightStep,
-      weights, warmup, sets, note };
+    // A walk has no rest, warm-ups or weight steps, whatever the file says.
+    return { id: e.id, name: e.name, loadType, metric, progression, range, startWeight, sets, note,
+      ...(cardio ? { restSeconds: 0, weightStep: null, weights: null, warmup: [] }
+        : { restSeconds, weightStep, weights, warmup }) };
   });
 
   const known = (v, where) => check(typeof v === 'string' && exerciseIds.has(v), where, 'verweist auf keine vorhandene Übung.');
@@ -352,7 +360,7 @@ export function validateBackup(raw) {
 // ---------- CSV ----------
 
 const CSV_HEADER = 'session_id;date;start;duration_min;routine;bodyweight_kg;block;exercise_id;exercise;load_type;' +
-  'set_no;set_type;weight_kg;reps;seconds;rir;note';
+  'set_no;set_type;weight_kg;reps;seconds;rir;note;minutes;speed_level';
 
 export const two = (n) => String(n).padStart(2, '0');
 export const localDate = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
@@ -377,13 +385,17 @@ export function sessionsToCsv(sessions) {
           if (!set.done) continue;
           counts[set.type] += 1;
           const seconds = entry.metric === 'seconds';
+          const cardio = isCardio(entry);
+          const value = String(set.value).replace('.', ',');
           rows.push([
             safe(session.id), localDate(start), `${two(start.getHours())}:${two(start.getMinutes())}`, duration,
             safe(session.routineName), decimal(session.bodyweight), b + 1,
             safe(entry.exerciseId), safe(entry.exerciseName), entry.loadType,
-            counts[set.type], set.type, decimal(set.weight),
-            seconds ? '' : String(set.value).replace('.', ','), seconds ? String(set.value).replace('.', ',') : '',
+            counts[set.type], set.type, cardio ? '' : decimal(set.weight),
+            seconds || cardio ? '' : value, seconds ? value : '',
             set.rir ?? '', safe(entry.note),
+            // At the end, so that older readers find their columns where they were.
+            cardio ? value : '', cardio && set.weight ? decimal(set.weight) : '',
           ].map((cell) => quote(String(cell))).join(';'));
         }
       }

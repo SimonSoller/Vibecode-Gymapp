@@ -3,11 +3,11 @@ import {
   backupDue, createSession, estimateMinutes, formatNumber, paceOf, parseBodyweight, readyToIncrease, roundedMinutes,
 } from '../logic.js';
 import { plannedCount } from '../progression.js';
-import { lastBodyweight } from '../sessions.js';
+import { isCardio, lastBodyweight } from '../sessions.js';
 import { limitFor, shortenRoutine, trainingMinutes } from '../shorten.js';
 import { h, showError } from './dom.js';
 import { chevron, fieldRow, group, unbroken } from './parts.js';
-import { exercisesText, setsText, timeSheet, timesBelow, todayText } from './shorten.js';
+import { exercisesText, setsText, timeSheet, timesBelow, todayText, walkText } from './shorten.js';
 import { backUp, createOwnPlan, importPlan, loadDemoPlan } from './actions.js';
 
 /** @typedef {import('../types.js').App} App */
@@ -32,7 +32,7 @@ const LEAST = 15;
 function outcome(slots, today, minutes) {
   const count = today.sets.filter(Boolean).length;
   const total = today.sets.reduce((sum, n) => sum + n, 0);
-  const whole = today.sets.every((n, i) => n === slots[i].planned);
+  const whole = today.sets.every((n, i) => n === slots[i].planned) && !today.walk;
   // Without a limit and with nothing left out, there is nothing to say about the time.
   if (whole && minutes === null) return `Ganzes Training · ${exercisesText(count)} · ${setsText(total)}`;
   if (!today.fits) return `Zu lang: ca.\u00a0${Math.round(today.seconds / 60)} statt ${minutes} Min.`;
@@ -107,13 +107,19 @@ export function renderHome(app) {
           valid: found.sets.some(Boolean),
           rows: slots.map(({ exercise, planned }, i) => {
             const n = found.sets[i];
+            const short = found.walk?.[i] ?? null;
+            let text = 'heute nicht';
+            if (n && isCardio(exercise)) {
+              const length = planned * exercise.range[0];
+              text = walkText(short ?? length, length);
+            } else if (n) text = todayText(n, planned);
             return {
               key: `slot-${i}`,
               id: exercise.id,
               name: exercise.name,
-              text: n ? todayText(n, planned) : 'heute nicht',
+              text,
               on: n > 0,
-              changed: n > 0 && n < planned,
+              changed: n > 0 && (n < planned || short !== null),
             };
           }),
         };
@@ -141,7 +147,7 @@ export function renderHome(app) {
       bodyweight: weight,
       // Only a routine that was cut is marked as such.
       minutes: trainingMinutes(limit, today, slots.map((slot) => slot.planned)),
-    }, today.sets));
+    }, today.sets, today.walk));
   }
 
   return [

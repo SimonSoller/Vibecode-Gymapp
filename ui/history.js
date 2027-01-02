@@ -2,7 +2,7 @@
 import { adviceOf, applyChange } from '../advice.js';
 import { countDoneSets, formatNumber, formatSet, parseBodyweight, parseDuration } from '../logic.js';
 import { roleLevels } from '../muscles.js';
-import { entriesOf, hasDoneWork, perSessions } from '../sessions.js';
+import { entriesOf, hasDoneWork, isCardio, perSessions } from '../sessions.js';
 import { exerciseStats, sessionSummary } from '../stats.js';
 import { canSummarize, summarize, summaryState } from './ai.js';
 import { h, dialog, longList, toast } from './dom.js';
@@ -112,7 +112,7 @@ function summaryCard(app, id) {
       volume !== null && tile(formatValue('volume', volume), 'Volumen'),
       percent !== null && tile(`${signed(percent)} %`, 'Volumen zum letzten Mal'),
       tile(records.length, records.length === 1 ? 'neue Bestleistung' : 'neue Bestleistungen')),
-    roleFigure('recap', roleLevels(exercises, muscles)),
+    roleFigure('recap', roleLevels(exercises.filter((e) => !isCardio(e)), muscles)),
     records.length > 0 && [
       h('h3', null, 'Neue Bestleistungen'),
       h('ul', null, records.map((e) => h('li', null,
@@ -252,7 +252,7 @@ function renderDetail(app, session) {
               entry, set, exercise: app.exercise(entry.exerciseId), linked: () => [], onChange: save,
             }),
             open && h('div', { class: 'set-actions', 'data-key': 'actions' },
-              set.type === 'work' && rirChips(set, save),
+              set.type === 'work' && !isCardio(entry) && rirChips(set, save),
               h('button', {
                 type: 'button', class: 'btn danger-quiet', 'data-key': 'delete',
                 onclick: () => removeSet(app, session, block, slot, i),

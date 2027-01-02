@@ -1,6 +1,8 @@
 // Building blocks and wording that several views share.
+import { LIMITS } from '../formats.js';
 import { formatNumber, formatWeight, parseNumber } from '../logic.js';
 import { nextWeight } from '../progression.js';
+import { isCardio } from '../sessions.js';
 import { dialog, h } from './dom.js';
 import { roll } from './motion.js';
 
@@ -12,13 +14,14 @@ import { roll } from './motion.js';
 
 export const METRIC_NAMES = {
   e1rm: 'Maximalkraft', weight: 'Gewicht', volume: 'Volumen', reps: 'Wiederholungen', seconds: 'Längster Satz', total: 'Gesamtzeit',
+  minutes: 'Minuten', level: 'Stufe',
 };
 export const LOAD_CHOICES = [
   ['external', 'Gewicht', 'z. B. Beinpresse oder Kurzhanteln'],
   ['bodyweight', 'Körpergewicht', 'z. B. Liegestütz oder Klimmzug'],
   ['assisted', 'Mit Unterstützung', 'z. B. Klimmzüge an der Maschine mit Gegengewicht'],
 ];
-export const METRIC_CHOICES = [['reps', 'Wiederholungen'], ['seconds', 'Sekunden']];
+export const METRIC_CHOICES = [['reps', 'Wiederholungen'], ['seconds', 'Sekunden'], ['minutes', 'Minuten']];
 
 const dateFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 /** TT.MM.JJJJ */
@@ -32,11 +35,13 @@ export function formatValue(metric, value, loadType) {
   if (metric === 'weight') return formatWeight(loadType, Math.abs(value));
   if (metric === 'volume') return `${grouped(value)} kg`;
   if (metric === 'reps') return `${value} Wdh`;
+  if (metric === 'minutes') return `${formatNumber(value)} Min.`;
+  if (metric === 'level') return `Stufe ${formatNumber(value)}`;
   return `${formatNumber(value)} s`;
 }
 
 // Runs that must not break across lines: a number with its unit or the word it counts, „× 12“ and the RIR.
-const GROUP = /(@ \d\+? RIR|× \d+(?:[.,]\d+)*(?: s\b)?|[+−±]?\d+(?:[.,]\d+)*(?: (?:kg|Wdh|s\b|%|min\b|Min\.|Uhr|Satz|Sätze|Trainings?|Übungen|Tagen|Wochen|Monaten))?)/;
+const GROUP = /(@ \d\+? RIR|Stufe \d+(?:[.,]\d+)*|× \d+(?:[.,]\d+)*(?: s\b)?|[+−±]?\d+(?:[.,]\d+)*(?: (?:kg|Wdh|s\b|%|min\b|Min\.|Uhr|Satz|Sätze|Trainings?|Übungen|Tagen|Wochen|Monaten))?)/;
 const NUMBER = /([+−±]?\d+(?:[.,]\d+)*)/;
 
 /**
@@ -244,6 +249,7 @@ const followers = new WeakMap();
  * @param {{ entry: Entry, set: WorkoutSet, exercise: Exercise | null, linked: () => WorkoutSet[], onChange: () => void,
  *   weightNote?: Node | null }} fields */
 export function setFields({ entry, set, exercise, linked, onChange, weightNote }) {
+  if (isCardio(entry)) return walkFields(set, onChange);
   const assisted = entry.loadType === 'assisted';
   const seconds = entry.metric === 'seconds';
   const step = seconds ? 5 : 1;
@@ -291,6 +297,43 @@ export function setFields({ entry, set, exercise, linked, onChange, weightNote }
         set.value = Math.round(value);
         onChange();
       },
+    }),
+  ];
+}
+
+const LEVEL_STEP = 0.5;
+
+// Minutes and speed level of a walk. Nothing follows along: two speeds are two sets.
+function walkFields(set, onChange) {
+  const typed = (key, round) => (e) => {
+    const value = parseNumber(e.target.value);
+    // An emptied level is one not given.
+    const given = key === 'weight' && e.target.value.trim() === '' ? 0 : value;
+    e.target.setAttribute('aria-invalid', String(given === null || given > LIMITS.weight));
+    if (given === null || given > LIMITS.weight) return;
+    set[key] = round(given);
+    onChange();
+  };
+  const change = (key, value) => () => { set[key] = value; onChange(); };
+  return [
+    stepper({
+      key: 'value',
+      label: 'Minuten',
+      text: String(set.value),
+      inputmode: 'numeric',
+      minus: set.value > 0 ? change('value', Math.max(0, set.value - 1)) : null,
+      plus: change('value', set.value + 1),
+      oninput: typed('value', Math.round),
+    }),
+    stepper({
+      key: 'weight',
+      label: 'Stufe',
+      text: set.weight ? formatNumber(set.weight) : '',
+      placeholder: '-',
+      inputmode: 'decimal',
+      minus: set.weight > 0 ? change('weight', Math.max(0, set.weight - LEVEL_STEP)) : null,
+      plus: change('weight', set.weight + LEVEL_STEP),
+      oninput: typed('weight', (n) => Math.round(n * 100) / 100),
     }),
   ];
 }

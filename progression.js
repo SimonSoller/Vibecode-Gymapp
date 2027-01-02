@@ -1,5 +1,5 @@
 // Which weight and repetitions to suggest: the rules of plan.md, section 4. Pure, like logic.js.
-import { DAY, entriesOf, lastBodyweight, sortedByStart } from './sessions.js';
+import { DAY, entriesOf, isCardio, lastBodyweight, sortedByStart } from './sessions.js';
 import { bodyweightShare, effectiveLoad } from './stats.js';
 
 /** @typedef {import('./types.js').Action} Action */
@@ -68,7 +68,7 @@ export function getHistory(sessions, exerciseId) {
  * @param {Entry} entry @param {number} i @returns {string | null}
  */
 export function targetRir(entry, i) {
-  if (entry.sets[i].type !== 'work') return null;
+  if (isCardio(entry) || entry.sets[i].type !== 'work') return null;
   return entry.sets.findLastIndex((s) => s.type === 'work') === i ? '0' : '0–1';
 }
 
@@ -232,7 +232,8 @@ function afterLongBreak(exercise, m, last) {
 }
 
 /**
- * One suggestion {weight, value, action, previous} per planned work set. `history` comes from getHistory;
+ * One suggestion {weight, value, action, previous} per planned work set, none for a walk. `history` comes
+ * from getHistory;
  * `now` is the start of the workout, which tells how long the exercise has not been done.
  * @param {Exercise} exercise
  * @param {HistoryEntry[]} history
@@ -240,6 +241,7 @@ function afterLongBreak(exercise, m, last) {
  * @returns {(Suggestion & { previous: DoneValues | null })[]}
  */
 export function suggestSets(exercise, history, { setCount = null, bodyweight = null, now } = {}) {
+  if (isCardio(exercise)) return [];
   const count = plannedCount(exercise, setCount);
   if (!history.length) {
     return Array.from({ length: count }, () =>

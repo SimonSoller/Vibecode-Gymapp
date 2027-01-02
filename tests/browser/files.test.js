@@ -156,11 +156,11 @@ appTest('CSV has one line per done set, German style', async (app) => {
   assert.equal(file.type, 'text/csv');
   // File#text() drops the byte order mark; the download below shows the bytes.
   assert.deepEqual(file.text.split('\r\n'), [
-    'session_id;date;start;duration_min;routine;bodyweight_kg;block;exercise_id;exercise;load_type;set_no;set_type;weight_kg;reps;seconds;rir;note',
-    'b1;2026-03-06;10:00;45;Ganzkörper (kurz);80,0;1;demo-kniebeuge;Kniebeuge;external;1;work;30,0;10;;1;"tief; ""sauber"""',
-    'b1;2026-03-06;10:00;45;Ganzkörper (kurz);80,0;1;demo-kniebeuge;Kniebeuge;external;2;work;30,0;8;;0;"tief; ""sauber"""',
-    'b2;2026-03-13;10:00;45;Ganzkörper (kurz);;1;demo-rudern;Kabelrudern;external;1;work;12,5;12;;;',
-    'b3;2026-03-18;10:00;45;Ganzkörper (kurz);;1;demo-plank;Unterarmstütz;bodyweight;1;work;0,0;;45;;',
+    'session_id;date;start;duration_min;routine;bodyweight_kg;block;exercise_id;exercise;load_type;set_no;set_type;weight_kg;reps;seconds;rir;note;minutes;speed_level',
+    'b1;2026-03-06;10:00;45;Ganzkörper (kurz);80,0;1;demo-kniebeuge;Kniebeuge;external;1;work;30,0;10;;1;"tief; ""sauber""";;',
+    'b1;2026-03-06;10:00;45;Ganzkörper (kurz);80,0;1;demo-kniebeuge;Kniebeuge;external;2;work;30,0;8;;0;"tief; ""sauber""";;',
+    'b2;2026-03-13;10:00;45;Ganzkörper (kurz);;1;demo-rudern;Kabelrudern;external;1;work;12,5;12;;;;;',
+    'b3;2026-03-18;10:00;45;Ganzkörper (kurz);;1;demo-plank;Unterarmstütz;bodyweight;1;work;0,0;;45;;;;',
     '',
   ]);
   await app.page.evaluate(() => { window.__shareMode = 'download'; });

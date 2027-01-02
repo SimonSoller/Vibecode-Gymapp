@@ -1,17 +1,21 @@
 // "Less time today": how many work sets each exercise gets within a time budget, before a workout (a routine)
 // or while it runs. Pure.
 //
+// A walk is no part of that choice. It gives way first: its minutes go down in steps, by half of the planned
+// ones at most, before any set is cut. From there on the choice gets the time left beside it. A walk is only
+// left out by hand. Its minutes are real ones: the pace does not apply to them.
+//
 // Groups of muscles each have a lead, their topmost exercise. Within the time, the choice with the most
 // leads wins, and among those the one of the highest value: the muscles trained (more sets add less and
 // less), weighted by how much they are behind, plus a little for exercises skipped lately or high up in
 // the routine. Rest times, warmup sets and the order never change.
 import {
-  estimateMinutes, GENERAL_WARMUP_SECONDS, paceOf, roundedMinutes, setSeconds, shownMinutes, slotSeconds,
+  capMinutes, estimateMinutes, GENERAL_WARMUP_SECONDS, paceOf, roundedMinutes, setSeconds, shownMinutes, slotSeconds,
   workoutSecondsLeft,
 } from './logic.js';
 import { musclesOf } from './muscles.js';
 import { plannedCount } from './progression.js';
-import { entriesOf, sortedByStart } from './sessions.js';
+import { entriesOf, isCardio, sortedByStart } from './sessions.js';
 
 /** @typedef {import('./types.js').Muscles} Muscles */
 /** @typedef {import('./types.js').Plan} Plan */
@@ -35,6 +39,7 @@ const BEAM = 3;
 const BUCKETS = 60;
 const FINALISTS = 40;
 const EPS = 1e-9;
+const WALK_STEP = 5; // minutes
 
 const sharesOf = (found) => [
   ...(found?.primary ?? []).map((muscle) => [muscle, 1]),
@@ -44,9 +49,11 @@ const doneSets = (entry) => entry.sets.filter((s) => s.type === 'work' && s.done
 
 /**
  * One slot as the choice sees it. `counts`: the numbers of work sets it may get today, ascending; `cost`: the
- * seconds each takes; `max`: the sets of the full workout.
+ * seconds each takes; `max`: the sets of the full workout. `walk`: only for a walk with something left to do,
+ * the minutes of each open set; `least`: how few of them are left at most short of time; `done`: its sets ticked
+ * already; `out`: left out by hand.
  * @typedef {{ exerciseId: string, name: string, ids: string[], max: number, counts: number[],
- *   cost: number[] }} Candidate
+ *   cost: number[], walk?: number[], least?: number, done?: number, out?: boolean }} Candidate
  */
 
 // From two sets, or the one there is, up to all.
@@ -102,7 +109,7 @@ function prepare(slots, sessions, overrides) {
   const done = names.map(() => 0);
   for (const entry of newest.slice(0, k).flatMap(entriesOf)) {
     const sets = doneSets(entry);
-    if (!sets) continue;
+    if (!sets || isCardio(entry)) continue;
     for (const [muscle, share] of sharesOf(musclesOf(entry.exerciseId, entry.exerciseName, overrides))) {
       const m = names.indexOf(muscle);
       if (m >= 0) done[m] += share * sets;
@@ -236,6 +243,75 @@ function pick(slots, sessions, overrides, budget, base, wholeFits) {
   return result(choose(items, weights, budget, base).counts);
 }
 
+const sum = (list) => list.reduce((total, n) => total + n, 0);
+/** Half of a walk's planned minutes, up to the next step, but no more than all of them. @param {number} planned */
+const halfOf = (planned) => Math.min(planned, Math.ceil(planned / 2 / WALK_STEP) * WALK_STEP);
+
+const below = (minutes, step) => (Math.ceil(minutes / step) - 1) * step;
+
+/**
+ * The minutes of each walk within `room` seconds, the last one giving way first. None goes below its least,
+ * whatever the room.
+ * @param {Candidate[]} walks @param {number} room @returns {Map<Candidate, number>}
+ */
+function shareWalks(walks, room) {
+  const given = new Map(walks.map((walk) => [walk, sum(walk.walk)]));
+  for (const walk of [...walks].reverse()) {
+    while (given.get(walk) > walk.least && sum([...given.values()]) * 60 > room + 1e-6) {
+      given.set(walk, Math.max(walk.least, below(given.get(walk), WALK_STEP)));
+    }
+  }
+  return given;
+}
+
+/**
+ * The choice for all slots within `minutes`: walks give way first, everything else is chosen by pick().
+ * `seconds` of the result are real ones, the pace in them.
+ * @returns {Shortened}
+ */
+function fit(slots, sessions, overrides, minutes, pace, base, wholeFits) {
+  const budget = budgetOf(minutes, pace);
+  const walks = slots.filter((slot) => slot.walk);
+  const others = slots.filter((slot) => !slot.walk);
+  const chooseOthers = (start, whole) => {
+    holdFloors(others, budget, start);
+    const found = pick(others, sessions, overrides, budget, start, whole);
+    return { ...found, seconds: found.seconds * pace };
+  };
+  if (!walks.length) return chooseOthers(base, wholeFits);
+
+  const open = walks.filter((walk) => !walk.out);
+  const least = sum(open.map((walk) => walk.least)) * 60;
+  const full = base + sum(others.map((slot) => slot.cost.at(-1)));
+  const whole = wholeFits && open.length === walks.length && others.every((slot) => slot.counts.at(-1) === slot.max);
+  const room = (budget - full) * pace;
+  let strength = { sets: others.map((slot) => slot.counts.at(-1)), seconds: full * pace };
+  let given;
+  if (whole) {
+    given = new Map(open.map((walk) => [walk, sum(walk.walk)]));
+  } else if (room + 1e-6 >= least) {
+    given = shareWalks(open, room);
+  } else {
+    // The others have to give way too. What they leave unused goes back to the walks, in whole steps.
+    const found = chooseOthers(base + least / pace, false);
+    strength = { sets: found.sets, seconds: found.seconds - least };
+    given = shareWalks(open, least + Math.max(0, minutes * 60 - found.seconds));
+  }
+
+  const seconds = strength.seconds + sum([...given.values()]) * 60;
+  let next = 0;
+  const cut = slots.map((slot) => (given.has(slot) && given.get(slot) < sum(slot.walk) ? given.get(slot) : null));
+  return {
+    sets: slots.map((slot) => {
+      if (!slot.walk) return strength.sets[next++];
+      return slot.done + (given.has(slot) ? capMinutes(slot.walk, given.get(slot)).length : 0);
+    }),
+    ...(cut.some((n) => n !== null) && { walk: cut }),
+    seconds,
+    fits: whole || minutes === null || minutes === undefined || seconds <= minutes * 60 + 1e-6,
+  };
+}
+
 const budgetOf = (minutes, pace) => (minutes === null || minutes === undefined ? Infinity : (minutes * 60) / pace);
 
 /**
@@ -253,7 +329,7 @@ export const limitFor = (minutes, estimate) => (minutes !== null && minutes < es
  * @returns {number | undefined}
  */
 export function trainingMinutes(minutes, found, planned) {
-  if (found.sets.every((n, i) => n === planned[i])) return undefined;
+  if (found.sets.every((n, i) => n === planned[i]) && !found.walk) return undefined;
   return minutes ?? Math.min(180, Math.max(15, roundedMinutes(found.seconds)));
 }
 
@@ -284,12 +360,14 @@ export function shortenRoutine(plan, routineId, sessions, minutes, { overrides =
       max,
       counts,
       cost: counts.map((n) => (n ? slotSeconds(exercise, n) : 0)),
+      ...(isCardio(exercise) && {
+        walk: Array(max).fill(exercise.range[0]), least: halfOf(max * exercise.range[0]), done: 0, out: forced === false,
+      }),
     };
   });
   const pace = paceOf(sessions);
   const wholeFits = estimateMinutes(plan, routineId, pace) <= minutes;
-  const found = pick(slots, sessions, overrides, budgetOf(minutes, pace), GENERAL_WARMUP_SECONDS, wholeFits);
-  return { ...found, seconds: found.seconds * pace };
+  return fit(slots, sessions, overrides, minutes, pace, GENERAL_WARMUP_SECONDS, wholeFits);
 }
 
 // Takes the choices below its floor from each slot as long as the time allows it, from the top.
@@ -306,7 +384,8 @@ function holdFloors(slots, budget, base) {
 
 /**
  * The running workout cut to the `minutes` that are left. Only open work changes: `sets` are all work sets
- * of each slot afterwards, the done ones among them; 0 takes out an exercise with nothing done. An exercise
+ * of each slot afterwards, the done ones among them; 0 takes out an exercise with nothing done. `walk`, only if
+ * an open walk is shortened: its minutes still to go, per slot, else null (see capSets). An exercise
  * with done work sets gets at least two (or all, if fewer) unless the time does not allow that or it is
  * forced to end; one with only its warmup done stays. Everything stays if `shown` fits.
  * @param {Session} session the running one
@@ -333,6 +412,10 @@ export function shortenWorkout(session, sessions, minutes, {
       else if (forced === false && (done || !started)) counts = [done];
     }
     const warmups = entry.sets.filter((s) => s.type === 'warmup' && !s.done).length;
+    const walk = isCardio(entry) ? work.filter((s) => !s.done).map((s) => s.value) : [];
+    // Of what is planned, what was walked already counts.
+    const walked = sum(work.filter((s) => s.done).map((s) => s.value));
+    const least = () => Math.min(sum(walk), Math.max(0, halfOf(entry.plannedSets * entry.range[0]) - walked));
     return {
       exerciseId: entry.exerciseId,
       name: entry.exerciseName,
@@ -343,16 +426,15 @@ export function shortenWorkout(session, sessions, minutes, {
       counts,
       cost: counts.map((n) => (n > done
         ? warmups * setSeconds(entry, 'warmup') + (n - done) * setSeconds(entry, 'work') : 0)),
+      ...(sum(walk) > 0 && { walk, least: least(), done, out: forcedOf(force, entry.exerciseId) === false }),
     };
   });
   const started = session.blocks.some((b) => b.slots.some((s) => s.entry.sets.some((set) => set.done)));
   const base = started ? 0 : GENERAL_WARMUP_SECONDS;
-  const budget = budgetOf(minutes, pace);
-  holdFloors(slots, budget, base);
-  const found = pick(slots, sessions, overrides, budget, base, shown <= minutes);
+  const found = fit(slots, sessions, overrides, minutes, pace, base, shown <= minutes);
   // Without any work left, nothing takes time any more.
-  let left = found.seconds > base ? found.seconds * pace : 0;
+  let left = found.seconds > base * pace ? found.seconds : 0;
   // With all of it kept, no more than the header says.
-  if (found.sets.every((n, i) => n === slots[i].max)) left = Math.min(left, shown * 60);
-  return { sets: found.sets, seconds: left, fits: found.fits || left <= minutes * 60 };
+  if (found.sets.every((n, i) => n === slots[i].max) && !found.walk) left = Math.min(left, shown * 60);
+  return { ...found, seconds: left, fits: found.fits || left <= minutes * 60 };
 }

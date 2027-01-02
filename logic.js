@@ -3,7 +3,7 @@ import { LIMITS, two } from './formats.js';
 import {
   ASSUMED_BODYWEIGHT, getHistory, nextWeight, plannedCount, suggestSets, updateSuggestions,
 } from './progression.js';
-import { DAY, dropOwnMarks, entriesOf, lastBodyweight, perSessions, sortedByStart } from './sessions.js';
+import { DAY, dropOwnMarks, entriesOf, isCardio, lastBodyweight, perSessions, sortedByStart } from './sessions.js';
 import { bodyweightShare, effectiveLoad } from './stats.js';
 
 /** @typedef {import('./types.js').Active} Active */
@@ -115,16 +115,26 @@ export function createEntry(exercise, setCount, sessions, { bodyweight = null, n
   const count = plannedCount(exercise, setCount);
   const history = getHistory(sessions, exercise.id);
   const options = { setCount, now, bodyweight: bodyweight ?? lastBodyweight(sessions) };
+  // Sets start with what was done last time; a suggestion is only offered, and a walk has none.
+  const from = (list, i) => list.find((e) => e.sets[i])?.sets[i] ?? list[0]?.sets.at(-1);
+  // The minutes of a walk in a shortened training were cut on purpose: they are not taken along, its level is.
+  const full = isCardio(exercise) ? getHistory(sessions.filter((s) => !s.minutes), exercise.id) : history;
+  const filled = (i, otherwise) => {
+    const last = from(history, i) ?? otherwise;
+    return isCardio(exercise) ? { weight: last.weight, value: from(full, i)?.value ?? exercise.range[0] } : last;
+  };
+  const set = (i, otherwise, action, suggestion, previous) => {
+    const { weight, value } = filled(i, otherwise);
+    return { type: /** @type {const} */ ('work'), weight, value, rir: null, done: false, action, suggestion, previous };
+  };
   /** @type {WorkoutSet[]} */
-  const work = suggestSets(exercise, history, options).map((s, i) => {
-    const suggestion = { weight: s.weight, value: s.value };
-    // Sets start with what was done last time; the suggestion is only offered.
-    const { weight, value } = history.find((e) => e.sets[i])?.sets[i] ?? history[0]?.sets.at(-1) ?? suggestion;
-    return {
-      type: 'work', weight, value, rir: null, done: false,
-      action: s.action, suggestion, previous: s.previous,
-    };
-  });
+  const work = isCardio(exercise)
+    ? Array.from({ length: count }, (_, i) => set(i, { weight: exercise.startWeight, value: exercise.range[0] },
+      null, null, history[0]?.sets[i] ? { ...history[0].sets[i] } : null))
+    : suggestSets(exercise, history, options).map((s, i) => {
+      const suggestion = { weight: s.weight, value: s.value };
+      return set(i, suggestion, s.action, suggestion, s.previous);
+    });
   /** @type {WorkoutSet[]} */
   const warmup = warmupFor(exercise, exercise.warmup.length, work[0].weight, sessions, bodyweight)
     .map((suggestion) => ({
@@ -154,9 +164,10 @@ const findExercise = (plan, id) => plan.exercises.find((e) => e.id === id);
  *   the routine was cut to
  * @param {number[]} [counts] work sets per slot of the routine, in order, for a shortened workout (see
  *   shorten.js): a slot with 0 is left out, and so is a block without slots
+ * @param {(number | null)[]} [walk] the minutes of each shortened walk, also in that order
  * @returns {Session}
  */
-export function createSession(plan, routineId, sessions, { id, now, bodyweight, minutes }, counts) {
+export function createSession(plan, routineId, sessions, { id, now, bodyweight, minutes }, counts, walk) {
   const routine = plan.routines.find((r) => r.id === routineId);
   if (!routine) throw new Error(`Unknown routine: ${routineId}`);
   return {
@@ -169,24 +180,26 @@ export function createSession(plan, routineId, sessions, { id, now, bodyweight, 
     routineName: routine.name,
     bodyweight: bodyweight ?? null,
     ...(minutes && { minutes }),
-    blocks: sessionBlocks(plan, routine, sessions, { bodyweight, now }, counts),
+    blocks: sessionBlocks(plan, routine, sessions, { bodyweight, now }, { counts, walk, short: !!minutes }),
   };
 }
 
-function sessionBlocks(plan, routine, sessions, start, counts) {
+function sessionBlocks(plan, routine, sessions, start, { counts, walk, short }) {
   let index = 0;
   return routine.blocks.map((block) => ({
     slots: block.slots.flatMap((slot) => {
-      const count = counts?.[index++];
+      const at = index++;
+      const count = counts?.[at];
       if (count === 0) return [];
       const exercise = findExercise(plan, slot.exerciseId);
       // A shortened number stays with the slot, so that an alternative gets as many sets.
       const setCount = count < plannedCount(exercise, slot.setCount) ? count : slot.setCount;
-      return [{
-        options: [slot.exerciseId, ...slot.alternatives],
-        setCount,
-        entry: createEntry(exercise, setCount, sessions, start),
-      }];
+      const entry = createEntry(exercise, setCount, sessions, start);
+      // A shortened training takes no longer for walking than planned, even if the last walk was longer.
+      if (short && isCardio(exercise)) {
+        entry.sets = capSets(entry.sets, walk?.[at] ?? entry.plannedSets * exercise.range[0]);
+      }
+      return [{ options: [slot.exerciseId, ...slot.alternatives], setCount, entry }];
     }),
   })).filter((block) => block.slots.length);
 }
@@ -209,15 +222,45 @@ export function readyToIncrease(plan, routineId, sessions, { bodyweight = null, 
   return [...names];
 }
 
+/** The minutes of walking sets cut to `minutes` in all, the first ones first. @param {number[]} values */
+export function capMinutes(values, minutes) {
+  let left = minutes;
+  return values.map((value) => {
+    const take = Math.min(value, left);
+    left -= take;
+    return take;
+  }).filter((value) => value > 0);
+}
+
+/**
+ * The work sets of a walk with its open ones cut to `minutes` in all, the first ones first; done ones stay.
+ * Changed sets are copies.
+ * @param {WorkoutSet[]} sets @param {number} minutes @returns {WorkoutSet[]}
+ */
+export function capSets(sets, minutes) {
+  const values = capMinutes(sets.filter((s) => !s.done).map((s) => s.value), minutes);
+  let next = 0;
+  return sets.flatMap((set) => {
+    if (set.done) return [set];
+    const value = values[next++];
+    if (value === undefined) return [];
+    return [value === set.value ? set : { ...set, value }];
+  });
+}
+
 // Rough durations, for the estimate of a routine and of what is left of a running workout.
 export const GENERAL_WARMUP_SECONDS = 180;
 
 /**
- * One set with what follows it: 1 min for a warmup set, else 45 s (or the longest hold) and the rest.
+ * One set with what follows it: 1 min for a warmup set, else 45 s (or the longest hold) and the rest. A walk
+ * takes its minutes: `minutes` of the set, or else the planned ones. The pace never applies to them.
  * @param {{ metric: Metric, range: number[], restSeconds: number }} exercise or entry
  * @param {'warmup' | 'work'} type
+ * @param {number} [minutes] the value of the set, only read for a walk
  */
-export function setSeconds({ metric, range, restSeconds }, type) {
+export function setSeconds(exercise, type, minutes) {
+  const { metric, range, restSeconds } = exercise;
+  if (isCardio(exercise)) return (minutes ?? range[1]) * 60;
   if (type === 'warmup') return 60;
   return (metric === 'seconds' ? range[1] : 45) + restSeconds;
 }
@@ -236,14 +279,18 @@ const PACE = { trainings: 8, least: 4, sets: 5, from: 0.5, to: 2, even: 0.1, min
 function paceRatio(session) {
   let seconds = GENERAL_WARMUP_SECONDS;
   let work = 0;
+  let walked = 0; // its minutes say nothing about the pace: taken off both sides
   for (const entry of entriesOf(session)) {
     for (const set of entry.sets) {
       if (!set.done) continue;
-      seconds += setSeconds(entry, set.type);
-      if (set.type === 'work') work += 1;
+      if (isCardio(entry)) walked += setSeconds(entry, set.type, set.value);
+      else {
+        seconds += setSeconds(entry, set.type);
+        if (set.type === 'work') work += 1;
+      }
     }
   }
-  const ratio = (Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 1000 / seconds;
+  const ratio = ((Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 1000 - walked) / seconds;
   return work >= PACE.sets && ratio >= PACE.from && ratio <= PACE.to ? ratio : null;
 }
 
@@ -271,11 +318,14 @@ export const paceOf = perSessions((sessions) => {
 export function routineSeconds(plan, routineId, pace = 1) {
   const routine = plan.routines.find((r) => r.id === routineId);
   let seconds = GENERAL_WARMUP_SECONDS;
+  let walking = 0;
   for (const slot of routine.blocks.flatMap((b) => b.slots)) {
     const exercise = findExercise(plan, slot.exerciseId);
-    seconds += slotSeconds(exercise, plannedCount(exercise, slot.setCount));
+    const time = slotSeconds(exercise, plannedCount(exercise, slot.setCount));
+    if (isCardio(exercise)) walking += time;
+    else seconds += time;
   }
-  return seconds * pace;
+  return seconds * pace + walking;
 }
 
 /** Seconds of a training as the app shows them beforehand: minutes, rounded to 5. @param {number} seconds */
@@ -293,7 +343,8 @@ export const estimateMinutes = (plan, routineId, pace = 1) => roundedMinutes(rou
  */
 export function entrySeconds(entry, pace = 1) {
   if (!entry.sets.some((s) => s.type === 'work' && !s.done)) return 0;
-  return entry.sets.reduce((sum, s) => sum + (s.done ? 0 : setSeconds(entry, s.type)), 0) * pace;
+  const open = entry.sets.reduce((sum, s) => sum + (s.done ? 0 : setSeconds(entry, s.type, s.value)), 0);
+  return isCardio(entry) ? open : open * pace;
 }
 
 /**
@@ -305,12 +356,13 @@ export function entrySeconds(entry, pace = 1) {
  */
 export function workoutSecondsLeft(session, since = 0, next = null, pace = 1) {
   const entries = entriesOf(session);
-  const open = entries.reduce((sum, entry) => sum + entrySeconds(entry), 0);
+  const open = entries.reduce((sum, entry) => sum + entrySeconds(entry, pace), 0);
   if (!open) return 0;
   const warmup = entries.some((e) => e.sets.some((s) => s.done)) ? 0 : GENERAL_WARMUP_SECONDS;
   const entry = next && session.blocks[next.b].slots[next.s].entry;
-  const cost = entry ? setSeconds(entry, entry.sets[next.i].type) : 0;
-  return Math.max(0, (open + warmup) * pace - Math.min(Math.max(0, since), (warmup + cost) * pace));
+  const cost = entry ? setSeconds(entry, entry.sets[next.i].type, entry.sets[next.i].value)
+    * (isCardio(entry) ? 1 : pace) : 0;
+  return Math.max(0, open + warmup * pace - Math.min(Math.max(0, since), warmup * pace + cost));
 }
 
 /** Seconds still to go as the header of a workout shows them, in minutes. @param {number} seconds */
@@ -387,10 +439,10 @@ export function countDoneSets(session) {
   return { done: work.filter((s) => s.done).length, total: work.length };
 }
 
-// The done work sets in the order of the workout: block by block, a superset round by round.
+// The done work sets that can have a RIR, in the order of the workout: block by block, a superset round by round.
 function doneWork({ blocks }) {
   return blocks.flatMap(({ slots }) => {
-    const lists = slots.map(({ entry }) => entry.sets.filter((s) => s.type === 'work'));
+    const lists = slots.map(({ entry }) => (isCardio(entry) ? [] : entry.sets.filter((s) => s.type === 'work')));
     const rounds = Math.max(...lists.map((list) => list.length));
     return Array.from({ length: rounds }, (_, i) => lists.map((list) => list[i])).flat();
   }).filter((s) => s?.done);
@@ -465,6 +517,9 @@ export function formatWeight(loadType, weight) {
  * @returns {string}
  */
 export function formatSet({ loadType, metric }, set) {
+  if (isCardio({ metric })) {
+    return `${formatNumber(set.value)} Min.${set.weight ? ` · Stufe ${formatNumber(set.weight)}` : ''}`;
+  }
   const value = `${formatNumber(set.value)}${metric === 'seconds' ? ' s' : ''}`;
   const rir = set.rir == null ? '' : ` @ ${set.rir === 2 ? '2+' : set.rir} RIR`;
   return `${formatWeight(loadType, set.weight)} × ${value}${rir}`;
@@ -548,7 +603,7 @@ export function changeWarmup(entry, direction, exercise, sessions, bodyweight) {
   const work = entry.sets.filter((s) => s.type === 'work');
   const warmups = entry.sets.filter((s) => s.type === 'warmup');
   const dropped = direction < 0 ? warmups.findLast((s) => !s.done) : null;
-  if (!work.length || work.some((s) => s.done) || (direction < 0 ? !dropped : warmups.length >= MAX_WARMUPS)) return false;
+  if (isCardio(entry) || !work.length || work.some((s) => s.done) || (direction < 0 ? !dropped : warmups.length >= MAX_WARMUPS)) return false;
   const next = warmupFor(exercise, warmups.length + direction, work[0].weight, sessions, bodyweight);
   const kept = warmups.filter((s) => s !== dropped);
   if (direction > 0) {
