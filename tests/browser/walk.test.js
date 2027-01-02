@@ -96,6 +96,8 @@ appTest('short of time the walk gets shorter; the next full training has its len
   await app.routine(/^Ganzkörper \(kurz\)/).click();
   await app.click(/^Zeit heute/);
   const sheet = app.page.getByRole('dialog', { name: 'Zeit heute' });
+  await sheet.waitFor();
+  await pause(); // a sheet takes no tap right after it opened
   await app.click('Zeit verringern', sheet);
   await app.click('Zeit verringern', sheet);
   // The sheet leaves out what a name says in brackets.

@@ -24,7 +24,13 @@ async function swipe(app, target, dy, { dx = 0, ...options } = {}) {
 
 /** The sheet is open and back where it belongs. */
 async function stays(app, place, what) {
-  await still(app);
+  // A touch event can still be on its way through the page when sending it returns.
+  await app.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  // On its way back once no transform is left and nothing moves; a sheet that never gets there fails here.
+  await app.page.waitForFunction(() => {
+    const dialog = document.querySelector('dialog');
+    return dialog && !dialog.style.transform && !dialog.getAnimations().length;
+  }).catch(() => {});
   assert.deepEqual(await app.dialog().boundingBox(), place, what);
 }
 
@@ -61,7 +67,7 @@ onBoth('a sheet is swiped away, and only by a long or a quick move down', async 
   await gone(app);
   assert.equal((await openMenu(app)).y, place.y, 'the next one comes up to its place');
 
-  await swipe(app, app.dialog().getByRole('heading'), 70, { moves: 3, step: 0, rest: 0 });
+  await swipe(app, app.dialog().getByRole('heading'), 70, { moves: 3, step: 0, rest: 0, atOnce: true });
   await gone(app);
 
   await openMenu(app);

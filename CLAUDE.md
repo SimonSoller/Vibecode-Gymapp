@@ -32,6 +32,7 @@ Rest:
 - `db.js` IndexedDB
 - `types.js` JSDoc typedefs for the data (nothing imports it at runtime)
 - `sw.js` offline cache; `version.js` build number; `scripts/stamp-sw.js`
+- `scripts/test.js` runs the tests (selection, largest files first), `scripts/test-reporter.js` says little about them
 - `ui/` views: `home`, `workout`, `stats`, `history`, `data` (settings), `plan` (editor)
 - `ui/` shared: `dom` (h, patch, dialogs, holding a button), `motion` (every scripted animation), `parts`
   (set fields, wording), `actions` (import, backup, new plan), `picker`, `chart`, `figure` + `body` (path
@@ -119,8 +120,15 @@ suggestion, RIR, rest, pace factor, muscles or records; `shorten.js` cuts it fir
 ```sh
 npm start    # http://localhost:8080
 npm test     # node:test, no packages needed
-npm run test:browser   # the whole app in Chromium, about 90 s; needs Playwright, else it is skipped
+npm run test:browser   # the whole app in Chromium, about 3 min on 4 cores; needs Playwright, else it is skipped
+npm run test:browser -- history walk   # only the files whose name contains one of these
+npm run test:browser -- --changed      # only the files that changes since origin/main can affect
 ```
+
+**For agents:** develop with a selection, run both full suites once at the end (before a release), and read only the
+summary: a green run is one line (`scripts/test-reporter.js`), a failure says file, test, message and stack.
+`--slowest` lists the slowest tests, `TEST_FULL=1` gives node's full output, `TEST_CONCURRENCY` the files run at once.
+A changed app file makes `--changed` run everything.
 
 Run both before a release. In `tests/browser/`, look things up by role and name through `helpers.js`; its `click()`
 waits until the app takes taps again (see `SETTLE_MS` in `nav.js`). Rules of the iPhone itself (WebKit, Shortcuts,
